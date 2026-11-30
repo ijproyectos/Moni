@@ -276,7 +276,7 @@ export function SettingsPage() {
         Eliminar cuenta
       </button>
 
-      <AppVersion />
+      <AppVersion onSecretUnlock={() => setSheet('plus')} />
 
       {sheet === 'plus' && <PlusSheet onClose={() => setSheet(null)} />}
       {sheet === 'cancelPlus' && <CancelPlusSheet expiresAt={plus.expiresAt} onClose={() => setSheet(null)} />}
