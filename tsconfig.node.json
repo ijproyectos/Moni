@@ -47,6 +47,22 @@
     "supabase/functions/push-send/lib.ts",
     "supabase/functions/push-send/lib.test.ts",
     "supabase/functions/admin-panel/lib.ts",
-    "supabase/functions/admin-panel/lib.test.ts"
+    "supabase/functions/admin-panel/lib.test.ts",
+    "supabase/functions/_shared/finSnapshot.ts",
+    "supabase/functions/_shared/finSnapshot.test.ts",
+    "supabase/functions/_shared/finConfig.ts",
+    "supabase/functions/_shared/debtPayoff.ts",
+    "supabase/functions/_shared/debtPayoff.test.ts",
+    "supabase/functions/_shared/cardFinancing.ts",
+    "supabase/functions/_shared/cardFinancing.test.ts",
+    "supabase/functions/_shared/installmentsVsCash.ts",
+    "supabase/functions/_shared/installmentsVsCash.test.ts",
+    "supabase/functions/_shared/salaryDistribution.ts",
+    "supabase/functions/_shared/salaryDistribution.test.ts",
+    "supabase/functions/_shared/payCycleContext.ts",
+    "supabase/functions/_shared/payCycleContext.test.ts",
+    "supabase/functions/generate-insight-push/config.ts",
+    "supabase/functions/generate-insight-push/lib.ts",
+    "supabase/functions/generate-insight-push/lib.test.ts"
   ]
 }

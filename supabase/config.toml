@@ -126,6 +126,14 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/push-send/index.ts"
 
+# verify_jwt is OFF on purpose, same reason as push-send above (pg_cron / curl, never a Supabase user), but a
+# DIFFERENT secret: the `x-moni-insight-secret` header is checked against INSIGHT_PUSH_ADMIN_SECRET /
+# INSIGHT_PUSH_CRON_SECRET, never against push-send's own secrets. See generate-insight-push/index.ts.
+[functions.generate-insight-push]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/generate-insight-push/index.ts"
+
 # verify_jwt is ON, and the function checks identity again itself: the JWT user must have a confirmed email (or a
 # verified Google identity) AND appear in the ADMIN_EMAILS secret, otherwise 403 with no data. The service-role client
 # is only created after that check. See docs/ADMIN.md.
