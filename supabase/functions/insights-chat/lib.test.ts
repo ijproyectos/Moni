@@ -18,6 +18,7 @@ import {
   resolveRange,
   runChat,
   serializeToolResult,
+  stripMarkdown,
   shapeAnts,
   shapeBudgets,
   shapeGoalsAndSavings,
@@ -340,6 +341,14 @@ describe('prompt and request body', () => {
     expect(buildRequestBody({ ...base, final: true }).tool_choice).toEqual({ type: 'none' })
     expect(buildRequestBody({ ...base, final: false }).tools).toHaveLength(9)
   })
+  it('sends a thinking-aware output budget and a low effort', () => {
+    const body = buildRequestBody({ model: 'm', system: 's', messages: [user('x')], final: false })
+    expect(body.max_tokens).toBe(LIMITS.maxOutputTokens)
+    expect(body.max_tokens).toBeGreaterThanOrEqual(4_096)
+    expect(body.output_config).toEqual({ effort: 'low' })
+    expect(body).not.toHaveProperty('thinking')
+    expect(body).not.toHaveProperty('temperature')
+  })
   it('exposes only read-only tools', () => {
     const names = buildRequestBody({ model: 'm', system: 's', messages: [], final: false }).tools.map((t) => t.name)
     expect(names.every((n) => n.startsWith('get_') || n.startsWith('list_'))).toBe(true)
@@ -367,6 +376,19 @@ describe('parseModelResponse / capReply', () => {
     expect(parseModelResponse({ stop_reason: 'refusal', content: [] })).toEqual({ ok: false, reason: 'refusal' })
     expect(parseModelResponse({ stop_reason: 'max_tokens', content: [{ type: 'tool_use', id: 'a', name: 'b', input: {} }] })).toEqual({ ok: false, reason: 'max_tokens' })
     expect(parseModelResponse('x')).toEqual({ ok: false, reason: 'malformed' })
+  })
+  it('keeps thinking blocks verbatim and out of the text', () => {
+    const thinking = { type: 'thinking', thinking: 'secreto', signature: 'sig' }
+    const redacted = { type: 'redacted_thinking', data: 'abc' }
+    const r = parseModelResponse({
+      stop_reason: 'tool_use',
+      content: [thinking, redacted, { type: 'text', text: 'ok' }, { type: 'tool_use', id: 't1', name: 'get_subscriptions', input: {} }],
+    })
+    expect(r.ok && r.content).toEqual([thinking, redacted, { type: 'text', text: 'ok' }, { type: 'tool_use', id: 't1', name: 'get_subscriptions', input: {} }])
+    expect(r.ok && r.text).toBe('ok')
+  })
+  it('rejects a cut-off text answer instead of returning half a sentence', () => {
+    expect(parseModelResponse({ stop_reason: 'max_tokens', content: [{ type: 'text', text: 'Ese saldo ya incluye los dos préstamos, Metrogas y la' }] })).toEqual({ ok: false, reason: 'max_tokens' })
   })
   it('caps replies at a word boundary', () => {
     const text = 'palabra '.repeat(400)
@@ -410,6 +432,25 @@ describe('runChat', () => {
     expect(await runChat(deps([]), input)).toEqual({ ok: false, reason: 'model_failed' })
     expect(await runChat(deps([{ stop_reason: 'refusal', content: [] }]), input)).toEqual({ ok: false, reason: 'refusal' })
     expect(await runChat(deps([textTurn('  ')]), input)).toEqual({ ok: false, reason: 'empty' })
+  })
+  it('passes thinking blocks back unchanged in the tool turn and never replies with them', async () => {
+    const thinking = { type: 'thinking', thinking: 'pensando', signature: 'sig' }
+    const withThinking = { stop_reason: 'tool_use', content: [thinking, ...toolTurn.content] }
+    const d = deps([withThinking, { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: 'listo', signature: 's2' }, { type: 'text', text: 'Tenés 2' }] }])
+    const out = await runChat(d, input)
+    expect(out).toEqual({ ok: true, reply: 'Tenés 2', toolCalls: 1 })
+    const second = vi.mocked(d.callModel).mock.calls[1]?.[0]
+    const assistantTurn = second?.messages.at(-2)
+    expect(assistantTurn).toEqual({ role: 'assistant', content: [thinking, ...toolTurn.content] })
+  })
+  it('fails with max_tokens when the final answer is cut off', async () => {
+    const cut = { stop_reason: 'max_tokens', content: [{ type: 'text', text: 'Ese saldo ya incluye Metrogas y la' }] }
+    expect(await runChat(deps([cut]), input)).toEqual({ ok: false, reason: 'max_tokens' })
+    expect(classifyChatFailure('max_tokens')).toEqual({ status: 502, error: 'ai_unavailable' })
+  })
+  it('strips markdown from the final reply', async () => {
+    const out = await runChat(deps([textTurn('Te quedan **$820.642,45** este mes.')]), input)
+    expect(out).toEqual({ ok: true, reply: 'Te quedan $820.642,45 este mes.', toolCalls: 0 })
   })
   it('times out when the budget is spent', async () => {
     const out = await runChat(deps([textTurn('x')], { now: (() => { let t = 0; return () => (t += LIMITS.totalBudgetMs) })() }), input)
@@ -587,5 +628,20 @@ describe('executeTool (fake client)', () => {
     const r = await executeTool(db, 'get_period_summary', { from: 'ayer' }, ctx)
     expect(r.isError).toBe(true)
     expect(calls).toHaveLength(0)
+  })
+})
+
+describe('stripMarkdown', () => {
+  it.each([
+    ['te quedan **$820.642,45**', 'te quedan $820.642,45'],
+    ['__importante__ ese gasto', 'importante ese gasto'],
+    ['## Resumen\nGastaste $1.250,50', 'Resumen\nGastaste $1.250,50'],
+    ['usá `$12.345` de ahí', 'usá $12.345 de ahí'],
+    ['un *poco* más', 'un poco más'],
+    ['- Super: $1.250,50\n- Nafta: **$5.000**', '- Super: $1.250,50\n- Nafta: $5.000'],
+    ['Sin marcas: $820.642,45 y 1.250,50', 'Sin marcas: $820.642,45 y 1.250,50'],
+    ['snake_case y 2 * 3 quedan', 'snake_case y 2 * 3 quedan'],
+  ])('%s', (input, expected) => {
+    expect(stripMarkdown(input)).toBe(expected)
   })
 })

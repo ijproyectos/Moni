@@ -6,10 +6,12 @@ import { useAccounts } from '@/features/accounts/api/useAccounts'
 import { useParseMovements } from '@/features/ai/api/useParseMovements'
 import { warningsNotice, type DraftMovement } from '@/features/ai/domain/draft'
 import { useCategories } from '@/features/categories/api/useCategories'
+import { useSaveDrafts } from '@/features/transactions/api/useSaveDrafts'
 import { prepareDrafts } from '@/features/transactions/domain/prepareDrafts'
 import { looksLikeMovement } from '@/features/transactions/domain/talkIntent'
 import { DraftConfirmation } from '@/features/transactions/ui/DraftConfirmation'
 import { isPlusRequired, toUserMessage } from '@/shared/lib/errors'
+import { useOnlineStatus } from '@/shared/lib/useOnlineStatus'
 import { usePlus } from '@/features/plus/api/usePlus'
 import { PlusPromoDialog } from '@/features/plus/ui/PlusPromoDialog'
 import { Button } from '@/shared/ui/Button'
@@ -23,7 +25,8 @@ import {
   isSendable,
   type ChatMessage,
 } from '../domain/chat'
-import { parsePurchaseMessage } from '../domain/purchaseVerdict'
+import { parsePurchaseQuestion } from '../domain/purchaseVerdict'
+import { MovementDraftCard } from './MovementDraftCard'
 import { PurchaseVerdictCard } from './PurchaseVerdictCard'
 
 /** What the chat says when the dictation does not work: what happened and what to do, never a silent failure. */
@@ -116,12 +119,18 @@ export function AssistantConversation({
     setDraft(dictationBase.current)
   }
   const initialSent = useRef(false)
-  const { send, append } = chat
+  const { send, append, resolveDrafts, settleDrafts } = chat
   const isFree = plus.isFree
   const parse = useParseMovements()
   const accountsQuery = useAccounts()
   const categoriesQuery = useCategories()
-  const [reviewing, setReviewing] = useState<{ drafts: DraftMovement[]; notice: string | null } | null>(null)
+  const online = useOnlineStatus()
+  const saveDrafts = useSaveDrafts()
+  const [reviewing, setReviewing] = useState<{ messageId: string; drafts: DraftMovement[]; notice: string | null } | null>(null)
+  /** The card being saved right now (blocks a second tap) and the last save error per card. */
+  const [savingId, setSavingId] = useState<string | null>(null)
+  const [saveErrors, setSaveErrors] = useState<Record<string, string>>({})
+  const savingRef = useRef(false)
   const [parsePlus, setParsePlus] = useState(false)
 
   /** One chat for everything: a movement ("Gasté $18.000 en el chino") is read and confirmed; the rest goes to the assistant. */
@@ -141,13 +150,9 @@ export function AssistantConversation({
             )
             return
           }
-          const missing = drafts.some((d) => d.accountId === '' || d.categoryId === '')
-          const summary = drafts
-            .map((d) => `${d.kind === 'income' ? 'Ingreso' : 'Gasto'} de $${d.amount}${d.note ? ` · ${d.note}` : ''}`)
-            .join('\n')
           append(
             'assistant',
-            `Entendí:\n${summary}\n${missing ? 'Me faltan datos (cuenta o categoría): elegilos al revisar. ' : ''}Revisalo y confirmá para guardarlo; hasta entonces no se guarda nada.`,
+            'Esto entendí. Aceptalo para guardarlo o editalo antes; hasta entonces no se guarda nada.',
             drafts,
           )
           const notice = warningsNotice(response.warnings)
@@ -162,6 +167,39 @@ export function AssistantConversation({
     },
     [accountsQuery.data, append, categoriesQuery.data, chat.isPending, parse, send],
   )
+
+  /** "Aceptar": saves the drafts as they are, through the same path as the confirmation sheet. */
+  async function acceptDrafts(message: ChatMessage) {
+    const drafts = message.drafts
+    if (!drafts || savingRef.current) return
+    savingRef.current = true
+    setSavingId(message.id)
+    setSaveErrors(({ [message.id]: _cleared, ...rest }) => {
+      void _cleared
+      return rest
+    })
+    try {
+      const outcome = await saveDrafts.save(drafts)
+      if (outcome.status === 'saved') settleDrafts(message.id, drafts, [])
+      else {
+        // Whatever was persisted must never be sent again: the card keeps only the drafts that failed.
+        if (outcome.status === 'partial') {
+          settleDrafts(
+            message.id,
+            drafts.filter((d) => !(d.key in outcome.failedErrors)),
+            drafts.filter((d) => d.key in outcome.failedErrors),
+          )
+        }
+        const first = Object.values(outcome.status === 'invalid' ? outcome.errors : outcome.failedErrors)[0]
+        setSaveErrors((current) => ({ ...current, [message.id]: first ?? 'No pude guardarlo. Probá de nuevo o editalo.' }))
+      }
+    } catch (error) {
+      setSaveErrors((current) => ({ ...current, [message.id]: toUserMessage(error) }))
+    } finally {
+      savingRef.current = false
+      setSavingId(null)
+    }
+  }
 
   useEffect(() => {
     if (!initialQuestion || initialSent.current || isFree) return
@@ -204,21 +242,24 @@ export function AssistantConversation({
           >
             {chat.messages.length === 0 && greeting && <MoniBubble>{greeting}</MoniBubble>}
             {chat.messages.map((m) => {
-              const purchase = m.role === 'user' ? parsePurchaseMessage(m.content) : null
+              const purchase = m.role === 'user' ? parsePurchaseQuestion(m.content) : null
               return (
                 <Fragment key={m.id}>
                   <Bubble message={m} />
                   {m.drafts && (
-                    <button
-                      type="button"
-                      onClick={() => setReviewing({ drafts: m.drafts as DraftMovement[], notice: null })}
-                      className={cn(
-                        'min-h-11 self-start rounded-full bg-[#E3B23C] px-4 text-[14px] font-extrabold text-[#2A1E00]',
-                        FOCUS_RING,
-                      )}
-                    >
-                      Revisar y guardar
-                    </button>
+                    <MovementDraftCard
+                      drafts={m.drafts}
+                      savedDrafts={m.savedDrafts}
+                      accounts={accountsQuery.data ?? []}
+                      categories={categoriesQuery.data ?? []}
+                      status={m.draftStatus}
+                      saving={savingId === m.id}
+                      error={saveErrors[m.id] ?? null}
+                      offline={!online}
+                      onAccept={() => void acceptDrafts(m)}
+                      onEdit={() => setReviewing({ messageId: m.id, drafts: m.drafts as DraftMovement[], notice: null })}
+                      onDiscard={() => resolveDrafts(m.id, 'discarded')}
+                    />
                   )}
                   {purchase && <PurchaseVerdictCard request={purchase} message={m.content} />}
                 </Fragment>
@@ -396,6 +437,7 @@ export function AssistantConversation({
         <DraftConfirmation
           initialDrafts={reviewing.drafts}
           notice={reviewing.notice}
+          onSaved={(saved, remaining) => settleDrafts(reviewing.messageId, saved, remaining)}
           onClose={() => setReviewing(null)}
         />
       )}

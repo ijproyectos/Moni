@@ -268,13 +268,13 @@ describe('Moni chat (opened from the cat)', () => {
     expect(scroller).not.toContainElement(within(dialog).getByLabelText('Tu pregunta'))
   })
 
-  it('a written expense is read and offered for review (nothing is saved yet)', async () => {
+  async function sayExpense(user: ReturnType<typeof renderAgent>, categoryId: string | null = FOOD_ID) {
     mocks.invoke.mockImplementation(async (name: string) =>
       name === 'parse-movements'
         ? {
             data: {
               movements: [
-                { kind: 'expense', amountCents: 18_000_00, note: 'Chino', categoryId: FOOD_ID, accountId: null, occurredOn: '2026-10-27', confidence: 0.9 },
+                { kind: 'expense', amountCents: 18_000_00, note: 'Chino', categoryId, accountId: null, occurredOn: '2026-10-27', confidence: 0.9 },
               ],
               warnings: [],
             },
@@ -282,16 +282,148 @@ describe('Moni chat (opened from the cat)', () => {
           }
         : { data: { reply: 'ok' }, error: null },
     )
-    const user = renderAgent()
     await user.click(cat())
     await user.type(screen.getByLabelText('Tu pregunta'), 'Gasté $18.000 en el chino')
     await user.click(screen.getByRole('button', { name: 'Enviar' }))
-    expect(await screen.findByText(/Entendí:/)).toBeInTheDocument()
+    return screen.findByRole('region', { name: 'Movimiento entendido' })
+  }
+
+  it('a written expense shows an inline card and nothing is saved yet', async () => {
+    const user = renderAgent()
+    const card = await sayExpense(user)
     expect(mocks.invoke).toHaveBeenCalledWith('parse-movements', expect.anything())
+    expect(card).toHaveTextContent('$18.000')
+    expect(card).toHaveTextContent('Comida')
+    expect(card).toHaveTextContent('Efectivo')
+    expect(card).toHaveTextContent('Chino')
+    expect(screen.queryByRole('button', { name: 'Revisar y guardar' })).toBeNull()
     expect(mocks.createTransaction).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('button', { name: 'Revisar y guardar' }))
+  })
+
+  it('"Aceptar" saves once without opening the sheet and the card stays as "Guardado"', async () => {
+    const user = renderAgent()
+    const card = await sayExpense(user)
+    await user.click(within(card).getByRole('button', { name: 'Aceptar' }))
+    expect(await within(card).findByText('Guardado')).toBeInTheDocument()
+    expect(mocks.createTransaction).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Revisá y guardá')).toBeNull()
+    expect(within(card).queryByRole('button')).toBeNull()
+  })
+
+  it('"Descartar" saves nothing and the card stays as "Descartado"', async () => {
+    const user = renderAgent()
+    const card = await sayExpense(user)
+    await user.click(within(card).getByRole('button', { name: 'Descartar' }))
+    expect(within(card).getByText('Descartado')).toBeInTheDocument()
+    expect(mocks.createTransaction).not.toHaveBeenCalled()
+    expect(within(card).queryByRole('button')).toBeNull()
+  })
+
+  it('"Aceptar" is disabled when the draft needs review (no category)', async () => {
+    const user = renderAgent()
+    const card = await sayExpense(user, null)
+    expect(within(card).getByRole('button', { name: 'Aceptar' })).toBeDisabled()
+    expect(within(card).getByText(/tocá Editar/)).toBeInTheDocument()
+    expect(mocks.createTransaction).not.toHaveBeenCalled()
+  })
+
+  it('"Editar" opens the sheet and saving there marks the card as "Guardado"', async () => {
+    const user = renderAgent()
+    const card = await sayExpense(user)
+    await user.click(within(card).getByRole('button', { name: 'Editar' }))
     expect(await screen.findByText('Revisá y guardá')).toBeInTheDocument()
     expect(mocks.createTransaction).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Guardar gasto' }))
+    expect(await within(card).findByText('Guardado')).toBeInTheDocument()
+    expect(mocks.createTransaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed save keeps the card pending and shows the error', async () => {
+    mocks.createTransaction.mockRejectedValue(new Error('boom'))
+    const user = renderAgent()
+    const card = await sayExpense(user)
+    await user.click(within(card).getByRole('button', { name: 'Aceptar' }))
+    expect(await within(card).findByRole('alert')).toBeInTheDocument()
+    expect(within(card).queryByText('Guardado')).toBeNull()
+    expect(within(card).getByRole('button', { name: 'Aceptar' })).toBeEnabled()
+  })
+
+  async function sayTwoExpenses(user: ReturnType<typeof renderAgent>) {
+    const base = { kind: 'expense', categoryId: FOOD_ID, accountId: null, occurredOn: '2026-10-27', confidence: 0.9 }
+    mocks.invoke.mockImplementation(async (name: string) =>
+      name === 'parse-movements'
+        ? {
+            data: {
+              movements: [
+                { ...base, amountCents: 18_000_00, note: 'Chino' },
+                { ...base, amountCents: 9_000_00, note: 'Kiosco' },
+              ],
+              warnings: [],
+            },
+            error: null,
+          }
+        : { data: { reply: 'ok' }, error: null },
+    )
+    await user.click(cat())
+    await user.type(screen.getByLabelText('Tu pregunta'), 'Gasté $18.000 en el chino y $9.000 en el kiosco')
+    await user.click(screen.getByRole('button', { name: 'Enviar' }))
+    return screen.findByRole('region', { name: 'Movimiento entendido' })
+  }
+
+  const savedNotes = () => mocks.createTransaction.mock.calls.map((c) => (c[0] as { note: string }).note)
+
+  it('after a partial save the card keeps only the failed draft and never re-sends the saved one', async () => {
+    mocks.createTransaction.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('boom'))
+    const user = renderAgent()
+    const card = await sayTwoExpenses(user)
+    await user.click(within(card).getByRole('button', { name: 'Aceptar' }))
+    expect(await within(card).findByText('Guardé 1 de 2. Revisá el que falta.')).toBeInTheDocument()
+    expect(card).not.toHaveTextContent('Chino')
+    expect(card).toHaveTextContent('Kiosco')
+    await user.click(within(card).getByRole('button', { name: 'Aceptar' }))
+    expect(await within(card).findByText('Guardado')).toBeInTheDocument()
+    expect(mocks.createTransaction).toHaveBeenCalledTimes(3)
+    expect(savedNotes()).toEqual(['Chino', 'Kiosco', 'Kiosco'])
+  })
+
+  it('a partial save in the sheet narrows the card to the unsaved draft', async () => {
+    mocks.createTransaction.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('boom'))
+    const user = renderAgent()
+    const card = await sayTwoExpenses(user)
+    await user.click(within(card).getByRole('button', { name: 'Editar' }))
+    await user.click(await screen.findByRole('button', { name: 'Guardar movimientos' }))
+    // The confirmation sheet opened last, so its close button is the last one.
+    await screen.findByText('Revisá y guardá')
+    await user.click(screen.getAllByRole('button', { name: 'Cerrar' }).at(-1) as HTMLElement)
+    expect(await within(card).findByText('Guardé 1 de 2. Revisá el que falta.')).toBeInTheDocument()
+    expect(card).not.toHaveTextContent('Chino')
+    expect(card).toHaveTextContent('Kiosco')
+    await user.click(within(card).getByRole('button', { name: 'Aceptar' }))
+    expect(await within(card).findByText('Guardado')).toBeInTheDocument()
+    expect(savedNotes()).toEqual(['Chino', 'Kiosco', 'Kiosco'])
+  })
+
+  it('a card saved through the sheet shows what was actually saved', async () => {
+    const user = renderAgent()
+    const card = await sayExpense(user)
+    await user.click(within(card).getByRole('button', { name: 'Editar' }))
+    await user.click(await screen.findByRole('button', { name: /^Monto del movimiento 1/ }))
+    const input = screen.getByLabelText('Monto del movimiento 1')
+    await user.clear(input)
+    await user.type(input, '25000')
+    await user.keyboard('{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Guardar gasto' }))
+    expect(await within(card).findByText('Guardado')).toBeInTheDocument()
+    expect(card).toHaveTextContent('$25.000')
+    expect(card).not.toHaveTextContent('$18.000')
+  })
+
+  it('a rapid double click on "Aceptar" saves once', async () => {
+    const user = renderAgent()
+    const card = await sayExpense(user)
+    await user.dblClick(within(card).getByRole('button', { name: 'Aceptar' }))
+    expect(await within(card).findByText('Guardado')).toBeInTheDocument()
+    expect(mocks.createTransaction).toHaveBeenCalledTimes(1)
   })
 
   it('a question goes to the assistant in the same chat and a follow-up keeps the history', async () => {

@@ -20,6 +20,7 @@ vi.mock('../api/useAssistantChat', () => ({
   }),
 }))
 vi.mock('@/features/ai/api/useParseMovements', () => ({ useParseMovements: () => ({ isPending: false, mutate: vi.fn() }) }))
+vi.mock('@/features/transactions/api/useSaveDrafts', () => ({ useSaveDrafts: () => ({ save: vi.fn(), isPending: false }) }))
 vi.mock('@/features/categories/api/useCategories', () => ({ useCategories: () => ({ data: [] }) }))
 vi.mock('@/features/accounts/api/useAccounts', () => ({ useAccounts: () => ({ data: [] }) }))
 vi.mock('@/features/dashboard/api/useMonthSummary', () => {

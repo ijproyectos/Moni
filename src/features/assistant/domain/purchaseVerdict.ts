@@ -1,3 +1,4 @@
+import { looksLikeMovement } from '@/features/transactions/domain/talkIntent'
 import type { Cents } from '@/shared/lib/money'
 
 // "¿Me conviene?": a deterministic verdict for a purchase mentioned in the user's message. Everything here is a pure
@@ -28,19 +29,10 @@ const AMOUNT_RE = new RegExp(
 )
 const INSTALLMENTS_RE = /(\d{1,2})\s*(?:cuotas?|pagos)\b/i
 
-/**
- * Reads a purchase from free text: an amount ("$180.000", "180 mil", "180k") and, optionally, "3 cuotas". The amount
- * needs a "$" or a suffix ("mil", "k"), or at least 1.000 as a plain number; the number that belongs to "N cuotas" is
- * never taken as the price. Returns null when there is no amount.
- */
-export function parsePurchaseMessage(text: string): PurchaseRequest | null {
-  const installmentsMatch = INSTALLMENTS_RE.exec(text)
-  const installments = installmentsMatch ? Number(installmentsMatch[1]) : 1
-  if (installments < 1 || installments > MAX_INSTALLMENTS) return null
-  // Hide the "N cuotas" part so its number is not read as the price.
-  const rest = installmentsMatch ? text.replace(INSTALLMENTS_RE, ' ') : text
-
-  let best: number | null = null
+/** Every amount in the text that can be a price (the number of "N cuotas" is hidden first), in pesos. */
+function qualifyingAmounts(text: string): number[] {
+  const rest = text.replace(INSTALLMENTS_RE, ' ')
+  const values: number[] = []
   for (const match of rest.matchAll(AMOUNT_RE)) {
     const [, dollar, digits = '', suffix] = match
     const base = parseArNumber(digits)
@@ -58,11 +50,64 @@ export function parsePurchaseMessage(text: string): PurchaseRequest | null {
               : 1
     const value = base * multiplier
     const qualifies = Boolean(dollar) || word !== undefined || value >= 1_000
-    if (!qualifies || value <= 0) continue
-    if (best === null || value > best) best = value
+    if (qualifies && value > 0) values.push(value)
   }
-  if (best === null) return null
-  return { amountCents: Math.round(best * 100), installments }
+  return values
+}
+
+function installmentsOf(text: string): number {
+  const match = INSTALLMENTS_RE.exec(text)
+  return match ? Number(match[1]) : 1
+}
+
+/**
+ * Reads a purchase from free text: an amount ("$180.000", "180 mil", "180k") and, optionally, "3 cuotas". The amount
+ * needs a "$" or a suffix ("mil", "k"), or at least 1.000 as a plain number; the number that belongs to "N cuotas" is
+ * never taken as the price. Returns null when there is no amount. It does not check intent: see
+ * `parsePurchaseQuestion`.
+ */
+export function parsePurchaseMessage(text: string): PurchaseRequest | null {
+  const installments = installmentsOf(text)
+  if (installments < 1 || installments > MAX_INSTALLMENTS) return null
+  const amounts = qualifyingAmounts(text)
+  if (amounts.length === 0) return null
+  return { amountCents: Math.round(Math.max(...amounts) * 100), installments }
+}
+
+// Prospective-purchase phrases, matched on lowercase text without accents. Past tense ("compré", "gasté") and plain
+// amounts never match.
+const PURCHASE_INTENT = new RegExp(
+  [
+    String.raw`\bme conviene\b`,
+    String.raw`\bconviene (?:comprar|pagar|gastar|sacar|financiar)\b`,
+    String.raw`\b(?:puedo|podria) (?:comprar|pagar|gastar|darme|permitirme)\b`,
+    String.raw`\b(?:quiero|quisiera|queria) (?:comprar|comprarme|gastar)\b`,
+    String.raw`\bestoy por (?:comprar|comprarme|gastar)\b`,
+    String.raw`\bpensando en (?:comprar|comprarme|gastar)\b`,
+    String.raw`\bsi (?:compro|me compro|gasto|pago)\b`,
+    String.raw`\bme alcanza (?:para|la plata)\b`,
+    String.raw`\blo compro\b`,
+  ].join('|'),
+)
+
+function normalizeText(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+}
+
+/** True when the message asks about, or states, a purchase the person has not made yet. Accent/case-insensitive. */
+export function looksLikePurchaseQuestion(text: string): boolean {
+  return PURCHASE_INTENT.test(normalizeText(text))
+}
+
+/**
+ * The purchase to evaluate for a chat message, or null. Needs purchase-evaluation intent, is never a movement report
+ * (those go to the movement-draft path), and gives up when several different amounts make the price ambiguous: no
+ * verdict is better than one about the wrong number.
+ */
+export function parsePurchaseQuestion(text: string): PurchaseRequest | null {
+  if (looksLikeMovement(text) || !looksLikePurchaseQuestion(text)) return null
+  if (new Set(qualifyingAmounts(text)).size > 1) return null
+  return parsePurchaseMessage(text)
 }
 
 export type Verdict = 'conviene' | 'espera' | 'no-conviene'

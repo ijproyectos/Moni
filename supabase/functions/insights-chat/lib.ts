@@ -44,8 +44,18 @@ export const LIMITS = {
   maxToolCallsPerTurn: 4,
   /** Whole request budget (all model calls + tools) and per model call timeout. */
   totalBudgetMs: 50_000,
-  callTimeoutMs: 20_000,
-  maxOutputTokens: 800,
+  // A larger output budget takes longer in the worst case (thinking + a tool call or a full answer), so a single
+  // call may use up to 25 s; the total budget above still bounds the whole request.
+  callTimeoutMs: 25_000,
+  /**
+   * max_tokens for each model call. claude-haiku-5-5 uses adaptive thinking by default and thinking tokens count
+   * against max_tokens, so a small budget (it used to be 800) can be eaten by thinking and cut the visible text
+   * mid-sentence. At effort "low" thinking is short; 4096 leaves room for it plus a tool call or a full chat answer.
+   * What the person sees stays short anyway: the prompt asks for under 800 characters and `maxReplyChars` caps it.
+   */
+  maxOutputTokens: 4_096,
+  /** output_config.effort: a short chat reply with tool use does not need deep reasoning. Thinking stays adaptive. */
+  effort: 'low',
   maxToolResultChars: 8_000,
   maxRangeDays: 400,
   maxListLimit: 50,
@@ -857,9 +867,12 @@ type ToolResultBlock = {
   content: string
   is_error?: boolean
 }
+/** Opaque on purpose: the API requires thinking blocks (with their signature) back unchanged next to tool_use. */
+type ThinkingBlock = { type: 'thinking' | 'redacted_thinking'; [key: string]: unknown }
+type AssistantBlock = TextBlock | ToolUseBlock | ThinkingBlock
 export type ApiMessage =
   | { role: 'user'; content: string | ToolResultBlock[] }
-  | { role: 'assistant'; content: (TextBlock | ToolUseBlock)[] }
+  | { role: 'assistant'; content: AssistantBlock[] }
 
 export function buildRequestBody(input: {
   model: string
@@ -871,6 +884,7 @@ export function buildRequestBody(input: {
   return {
     model: input.model,
     max_tokens: LIMITS.maxOutputTokens,
+    output_config: { effort: LIMITS.effort },
     system: input.system,
     messages: input.messages,
     tools: TOOL_DEFINITIONS,
@@ -879,7 +893,7 @@ export function buildRequestBody(input: {
 }
 
 export type ParsedModelResponse =
-  | { ok: true; text: string; toolUses: ToolUseBlock[]; content: (TextBlock | ToolUseBlock)[] }
+  | { ok: true; text: string; toolUses: ToolUseBlock[]; content: AssistantBlock[] }
   | { ok: false; reason: 'refusal' | 'max_tokens' | 'malformed' }
 
 export function parseModelResponse(response: unknown): ParsedModelResponse {
@@ -887,12 +901,15 @@ export function parseModelResponse(response: unknown): ParsedModelResponse {
   const { stop_reason: stopReason, content } = response as { stop_reason?: unknown; content?: unknown }
   if (stopReason === 'refusal') return { ok: false, reason: 'refusal' }
   if (!Array.isArray(content)) return { ok: false, reason: 'malformed' }
-  const blocks: (TextBlock | ToolUseBlock)[] = []
+  const blocks: AssistantBlock[] = []
   const toolUses: ToolUseBlock[] = []
   const texts: string[] = []
   for (const raw of content as unknown[]) {
     const b = asRecord(raw)
-    if (b.type === 'text' && typeof b.text === 'string') {
+    if (b.type === 'thinking' || b.type === 'redacted_thinking') {
+      // Kept verbatim (never edited) so the follow-up request of the tool loop stays valid; never part of the reply.
+      blocks.push(b as ThinkingBlock)
+    } else if (b.type === 'text' && typeof b.text === 'string') {
       // The API rejects empty or whitespace-only text blocks, so they never go back in the history.
       if (b.text.trim() === '') continue
       blocks.push({ type: 'text', text: b.text })
@@ -903,9 +920,25 @@ export function parseModelResponse(response: unknown): ParsedModelResponse {
       toolUses.push(block)
     }
   }
-  // A cut-off tool call is unusable; a cut-off text answer is still shown (it is capped anyway).
-  if (stopReason === 'max_tokens' && toolUses.length > 0) return { ok: false, reason: 'max_tokens' }
+  // Whatever was cut off is never used: a cut tool call is unusable, and a cut text answer would show a half
+  // sentence. Trimming back to the last full sentence could silently drop the figure the person asked for, so the
+  // simplest robust behavior is the typed failure ('max_tokens' -> 502 ai_unavailable -> the client's existing
+  // "Moni no pudo responder ahora" message). With the larger output budget this is rare.
+  if (stopReason === 'max_tokens') return { ok: false, reason: 'max_tokens' }
   return { ok: true, text: texts.join('\n').trim(), toolUses, content: blocks }
+}
+
+/**
+ * Removes markdown emphasis the prompt already forbids but the model sometimes emits: **bold**, __bold__, *italic*,
+ * leading "#" headings and backticks. Text, amounts ("$820.642,45") and a leading "- " list marker are untouched.
+ */
+export function stripMarkdown(text: string): string {
+  return text
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '')
+    .replace(/\*\*(?=\S)([\s\S]+?)(?<=\S)\*\*/g, '$1')
+    .replace(/(?<![\w])__(?=\S)([\s\S]+?)(?<=\S)__(?![\w])/g, '$1')
+    .replace(/(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])/g, '$1')
+    .replace(/`/g, '')
 }
 
 /** Cuts the reply at a word boundary below the cap. */
@@ -958,8 +991,9 @@ export async function runChat(
     const parsed = parseModelResponse(response)
     if (!parsed.ok) return { ok: false, reason: parsed.reason }
     if (parsed.toolUses.length === 0 || final) {
-      if (parsed.text === '') return { ok: false, reason: 'empty' }
-      return { ok: true, reply: capReply(parsed.text), toolCalls }
+      const reply = stripMarkdown(parsed.text)
+      if (reply === '') return { ok: false, reason: 'empty' }
+      return { ok: true, reply: capReply(reply), toolCalls }
     }
     messages.push({ role: 'assistant', content: parsed.content })
     const results: ToolResultBlock[] = []

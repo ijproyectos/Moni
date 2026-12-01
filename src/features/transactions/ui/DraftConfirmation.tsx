@@ -2,11 +2,10 @@ import { Check, Mic, Users } from 'lucide-react'
 import { useState } from 'react'
 import mascotHappy from '@/assets/mascot/expresion_feliz.svg'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
-import { validateDraft, type DraftMovement } from '@/features/ai/domain/draft'
+import type { DraftMovement } from '@/features/ai/domain/draft'
 import { useCategories } from '@/features/categories/api/useCategories'
 import { useDailyAllowance } from '@/features/dashboard/api/useDailyAllowance'
 import { todayAfterExpense } from '@/features/dashboard/domain/todayLeft'
-import { toUserMessage } from '@/shared/lib/errors'
 import { OFFLINE_MESSAGE } from '@/shared/lib/offline'
 import { todayIso } from '@/shared/lib/month'
 import { useOnlineStatus } from '@/shared/lib/useOnlineStatus'
@@ -15,10 +14,9 @@ import { cn } from '@/shared/ui/cn'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
 import { MINT_PILL } from '@/shared/ui/mentaStyles'
 import { useToast } from '@/shared/ui/toastContext'
-import { useCreateTransactions } from '../api/useTransactions'
+import { useSaveDrafts } from '../api/useSaveDrafts'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/amountInput'
 import { formatArs } from '@/shared/lib/money'
-import type { TransactionFormValues } from '../domain/transaction'
 import { SharedMovementForm } from '@/features/groups/ui/SharedMovementForm'
 import { ShareRow } from './FormRows'
 import { MovementConfirmCards } from './MovementConfirmCards'
@@ -33,6 +31,8 @@ interface DraftConfirmationProps {
   onRerecord?: () => void
   /** Receipt photos only: offers "Dividir con un grupo" before saving (the voice and text flows never show it). */
   allowGroupSplit?: boolean
+  /** Called after anything was saved: what was saved (as edited) and what is still pending (all saved: empty), right before `onClose` on a full save. */
+  onSaved?: (saved: DraftMovement[], remaining: DraftMovement[]) => void
   onClose: () => void
 }
 
@@ -45,6 +45,7 @@ export function DraftConfirmation({
   notice,
   onRerecord,
   allowGroupSplit = false,
+  onSaved,
   onClose,
 }: DraftConfirmationProps) {
   const toast = useToast()
@@ -56,7 +57,7 @@ export function DraftConfirmation({
 
   const accountsQuery = useAccounts()
   const categoriesQuery = useCategories()
-  const saveMany = useCreateTransactions()
+  const saveMany = useSaveDrafts()
   const allowance = useDailyAllowance()
 
   const accounts = accountsQuery.data ?? []
@@ -78,32 +79,29 @@ export function DraftConfirmation({
   }
 
   async function saveAll() {
-    const items: { key: string; values: TransactionFormValues }[] = []
-    const errors: Record<string, string> = {}
-    for (const draft of drafts) {
-      const result = validateDraft(draft)
-      if (result.ok) items.push({ key: draft.key, values: result.values })
-      else errors[draft.key] = result.message
+    const outcome = await saveMany.save(drafts)
+    if (outcome.status === 'invalid') {
+      setDraftErrors(outcome.errors)
+      return
     }
-    setDraftErrors(errors)
-    if (Object.keys(errors).length > 0 || items.length === 0) return
-
-    const results = await saveMany.mutateAsync(items)
-    const failed = results.filter((r) => !r.ok)
-    if (failed.length === 0) {
+    if (outcome.status === 'saved') {
+      setDraftErrors({})
       toast.show(
-        items.length === 1 ? 'Guardé 1 movimiento' : `Guardé ${items.length} movimientos`,
+        outcome.count === 1 ? 'Guardé 1 movimiento' : `Guardé ${outcome.count} movimientos`,
         { mascotUrl: mascotHappy },
       )
+      onSaved?.(drafts, [])
       onClose()
       return
     }
-    const failedErrors: Record<string, string> = {}
-    for (const r of failed) if (!r.ok) failedErrors[r.key] = toUserMessage(r.error)
-    const failedKeys = new Set(failed.map((r) => r.key))
+    const failedKeys = new Set(Object.keys(outcome.failedErrors))
+    onSaved?.(
+      drafts.filter((d) => !failedKeys.has(d.key)),
+      drafts.filter((d) => failedKeys.has(d.key)),
+    )
     setDrafts((current) => current.filter((d) => failedKeys.has(d.key)))
-    setDraftErrors(failedErrors)
-    toast.show(`Guardé ${results.length - failed.length} de ${results.length}. Revisá el resto.`, {
+    setDraftErrors(outcome.failedErrors)
+    toast.show(`Guardé ${outcome.savedCount} de ${outcome.total}. Revisá el resto.`, {
       tone: 'error',
     })
   }

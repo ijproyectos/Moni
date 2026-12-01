@@ -66,6 +66,33 @@ export function useAssistantChat(memoryKey?: string) {
     setMessages((current) => [...current, { id: nextId(), role, content, drafts }])
   }, [setMessages])
 
+  /** Marks the drafts card of a message as saved or discarded (it stays in the conversation, no longer interactive). */
+  const resolveDrafts = useCallback(
+    (id: string, status: NonNullable<ChatMessage['draftStatus']>) => {
+      setMessages((current) => current.map((m) => (m.id === id ? { ...m, draftStatus: status } : m)))
+    },
+    [setMessages],
+  )
+
+  /** Records what was saved from a drafts message: `drafts` narrows to what is left, and the card is "saved" once nothing is left. */
+  const settleDrafts = useCallback(
+    (id: string, saved: readonly DraftMovement[], remaining: DraftMovement[]) => {
+      setMessages((current) =>
+        current.map((m) =>
+          m.id === id
+            ? {
+                ...m,
+                drafts: remaining,
+                savedDrafts: [...(m.savedDrafts ?? []), ...saved],
+                draftStatus: remaining.length === 0 ? 'saved' : m.draftStatus,
+              }
+            : m,
+        ),
+      )
+    },
+    [setMessages],
+  )
+
   const clear = useCallback(() => {
     setMessages([])
     reset()
@@ -75,6 +102,8 @@ export function useAssistantChat(memoryKey?: string) {
     messages,
     send,
     append,
+    resolveDrafts,
+    settleDrafts,
     retry,
     clear,
     isPending,

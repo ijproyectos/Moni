@@ -14,6 +14,10 @@ export interface ChatMessage {
   content: string
   /** A movement Moni understood from the message: reviewed and confirmed by the person before anything is saved. */
   drafts?: DraftMovement[]
+  /** Set once the person resolved the drafts card; absent while it is still pending. */
+  /** What was already saved from this message (as saved, edits included); `drafts` keeps only what is still pending. */
+  savedDrafts?: DraftMovement[]
+  draftStatus?: 'saved' | 'discarded'
 }
 
 export interface RequestMessage {

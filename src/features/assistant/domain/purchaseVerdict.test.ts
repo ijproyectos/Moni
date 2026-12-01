@@ -1,8 +1,10 @@
 import {
   evaluatePurchase,
   firstInstallmentCents,
+  looksLikePurchaseQuestion,
   overCeiling,
   parsePurchaseMessage,
+  parsePurchaseQuestion,
   projectStatements,
 } from './purchaseVerdict'
 
@@ -89,5 +91,68 @@ describe('statement projection', () => {
   })
   it('the first installment is the largest', () => {
     expect(firstInstallmentCents({ amountCents: 100_00, installments: 3 })).toBe(33_34)
+  })
+})
+
+describe('looksLikePurchaseQuestion', () => {
+  it.each([
+    '¿Me conviene comprar una tele?',
+    'ME CONVIENE gastar 45000',
+    'Conviene comprar en cuotas?',
+    '¿Puedo comprar una campera de $180.000?',
+    'puedo pagar esto',
+    'Quiero comprar una notebook',
+    'estoy por comprar un celu',
+    'Estoy pensando en comprar una bici',
+    'pensando en comprar una bici',
+    'si compro una tele de 350 mil, ¿llego a fin de mes?',
+    '¿Me alcanza para un viaje de 900 mil?',
+    'Lo compro?',
+  ])('is a purchase question: %s', (text) => {
+    expect(looksLikePurchaseQuestion(text)).toBe(true)
+  })
+
+  it.each([
+    'También gasté en Metrogas 59693,39 y en impresora 3d 152,565,46',
+    'Gasté $18.000 en el chino',
+    'Pagué 50 mil de alquiler',
+    'Compré ayer una campera de $180.000',
+    'Cobré 20 mil',
+    '¿Cómo vengo este mes?',
+    '',
+  ])('is not a purchase question: %s', (text) => {
+    expect(looksLikePurchaseQuestion(text)).toBe(false)
+  })
+})
+
+describe('parsePurchaseQuestion', () => {
+  it('keeps the existing positive cases', () => {
+    expect(parsePurchaseQuestion('Quiero comprar una campera de $180.000 en 3 cuotas. ¿Me conviene?')).toEqual({
+      amountCents: 180_000_00,
+      installments: 3,
+    })
+    expect(parsePurchaseQuestion('¿Me conviene gastar $45000 en zapatillas?')).toEqual({
+      amountCents: 45_000_00,
+      installments: 1,
+    })
+  })
+  it('is null for the real movement report that wrongly showed a verdict', () => {
+    expect(parsePurchaseQuestion('También gasté en Metrogas 59693,39 y en impresora 3d 152,565,46')).toBeNull()
+  })
+  it('is null for movement reports and past tense, even with intent-like words', () => {
+    expect(parsePurchaseQuestion('Gasté $18.000 en el chino')).toBeNull()
+    expect(parsePurchaseQuestion('Compré ayer una campera de $180.000')).toBeNull()
+    expect(parsePurchaseQuestion('Cobré 20 mil')).toBeNull()
+  })
+  it('is null without an amount', () => {
+    expect(parsePurchaseQuestion('¿Me conviene comprar una tele?')).toBeNull()
+  })
+  it('is null when several different amounts make the price ambiguous', () => {
+    expect(parsePurchaseQuestion('Quiero comprar algo de $180.000 y otra cosa de $90.000, ¿me conviene?')).toBeNull()
+  })
+  it('accepts the same amount repeated', () => {
+    expect(parsePurchaseQuestion('Me conviene comprar una tele de $180.000, o sea 180.000 en cuotas?')?.amountCents).toBe(
+      180_000_00,
+    )
   })
 })
