@@ -1,12 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import type { FinancialHealth } from '../api/useFinancialHealth'
+import type { HealthInsights } from '../api/useHealthInsights'
 import { computeHealthScore, healthSeries, suggestImprovement, type HealthMonthInput } from '../domain/healthScore'
 import { HealthPage } from './HealthPage'
 
-const state = vi.hoisted(() => ({ health: null as unknown, openNew: vi.fn() }))
+const state = vi.hoisted(() => ({ health: null as unknown, insights: null as unknown, openNew: vi.fn() }))
 vi.mock('../api/useFinancialHealth', () => ({ useFinancialHealth: () => state.health }))
+vi.mock('../api/useHealthInsights', () => ({ useHealthInsights: () => state.insights }))
 vi.mock('@/features/transactions/ui/movementSheetContext', () => ({
   useMovementSheet: () => ({ openNew: state.openNew, openEdit: vi.fn() }),
 }))
@@ -34,6 +36,39 @@ function build(over: Partial<FinancialHealth> = {}): FinancialHealth {
   }
 }
 
+function buildInsights(over: Partial<HealthInsights> = {}): HealthInsights {
+  return {
+    isLoading: false,
+    payday: {
+      kind: 'ok',
+      reaches: false,
+      severity: 'watch',
+      nextPaydayOn: '2026-11-25',
+      daysLeft: 10,
+      monthsObserved: 3,
+      byObligations: false,
+      breakdown: {
+        balanceCents: 150_000_00,
+        duesCents: 60_000_00,
+        duesCount: 2,
+        topDues: [
+          { name: 'Alquiler', dueOn: '2026-11-16', amountCents: 50_000_00 },
+          { name: 'Streaming', dueOn: '2026-11-20', amountCents: 10_000_00 },
+        ],
+        notCountedCount: 1,
+        availableCents: 90_000_00,
+      },
+      dailyBudgetCents: 8_181_81,
+      dailyPaceCents: 10_000_00,
+      shortfallCents: 20_000_00,
+      cushionCents: 0,
+    },
+    smallExpenses: { totalCents: 15_000_00, count: 7, topLabels: ['Café', 'Kiosco', 'Subte'] },
+    installments: { remainingCents: 350_000_00, plans: 2, endsInMonth: '2027-06-01' },
+    ...over,
+  }
+}
+
 function setup() {
   render(
     <MemoryRouter>
@@ -44,6 +79,7 @@ function setup() {
 
 describe('HealthPage', () => {
   beforeEach(() => {
+    state.insights = buildInsights()
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-15T15:00:00-03:00'))
   })
@@ -104,5 +140,104 @@ describe('HealthPage', () => {
       screen.getByRole('button', { name: 'Cargar un ingreso' }),
     )
     expect(state.openNew).toHaveBeenCalledWith('income')
+  })
+
+  it('answers whether the pace reaches the next payday', () => {
+    state.health = build()
+    setup()
+    const card = screen.getByRole('region', { name: 'Próximo cobro' })
+    expect(card).toHaveTextContent('¿Llegás al próximo cobro?')
+    expect(card).toHaveTextContent('Al ritmo que venís no llegás: te faltarían $20.000')
+    expect(card).toHaveTextContent('Faltan 10 días para el 25 nov')
+  })
+
+  it('shows the work: balance, what is due before payday, and what is really left', () => {
+    state.health = build()
+    setup()
+    const card = screen.getByRole('region', { name: 'Próximo cobro' })
+    expect(card).toHaveTextContent('Tenés en tus cuentas$150.000')
+    expect(card).toHaveTextContent('Vencimientos antes del cobro (2 pagos)−$60.000')
+    expect(card).toHaveTextContent('Te queda realmente$90.000')
+    const list = within(card).getByRole('list', { name: 'Vencimientos antes del cobro' })
+    expect(list).toHaveTextContent('Alquiler · 16 nov')
+    expect(list).toHaveTextContent('Streaming · 20 nov')
+    expect(card).toHaveTextContent('No sumamos 1 pago con tarjeta')
+  })
+
+  it('says the obligations alone do not fit when they exceed the balance', () => {
+    state.insights = buildInsights({
+      payday: {
+        kind: 'ok',
+        reaches: false,
+        severity: 'risk',
+        nextPaydayOn: '2026-11-25',
+        daysLeft: 10,
+        monthsObserved: 3,
+        byObligations: true,
+        breakdown: { balanceCents: 30_000_00, duesCents: 50_000_00, duesCount: 1, topDues: [], notCountedCount: 0, availableCents: -20_000_00 },
+        dailyBudgetCents: 0,
+        dailyPaceCents: 500_00,
+        shortfallCents: 20_000_00,
+        cushionCents: 0,
+      },
+    })
+    state.health = build()
+    setup()
+    const card = screen.getByRole('region', { name: 'Próximo cobro' })
+    expect(card).toHaveTextContent('Con lo que vence antes de cobrar no llegás: te faltarían $20.000')
+    expect(card).not.toHaveTextContent('No sumamos')
+  })
+
+  it('shows what moves the score with real points and peso changes', () => {
+    state.health = build()
+    setup()
+    const card = screen.getByRole('region', { name: 'Qué mueve tu puntaje' })
+    expect(card).toHaveTextContent('Ahorrar $60.000 más por mes: +')
+    expect(card.querySelectorAll('li').length).toBeGreaterThan(0)
+  })
+
+  it('shows a positive message when every factor is in goal', () => {
+    state.health = build({ current: { ...input, expenseCents: 800_000_00, fixedCents: 300_000_00, budgetCompliance: 0.9 } })
+    setup()
+    expect(screen.getByRole('region', { name: 'Qué mueve tu puntaje' })).toHaveTextContent('en meta')
+  })
+
+  it('summarizes the small expenses and the installments', () => {
+    state.health = build()
+    setup()
+    const ants = screen.getByRole('region', { name: 'Gastos hormiga' })
+    expect(ants).toHaveTextContent('$15.000 en 7 compras chicas')
+    expect(ants).toHaveTextContent('Café, Kiosco, Subte')
+    const cuotas = screen.getByRole('region', { name: 'Cuotas' })
+    expect(cuotas).toHaveTextContent('$350.000')
+    expect(cuotas).toHaveTextContent('junio 2027')
+  })
+
+  it('hides Cuotas when there are none and explains when there are no small expenses', () => {
+    state.insights = buildInsights({ installments: null, smallExpenses: null })
+    state.health = build()
+    setup()
+    expect(screen.queryByRole('region', { name: 'Cuotas' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Gastos hormiga' })).toHaveTextContent('todavía no detectamos')
+  })
+
+  it('explains what is missing for the payday when there is no income and lets the person load one', async () => {
+    state.insights = buildInsights({ payday: { kind: 'sin-ingresos' } })
+    state.health = build({ score: { kind: 'sin-datos' }, suggestion: null, delta: null, current: null })
+    setup()
+    const card = screen.getByRole('region', { name: 'Próximo cobro' })
+    expect(card).toHaveTextContent('Todavía no sabemos cuándo cobrás')
+    expect(screen.queryByRole('region', { name: 'Qué mueve tu puntaje' })).toBeNull()
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(
+      within(card).getByRole('button', { name: 'Cargar un ingreso' }),
+    )
+    expect(state.openNew).toHaveBeenCalledWith('income')
+  })
+
+  it('asks for accounts when the balance is unknown', () => {
+    state.insights = buildInsights({ payday: { kind: 'sin-saldo', nextPaydayOn: '2026-11-25', daysLeft: 10, monthsObserved: 3 } })
+    state.health = build()
+    setup()
+    expect(screen.getByRole('link', { name: 'Cargar mis cuentas' })).toHaveAttribute('href', '/cuentas')
   })
 })

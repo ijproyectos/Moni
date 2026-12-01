@@ -1,0 +1,69 @@
+import { SAVINGS_GOAL, computeHealthScore, type FactorId, type HealthMonthInput } from './healthScore'
+import { goalAdjustedInput, scoreLevers } from './scoreLevers'
+
+const month: HealthMonthInput = {
+  month: '2026-11-01',
+  incomeCents: 1_000_000_00,
+  expenseCents: 910_000_00, // saving 9% (goal 15%)
+  installmentsCents: 300_000_00, // 30% (healthy <= 20%)
+  fixedCents: 450_000_00, // 45% (healthy <= 35%)
+  budgetCompliance: 0.5, // goal 80%
+}
+
+const scoreOf = (m: HealthMonthInput) => {
+  const s = computeHealthScore(m)
+  if (s.kind !== 'ok') throw new Error('no score')
+  return s.score
+}
+
+describe('scoreLevers', () => {
+  it('points equal the real score with the factor at its goal minus the current score, for every factor', () => {
+    const levers = scoreLevers(month)
+    expect(levers?.actions).toHaveLength(4)
+    for (const lever of levers?.actions ?? []) {
+      const adjusted = goalAdjustedInput(month, lever.factor)
+      expect(adjusted).not.toBeNull()
+      expect(lever.points).toBe(scoreOf(adjusted as HealthMonthInput) - scoreOf(month))
+      expect(lever.points).toBeGreaterThan(0)
+    }
+  })
+
+  it('sorts by points, biggest first', () => {
+    const points = (scoreLevers(month)?.actions ?? []).map((a) => a.points)
+    expect(points).toEqual([...points].sort((a, b) => b - a))
+  })
+
+  it('gives the peso change per month that lands exactly on each goal', () => {
+    const byFactor = new Map(scoreLevers(month)?.actions.map((a) => [a.factor, a]))
+    expect(byFactor.get('savings')?.monthlyChangeCents).toBe(910_000_00 - 850_000_00)
+    expect(byFactor.get('installments')?.monthlyChangeCents).toBe(100_000_00)
+    expect(byFactor.get('fixed')?.monthlyChangeCents).toBe(100_000_00)
+    // The budget is a share, not an amount.
+    expect(byFactor.get('budget')?.monthlyChangeCents).toBeNull()
+    expect(SAVINGS_GOAL).toBe(0.15)
+  })
+
+  it('lists factors already in goal as achieved, not as actions', () => {
+    const levers = scoreLevers({ ...month, expenseCents: 800_000_00, installmentsCents: 100_000_00 })
+    expect(levers?.achieved).toEqual<FactorId[]>(['savings', 'installments'])
+    expect(levers?.actions.map((a) => a.factor).sort()).toEqual(['budget', 'fixed'])
+  })
+
+  it('skips factors without data', () => {
+    const levers = scoreLevers({ ...month, installmentsCents: null, budgetCompliance: null })
+    expect(levers?.actions.map((a) => a.factor).sort()).toEqual(['fixed', 'savings'])
+    expect(levers?.achieved).toEqual([])
+  })
+
+  it('has no actions when every factor is in goal', () => {
+    const levers = scoreLevers({ ...month, expenseCents: 800_000_00, installmentsCents: 100_000_00, fixedCents: 300_000_00, budgetCompliance: 0.9 })
+    expect(levers?.actions).toEqual([])
+    expect(levers?.achieved).toHaveLength(4)
+  })
+
+  it('is null without income', () => {
+    expect(scoreLevers({ ...month, incomeCents: null })).toBeNull()
+    expect(scoreLevers({ ...month, incomeCents: 0 })).toBeNull()
+    expect(goalAdjustedInput({ ...month, incomeCents: null }, 'savings')).toBeNull()
+  })
+})

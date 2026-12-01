@@ -4,7 +4,8 @@ import type { CategorySlice } from './monthSummary'
 
 // Estadísticas: pure helpers over the summaries the dashboard already fetches.
 
-export const SAVINGS_GOAL_PERCENT = 15
+// Kept so existing imports keep working; the value lives in one place shared with Salud financiera.
+export { SAVINGS_GOAL_PERCENT } from '@/shared/lib/savingsGoal'
 export const OTHER_ID = '__others__'
 
 export interface LegendSlice {
@@ -56,25 +57,6 @@ export interface MonthTotals {
 /** The `count` months ending at `latest`, oldest first. */
 export function lastMonths(latest: IsoDate, count: number): IsoDate[] {
   return Array.from({ length: count }, (_, i) => shiftMonth(latest, i - (count - 1)))
-}
-
-export interface SavingsSummary {
-  /** Savings over income, as a percentage (can be negative). */
-  percent: number
-  /** Average monthly savings over the months with income in the period. */
-  monthlyAverageCents: Cents
-}
-
-/** Savings of a period: (income - expenses) / income. Null when the period has no income. */
-export function savingsSummary(months: readonly MonthTotals[]): SavingsSummary | null {
-  const withIncome = months.filter((m) => m.incomeCents > 0)
-  const income = withIncome.reduce((s, m) => s + m.incomeCents, 0)
-  if (income <= 0) return null
-  const expense = withIncome.reduce((s, m) => s + m.expenseCents, 0)
-  return {
-    percent: Math.round(((income - expense) / income) * 100),
-    monthlyAverageCents: Math.round((income - expense) / withIncome.length),
-  }
 }
 
 /** Bar heights (0..1) for expenses and incomes, scaled to the biggest value shown. */

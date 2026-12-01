@@ -76,11 +76,11 @@ describe('MonthReportPage (Estadísticas)', () => {
     expect(within(legend).getAllByText('50%')).toHaveLength(2)
   })
 
-  it('says how much is saved against the 15% goal', () => {
+  it('no longer shows the savings card and points to Salud financiera instead', () => {
     setup()
-    const card = screen.getByRole('region', { name: 'Ahorro' })
-    expect(card).toHaveTextContent('Ahorrás el 10% de tus ingresos')
-    expect(card).toHaveTextContent('$100.000 por mes en promedio · meta 15%')
+    expect(screen.queryByRole('region', { name: 'Ahorro' })).toBeNull()
+    expect(screen.queryByText(/meta 15%/)).toBeNull()
+    expect(screen.getByRole('link', { name: /Mirá tu salud financiera/ })).toHaveAttribute('href', '/salud')
   })
 
   it('reads out the month in plain words: amount, top category and change vs last month', () => {

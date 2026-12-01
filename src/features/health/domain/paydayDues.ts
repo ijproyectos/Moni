@@ -1,0 +1,87 @@
+import type { CardOverview } from '@/features/cards/domain/overview'
+import {
+  pendingBills,
+  splitPendingBills,
+  upcomingExpenses,
+  type FixedExpenseOverview,
+} from '@/features/fixedExpenses/domain/fixedExpense'
+import { upcomingCharges, type SubscriptionOverview } from '@/features/subscriptions/domain/subscription'
+import type { PaydayDue } from './paydayOutlook'
+
+// The obligations the app already knows about, as a flat list for "¿Llegás al próximo cobro?". It adds nothing of its own:
+// it only reads what the app's own domain helpers already expose, the same way the home "Hoy podés gastar" does
+// (useDailyAllowance):
+//  - fixed bills waiting for a decision (pendingBills + splitPendingBills: paused expenses left out) and the next due date of
+//    each active fixed expense that has not become a bill yet (upcomingExpenses);
+//  - the next charge of each active subscription (upcomingCharges);
+//  - closed, unpaid card statements (CardOverview statements with status "billed": amount still owed and due date).
+// Paid, skipped, paused, cancelled and removed items never show up here. Whether an item reaches the person's cash is
+// decided by the account it is charged to: only the cash, bank and wallet accounts the balance is built from count.
+// Installments are not listed on their own: they are charged to a card, so they weigh in the card statement. A statement
+// still open has an amount that keeps growing, so it is listed but marked as not counted (never guessed).
+
+export interface PaydayDuesSources {
+  fixed: FixedExpenseOverview | null | undefined
+  subscriptions: SubscriptionOverview | null | undefined
+  cards: readonly (CardOverview | null | undefined)[]
+  /** Ids of the accounts the balance is built from. */
+  cashAccountIds: ReadonlySet<string>
+}
+
+export function buildPaydayDues(src: PaydayDuesSources): PaydayDue[] {
+  const out: PaydayDue[] = []
+  if (src.fixed) {
+    for (const bill of splitPendingBills(pendingBills(src.fixed)).active) {
+      out.push({
+        name: bill.expense.name,
+        dueOn: bill.date,
+        amountCents: bill.occurrence.expectedCents,
+        source: 'fijo',
+        cashFunded: src.cashAccountIds.has(bill.expense.accountId),
+      })
+    }
+    for (const expense of upcomingExpenses(src.fixed.expenses)) {
+      out.push({
+        name: expense.name,
+        dueOn: expense.nextDueOn,
+        amountCents: expense.amountCents,
+        source: 'fijo',
+        cashFunded: src.cashAccountIds.has(expense.accountId),
+      })
+    }
+  }
+  if (src.subscriptions) {
+    for (const sub of upcomingCharges(src.subscriptions.subscriptions)) {
+      out.push({
+        name: sub.name,
+        dueOn: sub.nextChargeOn,
+        amountCents: sub.amountCents,
+        source: 'suscripcion',
+        cashFunded: src.cashAccountIds.has(sub.accountId),
+      })
+    }
+  }
+  for (const card of src.cards) {
+    for (const statement of card?.statements ?? []) {
+      if (statement.remainingCents <= 0) continue
+      if (statement.status === 'billed') {
+        out.push({
+          name: 'Resumen de tarjeta',
+          dueOn: statement.dueOn,
+          amountCents: statement.remainingCents,
+          source: 'tarjeta',
+          cashFunded: true,
+        })
+      } else if (statement.status === 'open') {
+        out.push({
+          name: 'Resumen de tarjeta (abierto)',
+          dueOn: statement.dueOn,
+          amountCents: statement.remainingCents,
+          source: 'tarjeta',
+          cashFunded: false,
+        })
+      }
+    }
+  }
+  return out
+}

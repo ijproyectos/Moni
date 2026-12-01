@@ -1,4 +1,5 @@
 import type { Cents } from '@/shared/lib/money'
+import { SAVINGS_GOAL } from '@/shared/lib/savingsGoal'
 
 // Salud financiera: a 0-100 score computed in the client from what the person already recorded. Nothing is invented.
 //
@@ -12,7 +13,8 @@ import type { Cents } from '@/shared/lib/money'
 //   (no installments recorded, no budgets...) is shown as "—" and neither adds nor subtracts: its weight is left out.
 //   Without income there is no denominator for the first three factors: the state is "sin-datos", never a made-up score.
 
-export const SAVINGS_GOAL = 0.15
+// Re-exported: the savings goal is defined once in shared/lib/savingsGoal.
+export { SAVINGS_GOAL }
 export const INSTALLMENTS_HEALTHY_MAX = 0.2
 export const FIXED_HEALTHY_MAX = 0.35
 export const BUDGET_GOAL = 0.8

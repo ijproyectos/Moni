@@ -10,6 +10,7 @@ import { MentaHeader } from '@/shared/ui/MentaHeader'
 import { MINT_PILL } from '@/shared/ui/mentaStyles'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { useFinancialHealth, type FinancialHealth } from '../api/useFinancialHealth'
+import { useHealthInsights } from '../api/useHealthInsights'
 import {
   BAND_LABELS,
   projectSavings,
@@ -18,6 +19,8 @@ import {
   type HealthSuggestion,
   type SavingsProjection,
 } from '../domain/healthScore'
+import { scoreLevers } from '../domain/scoreLevers'
+import { InstallmentsSection, PaydaySection, ScoreLeversSection, SmallExpensesSection } from './HealthSections'
 
 const RING = { size: 136, stroke: 14 }
 const RADIUS = (RING.size - RING.stroke) / 2
@@ -210,16 +213,19 @@ function Projection({ projection }: { projection: SavingsProjection }) {
 /** Salud financiera (screen 06): score 0-100, six-month evolution, four factors and one suggestion, all from real data. */
 export function HealthPage() {
   const health = useFinancialHealth()
+  const insights = useHealthInsights()
   const { openNew } = useMovementSheet()
   const latest = monthStart(todayIso())
   const previous = shiftMonth(latest, -1)
   const projection = health.current ? projectSavings(health.current) : null
+  const levers = health.current ? scoreLevers(health.current) : null
+  const loadIncome = () => openNew('income')
 
   return (
     <section className="flex flex-col gap-3 px-[18px] pb-4 pt-1">
       <MentaHeader title="Salud financiera" subtitle={formatMonthYear(latest)} backTo="/perfil" />
 
-      {health.isLoading ? (
+      {health.isLoading || insights.isLoading ? (
         <div role="status" aria-label="Cargando salud financiera" className="flex flex-col gap-3">
           <Skeleton className="h-[172px] rounded-[30px]" />
           <Skeleton className="h-64 rounded-[28px]" />
@@ -231,7 +237,7 @@ export function HealthPage() {
           <p className="text-[13.5px] text-text-muted">
             Necesitamos tus ingresos para calcular cuánto ahorrás y cuánto pesan tus gastos fijos y tus cuotas.
           </p>
-          <button type="button" onClick={() => openNew('income')} className={cn(MINT_PILL, 'h-12 text-[15px] font-semibold')}>
+          <button type="button" onClick={loadIncome} className={cn(MINT_PILL, 'h-12 text-[15px] font-semibold')}>
             Cargar un ingreso
           </button>
           <Link
@@ -267,6 +273,15 @@ export function HealthPage() {
 
           {health.suggestion && <Suggestion suggestion={health.suggestion} />}
           {projection && <Projection projection={projection} />}
+          {levers && <ScoreLeversSection levers={levers} />}
+        </>
+      )}
+
+      {!health.isLoading && !insights.isLoading && (
+        <>
+          <PaydaySection outlook={insights.payday} onLoadIncome={loadIncome} />
+          <SmallExpensesSection summary={insights.smallExpenses} />
+          <InstallmentsSection summary={insights.installments} />
         </>
       )}
     </section>

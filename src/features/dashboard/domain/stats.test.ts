@@ -1,5 +1,5 @@
 import type { CategorySlice } from './monthSummary'
-import { barScale, expenseDelta, groupCategories, lastMonths, mergeCategories, OTHER_ID, savingsSummary } from './stats'
+import { barScale, expenseDelta, groupCategories, lastMonths, mergeCategories, OTHER_ID } from './stats'
 
 const slice = (id: string, amountCents: number): CategorySlice => ({
   categoryId: id,
@@ -41,22 +41,6 @@ describe('groupCategories', () => {
 describe('lastMonths', () => {
   it('lists consecutive months ending at the latest, crossing the year', () => {
     expect(lastMonths('2026-02-01', 4)).toEqual(['2025-11-01', '2025-12-01', '2026-01-01', '2026-02-01'])
-  })
-})
-
-describe('savingsSummary', () => {
-  it('computes the percentage and the monthly average over months with income', () => {
-    const s = savingsSummary([
-      { month: '2026-09-01', incomeCents: 1_000_00, expenseCents: 900_00 },
-      { month: '2026-10-01', incomeCents: 1_000_00, expenseCents: 880_00 },
-      { month: '2026-11-01', incomeCents: 0, expenseCents: 50_00 },
-    ])
-    expect(s).toEqual({ percent: 11, monthlyAverageCents: 110_00 })
-  })
-
-  it('is null without income and negative when spending exceeds it', () => {
-    expect(savingsSummary([{ month: '2026-11-01', incomeCents: 0, expenseCents: 10 }])).toBeNull()
-    expect(savingsSummary([{ month: '2026-11-01', incomeCents: 100, expenseCents: 150 }])?.percent).toBe(-50)
   })
 })
 

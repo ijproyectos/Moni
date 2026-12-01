@@ -1,4 +1,3 @@
-import { Target } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { AssistantEntryLink } from '@/features/assistant/ui/AssistantEntryLink'
@@ -14,13 +13,11 @@ import { Skeleton } from '@/shared/ui/Skeleton'
 import { useFormatMoney } from '@/shared/ui/useFormatMoney'
 import { useMonthSummaries } from '../api/useMonthSummary'
 import {
-  SAVINGS_GOAL_PERCENT,
   barScale,
   expenseDelta,
   groupCategories,
   lastMonths,
   mergeCategories,
-  savingsSummary,
   type MonthTotals,
 } from '../domain/stats'
 import { CategoryDonut } from './CategoryDonut'
@@ -84,12 +81,6 @@ export function MonthReportPage() {
     expenseCents: byMonth.get(m)?.expenseCents ?? 0,
   }))
   const scale = barScale(totals)
-  const savings = savingsSummary(
-    shown.flatMap((m) => {
-      const d = byMonth.get(m)
-      return d ? [{ month: m, incomeCents: d.incomeCents, expenseCents: d.expenseCents }] : []
-    }),
-  )
   const subtitle = range === 'month' ? formatMonthYear(selected) : range === 'six' ? 'Últimos 6 meses' : `Año ${latest.slice(0, 4)}`
 
   return (
@@ -183,33 +174,6 @@ export function MonthReportPage() {
             </div>
           </section>
 
-          <section aria-label="Ahorro" className="flex items-center gap-3 rounded-3xl bg-gold px-3.5 py-3">
-            <span
-              aria-hidden="true"
-              className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-white text-[#5A4300]"
-            >
-              <Target className="size-[17px]" strokeWidth={2} />
-            </span>
-            {savings ? (
-              <div className="flex-1">
-                <p className="text-[15px] font-bold text-[#3D2E00]">
-                  {savings.percent > 0
-                    ? `Ahorrás el ${savings.percent}% de tus ingresos`
-                    : 'Gastaste más de lo que ingresó'}
-                </p>
-                <p className="text-[12.5px] text-[#5A4300]">
-                  <AmountDisplay cents={Math.abs(savings.monthlyAverageCents)} /> por mes en promedio · meta{' '}
-                  {SAVINGS_GOAL_PERCENT}%
-                </p>
-              </div>
-            ) : (
-              <div className="flex-1">
-                <p className="text-[15px] font-bold text-[#3D2E00]">Todavía no sabemos cuánto ahorrás</p>
-                <p className="text-[12.5px] text-[#5A4300]">Cargá tus ingresos para ver el porcentaje · meta {SAVINGS_GOAL_PERCENT}%</p>
-              </div>
-            )}
-          </section>
-
           <div className="flex flex-col gap-2.5">
             <Link
               to="/tu-anio"
@@ -217,6 +181,12 @@ export function MonthReportPage() {
               className={cn('rounded-full bg-card px-4 py-3 text-center text-[14px] font-semibold', FOCUS_RING)}
             >
               Tu año
+            </Link>
+            <Link
+              to="/salud"
+              className={cn('rounded-full bg-card px-4 py-3 text-center text-[14px] font-semibold', FOCUS_RING)}
+            >
+              ¿Cómo venís con el ahorro? Mirá tu salud financiera
             </Link>
             <AssistantEntryLink />
           </div>
