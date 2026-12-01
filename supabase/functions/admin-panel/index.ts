@@ -514,6 +514,47 @@ async function changeTicketStatus(
   return { status: 200, body: { status: request.status } }
 }
 
+async function generatePromoCode(
+  admin: ServiceClient,
+  adminEmail: string,
+  request: Extract<AdminRequest, { kind: 'generate_promo_code' }>,
+): Promise<Result> {
+  const { data, error } = await admin.rpc('admin_generate_promo_code', {
+    p_admin_email: adminEmail,
+    p_duration_kind: request.durationKind,
+    p_duration_days: request.durationDays,
+  })
+  if (error) {
+    console.error('admin-panel: admin_generate_promo_code failed', error.code ?? 'unknown')
+    return internalError()
+  }
+  // The code is never logged or stored anywhere else: this response is the only time it exists in plain text.
+  await audit(admin, adminEmail, 'generate_promo_code', null)
+  return {
+    status: 200,
+    body: { code: data as string, duration_kind: request.durationKind, duration_days: request.durationDays },
+  }
+}
+
+async function revokePlus(
+  admin: ServiceClient,
+  adminEmail: string,
+  request: Extract<AdminRequest, { kind: 'revoke_plus' }>,
+): Promise<Result> {
+  const { data: found, error: userError } = await admin.auth.admin.getUserById(request.userId)
+  if (userError || !found.user) return { status: 404, body: { error: 'not_found' } }
+
+  const { data: cut, error: cutError } = await admin.rpc('admin_cut_plus', { p_user: request.userId })
+  if (cutError) {
+    console.error('admin-panel: admin_cut_plus failed', cutError.code ?? 'unknown')
+    return internalError()
+  }
+  if (cut !== true) return { status: 404, body: { error: 'no_entitlement' } }
+
+  await audit(admin, adminEmail, 'revoke_plus', request.userId)
+  return { status: 200, body: { cut: true } }
+}
+
 async function setSetting(
   admin: ServiceClient,
   adminEmail: string,
@@ -555,6 +596,10 @@ async function run(
       return changeTicketStatus(admin, adminEmail, request)
     case 'setting':
       return setSetting(admin, adminEmail, request)
+    case 'generate_promo_code':
+      return generatePromoCode(admin, adminEmail, request)
+    case 'revoke_plus':
+      return revokePlus(admin, adminEmail, request)
   }
 }
 

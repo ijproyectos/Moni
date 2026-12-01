@@ -44,6 +44,12 @@ export type SupportFilter = (typeof SUPPORT_FILTERS)[number]
 export const SETTING_KEYS = ['nightly_push_enabled', 'plus_expiry_push_enabled'] as const
 export type SettingKey = (typeof SETTING_KEYS)[number]
 
+/** The three Moni Plus durations an admin can hand out (mirrors promo_codes.duration_kind). */
+export const PROMO_DURATION_KINDS = ['temporal', 'monthly', 'infinite'] as const
+export type PromoDurationKind = (typeof PROMO_DURATION_KINDS)[number]
+export const PROMO_DAYS_MIN = 1
+export const PROMO_DAYS_MAX = 365
+
 export const SUSPEND_REASON_MIN = 3
 export const SUSPEND_REASON_MAX = 200
 export const REPLY_MAX = 2000
@@ -133,6 +139,8 @@ export type AdminRequest =
   | { kind: 'support_reply'; ticketId: string; reply: string; resolve: boolean }
   | { kind: 'support_status'; ticketId: string; status: 'open' | 'resolved' }
   | { kind: 'setting'; key: SettingKey; enabled: boolean }
+  | { kind: 'generate_promo_code'; durationKind: PromoDurationKind; durationDays: number | null }
+  | { kind: 'revoke_plus'; userId: string }
 
 export type ParseAdminResult = { ok: true; value: AdminRequest } | { ok: false; reason: string }
 
@@ -304,6 +312,37 @@ function parseAction(raw: Record<string, unknown>): ParseAdminResult | null {
     }
   }
 
+  if (action === 'generate_promo_code') {
+    if (
+      typeof raw.duration_kind !== 'string' ||
+      !(PROMO_DURATION_KINDS as readonly string[]).includes(raw.duration_kind)
+    )
+      return { ok: false, reason: 'invalid_duration_kind' }
+    const durationKind = raw.duration_kind as PromoDurationKind
+    if (durationKind === 'temporal') {
+      if (
+        typeof raw.duration_days !== 'number' ||
+        !Number.isInteger(raw.duration_days) ||
+        raw.duration_days < PROMO_DAYS_MIN ||
+        raw.duration_days > PROMO_DAYS_MAX
+      )
+        return { ok: false, reason: 'invalid_duration_days' }
+      return {
+        ok: true,
+        value: { kind: 'generate_promo_code', durationKind, durationDays: raw.duration_days },
+      }
+    }
+    if (raw.duration_days !== undefined && raw.duration_days !== null)
+      return { ok: false, reason: 'invalid_duration_days' }
+    return { ok: true, value: { kind: 'generate_promo_code', durationKind, durationDays: null } }
+  }
+
+  if (action === 'revoke_plus') {
+    if (typeof raw.user_id !== 'string' || !UUID.test(raw.user_id))
+      return { ok: false, reason: 'invalid_user_id' }
+    return { ok: true, value: { kind: 'revoke_plus', userId: raw.user_id } }
+  }
+
   return { ok: false, reason: 'invalid_action' }
 }
 
@@ -391,5 +430,7 @@ export function auditSection(request: AdminRequest): string {
     support_reply: 'support_reply',
     support_status: 'support_status',
     setting: 'setting_set',
+    generate_promo_code: 'generate_promo_code',
+    revoke_plus: 'revoke_plus',
   }[request.kind]
 }

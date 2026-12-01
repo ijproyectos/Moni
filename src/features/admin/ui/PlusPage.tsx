@@ -4,6 +4,7 @@ import { adminPath } from '../domain/paths'
 import { adminApi } from '../api/adminRepository'
 import { useAdminQuery } from '../api/useAdminQuery'
 import { formatArDate, formatArDateTime, formatCount, formatPesos } from '../domain/format'
+import { GeneratePromoCodeCard } from './GeneratePromoCodeCard'
 import { PlusExpiring } from './PlusExpiring'
 import {
   BarChart,
@@ -47,6 +48,8 @@ export function PlusPage() {
       </KpiGrid>
 
       <PlusExpiring />
+
+      <GeneratePromoCodeCard />
 
       <PanelCard title="Ingresos por día (ARS, 30 días)">
         <BarChart

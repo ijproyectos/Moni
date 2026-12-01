@@ -15,6 +15,8 @@ const api = vi.hoisted(() => ({
   soporteTicket: vi.fn(),
   replyTicket: vi.fn(),
   setTicketStatus: vi.fn(),
+  generatePromoCode: vi.fn(),
+  revokePlus: vi.fn(),
 }))
 vi.mock('../api/adminRepository', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/adminRepository')>()),
@@ -24,7 +26,9 @@ vi.mock('../api/adminRepository', async (importOriginal) => ({
 import { AdminApiError } from '../api/adminRepository'
 import type { AvisosState, PlusExpiring as PlusExpiringData, UserDetail } from '../domain/types'
 import { AutomaticNotices } from './AutomaticNotices'
+import { GeneratePromoCodeCard } from './GeneratePromoCodeCard'
 import { PlusExpiring } from './PlusExpiring'
+import { RevokePlusCard } from './RevokePlusCard'
 import { SoporteTicketPage } from './SoporteTicketPage'
 import { SuspensionCard } from './SuspensionCard'
 
@@ -313,5 +317,81 @@ describe('SoporteTicketPage', () => {
     api.soporteTicket.mockRejectedValue(new AdminApiError(404, 'not_found'))
     wrap(<SoporteTicketPage />, `/soporte/${ID}`)
     expect(await screen.findByText('No encontramos esa consulta.')).toBeInTheDocument()
+  })
+})
+
+describe('GeneratePromoCodeCard', () => {
+  it('generates a temporal code with a day count and shows it once, with a copy button', async () => {
+    api.generatePromoCode.mockResolvedValue({
+      code: 'ABCD-EFGH-JKLM',
+      duration_kind: 'temporal',
+      duration_days: 14,
+    })
+    const user = userEvent.setup()
+    wrap(<GeneratePromoCodeCard />)
+    // Defined after render (jsdom otherwise keeps serving its own read-only navigator.clipboard getter).
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await user.clear(screen.getByLabelText('Cantidad de días'))
+    await user.type(screen.getByLabelText('Cantidad de días'), '14')
+    await user.click(screen.getByRole('button', { name: 'Generar código' }))
+    await waitFor(() =>
+      expect(api.generatePromoCode).toHaveBeenCalledWith({ durationKind: 'temporal', durationDays: 14 }),
+    )
+    expect(await screen.findByText('ABCD-EFGH-JKLM')).toBeInTheDocument()
+    expect(screen.getByText('Copialo ahora: no se vuelve a mostrar.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Copiar código' }))
+    expect(writeText).toHaveBeenCalledWith('ABCD-EFGH-JKLM')
+  })
+
+  it('generates a monthly or infinite code without asking for a day count', async () => {
+    api.generatePromoCode.mockResolvedValue({
+      code: 'WXYZ-2345-6789',
+      duration_kind: 'monthly',
+      duration_days: null,
+    })
+    const user = userEvent.setup()
+    wrap(<GeneratePromoCodeCard />)
+    await user.click(screen.getByRole('radio', { name: 'Mes a mes' }))
+    expect(screen.queryByLabelText('Cantidad de días')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Generar código' }))
+    await waitFor(() =>
+      expect(api.generatePromoCode).toHaveBeenCalledWith({ durationKind: 'monthly', durationDays: null }),
+    )
+    expect(await screen.findByText('WXYZ-2345-6789')).toBeInTheDocument()
+  })
+})
+
+const userWithPlus = (active: boolean): UserDetail =>
+  ({
+    user_id: ID,
+    email: 'persona@example.com',
+    plus: { entitlement: { source: 'promo', granted_at: '2026-11-01T00:00:00Z', expires_at: '2026-12-01T00:00:00Z', active } },
+  }) as UserDetail
+
+describe('RevokePlusCard', () => {
+  it('cuts an active Plus after confirming', async () => {
+    api.revokePlus.mockResolvedValue({ cut: true })
+    const user = userEvent.setup()
+    wrap(<RevokePlusCard user={userWithPlus(true)} />)
+    await user.click(screen.getByRole('button', { name: 'Cortar Plus' }))
+    expect(api.revokePlus).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Cortar' }))
+    await waitFor(() => expect(api.revokePlus).toHaveBeenCalledWith(ID))
+    expect(await screen.findByRole('status')).toHaveTextContent('el Plus de esta persona terminó ahora')
+  })
+
+  it('renders nothing when the person has no active Plus', () => {
+    const { container } = wrap(<RevokePlusCard user={userWithPlus(false)} />)
+    expect(container.textContent).toBe('')
+  })
+
+  it('explains that there is nothing to cut', async () => {
+    api.revokePlus.mockRejectedValue(new AdminApiError(404, 'no_entitlement'))
+    const user = userEvent.setup()
+    wrap(<RevokePlusCard user={userWithPlus(true)} />)
+    await user.click(screen.getByRole('button', { name: 'Cortar Plus' }))
+    await user.click(screen.getByRole('button', { name: 'Cortar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('nunca tuvo Moni Plus')
   })
 })

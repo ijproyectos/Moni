@@ -40,3 +40,20 @@ export function daysLeftLabel(days: number): string {
 export function emailConfirmed(typed: string, email: string | null): boolean {
   return Boolean(email) && typed.trim().toLowerCase() === (email ?? '').trim().toLowerCase()
 }
+
+/** User-facing text for a failed "Cortar Plus" request. */
+export function describeRevokePlusError(error: unknown): string {
+  if (error instanceof AdminApiError && error.status === 404) {
+    return 'Esta persona nunca tuvo Moni Plus: no hay nada para cortar.'
+  }
+  return 'No pudimos completar la acción. Probá de nuevo.'
+}
+
+/** User-facing text for a failed promo code generation. */
+export function describeGeneratePromoCodeError(error: unknown): string {
+  if (error instanceof AdminApiError) {
+    if (error.reason === 'invalid_duration_days') return 'La cantidad de días no es válida.'
+    if (error.reason === 'invalid_duration_kind') return 'El tipo de duración no es válido.'
+  }
+  return 'No pudimos generar el código. Probá de nuevo.'
+}

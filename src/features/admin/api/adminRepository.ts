@@ -3,9 +3,11 @@ import { getSupabase } from '@/shared/lib/supabase'
 import type {
   AiOverview,
   AvisosState,
+  GeneratedPromoCode,
   MpOverview,
   PlusExpiring,
   PlusOverview,
+  PromoDurationKind,
   PushResult,
   Resumen,
   SettingKey,
@@ -113,4 +115,12 @@ export const adminApi = {
       title: args.title,
       body: args.body,
     })) as PushResult,
+  generatePromoCode: async (args: { durationKind: PromoDurationKind; durationDays: number | null }) =>
+    (await invoke({
+      action: 'generate_promo_code',
+      duration_kind: args.durationKind,
+      duration_days: args.durationDays,
+    })) as GeneratedPromoCode,
+  revokePlus: async (userId: string) =>
+    (await invoke({ action: 'revoke_plus', user_id: userId })) as { cut: true },
 }

@@ -326,6 +326,57 @@ describe('parseAdminRequest: actions', () => {
       reason: 'invalid_action',
     })
   })
+
+  it('generates a temporal code with a bounded day count', () => {
+    expect(
+      parseAdminRequest({ action: 'generate_promo_code', duration_kind: 'temporal', duration_days: 14 }),
+    ).toEqual({
+      ok: true,
+      value: { kind: 'generate_promo_code', durationKind: 'temporal', durationDays: 14 },
+    })
+    expect(
+      parseAdminRequest({ action: 'generate_promo_code', duration_kind: 'temporal', duration_days: 0 }).ok,
+    ).toBe(false)
+    expect(
+      parseAdminRequest({ action: 'generate_promo_code', duration_kind: 'temporal', duration_days: 366 })
+        .ok,
+    ).toBe(false)
+    expect(
+      parseAdminRequest({ action: 'generate_promo_code', duration_kind: 'temporal', duration_days: 1.5 })
+        .ok,
+    ).toBe(false)
+    expect(parseAdminRequest({ action: 'generate_promo_code', duration_kind: 'temporal' }).ok).toBe(false)
+  })
+
+  it('generates a monthly or infinite code without duration_days', () => {
+    expect(parseAdminRequest({ action: 'generate_promo_code', duration_kind: 'monthly' })).toEqual({
+      ok: true,
+      value: { kind: 'generate_promo_code', durationKind: 'monthly', durationDays: null },
+    })
+    expect(parseAdminRequest({ action: 'generate_promo_code', duration_kind: 'infinite' })).toEqual({
+      ok: true,
+      value: { kind: 'generate_promo_code', durationKind: 'infinite', durationDays: null },
+    })
+    expect(
+      parseAdminRequest({ action: 'generate_promo_code', duration_kind: 'monthly', duration_days: 30 }).ok,
+    ).toBe(false)
+  })
+
+  it('rejects an unknown duration kind', () => {
+    expect(parseAdminRequest({ action: 'generate_promo_code', duration_kind: 'yearly' })).toEqual({
+      ok: false,
+      reason: 'invalid_duration_kind',
+    })
+  })
+
+  it('revokes plus by user id only', () => {
+    expect(parseAdminRequest({ action: 'revoke_plus', user_id: ID })).toEqual({
+      ok: true,
+      value: { kind: 'revoke_plus', userId: ID },
+    })
+    expect(parseAdminRequest({ action: 'revoke_plus', user_id: 'nope' }).ok).toBe(false)
+    expect(parseAdminRequest({ action: 'revoke_plus' }).ok).toBe(false)
+  })
 })
 
 describe('decideSuspension', () => {
@@ -392,6 +443,8 @@ describe('auditSection for the new requests', () => {
       auditSection({ kind: 'support_status', ticketId: ID, status: 'open' }),
       auditSection({ kind: 'setting', key: 'nightly_push_enabled', enabled: true }),
       auditSection({ kind: 'section', section: 'soporte_ticket', ticketId: ID }),
+      auditSection({ kind: 'generate_promo_code', durationKind: 'monthly', durationDays: null }),
+      auditSection({ kind: 'revoke_plus', userId: ID }),
     ]
     for (const name of names) expect(name).toMatch(/^[a-z_]{1,40}$/)
   })

@@ -5,6 +5,7 @@ import { adminApi, AdminApiError } from '../api/adminRepository'
 import { useAdminQuery } from '../api/useAdminQuery'
 import { formatArDate, formatArDateTime, formatCount, formatPesos } from '../domain/format'
 import { PushToUser } from './PushToUser'
+import { RevokePlusCard } from './RevokePlusCard'
 import { SuspensionCard } from './SuspensionCard'
 import {
   BarChart,
@@ -205,6 +206,8 @@ export function UsuarioPage() {
           <p className="text-[15px] text-text-muted">No vinculó Mercado Pago.</p>
         )}
       </PanelCard>
+
+      <RevokePlusCard user={u} />
 
       <PushToUser userId={u.user_id} devices={u.counts.push_devices} />
 

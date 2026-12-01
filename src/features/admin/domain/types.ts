@@ -229,6 +229,14 @@ export interface AvisosState {
 
 export type SettingKey = 'nightly_push_enabled' | 'plus_expiry_push_enabled'
 
+export type PromoDurationKind = 'temporal' | 'monthly' | 'infinite'
+
+export interface GeneratedPromoCode {
+  code: string
+  duration_kind: PromoDurationKind
+  duration_days: number | null
+}
+
 export type SupportFilter = 'open' | 'resolved' | 'todas'
 
 export interface SupportRow {
