@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { PlusRequiredError } from '@/shared/lib/errors'
 import { OfflineError } from '@/shared/lib/offline'
 import { AiError } from '../api/aiRepository'
-import { useSpeechRecognition } from './useSpeechRecognition'
+import { SILENCE_MS, useSpeechRecognition } from './useSpeechRecognition'
 
 const { transcribeAudio } = vi.hoisted(() => ({ transcribeAudio: vi.fn() }))
 vi.mock('../api/aiRepository', async (importOriginal) => {
@@ -189,6 +189,27 @@ describe('server-side fallback', () => {
   afterEach(() => {
     delete (globalThis as unknown as { MediaRecorder?: unknown }).MediaRecorder
     vi.useFakeTimers()
+  })
+
+  it('a recognizer that never fires any event (dead WebKit engine) ends with "no_speech" and offers the fallback', () => {
+    // This describe block uses real timers by default (the upload path needs them); this scenario is purely
+    // about the silence/finish timers, so it switches to fake ones for its own duration.
+    vi.useFakeTimers()
+    const { result } = setup()
+    act(() => result.current.start())
+    expect(result.current.listening).toBe(true)
+    // Neither onresult, onerror nor onend ever fires — some broken WebKit builds behave exactly like this. The
+    // silence timer still calls stop() on its own (it is a plain window.setTimeout, independent of the dead
+    // recognizer); since the browser never confirms it actually stopped, the "finish" timeout has to be the one
+    // that ends the session instead of leaving it hanging forever.
+    act(() => void vi.advanceTimersByTime(SILENCE_MS + 100))
+    expect(result.current.processing).toBe(true)
+    expect(result.current.error).toBeNull()
+    act(() => void vi.advanceTimersByTime(3100)) // past FINISH_MS (not exported; mirrors the literal used above)
+    expect(result.current.processing).toBe(false)
+    expect(result.current.listening).toBe(false)
+    expect(result.current.error).toBe('no_speech')
+    expect(result.current.canFallback).toBe(true)
   })
 
   it('is offered for "no te escuché" (no retry would fix a flaky recognizer), not while idle', () => {

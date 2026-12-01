@@ -196,6 +196,10 @@ export function useSpeechRecognition({ onTranscript, silenceMs = SILENCE_MS }: O
       finishRef.current = window.setTimeout(() => {
         if (recognitionRef.current === recognition) {
           recognition.abort()
+          // The recognizer never confirmed it actually stopped (some WebKit builds never fire any event at
+          // all, not even `onend`): without this, `close()` would silently go back to idle with no error and
+          // no fallback offered, so the user just sees the mic icon reset with no feedback.
+          setError('no_speech')
           close()
         }
       }, FINISH_MS)
