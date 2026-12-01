@@ -18,3 +18,9 @@ const dayMonth = new Intl.DateTimeFormat('es-AR', {
 export function formatRateDate(iso: string): string {
   return dayMonth.format(new Date(iso))
 }
+
+/** "12/11/2026" for an ISO calendar date (YYYY-MM-DD), without any timezone shift. */
+export function formatIsoDate(iso: string): string {
+  const [year, month, day] = iso.split('-')
+  return year && month && day ? `${day}/${month}/${year}` : iso
+}

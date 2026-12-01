@@ -156,6 +156,7 @@ async function readSection(
     mp: 'admin_mp',
     sistema: 'admin_sistema',
     avisos: 'admin_avisos',
+    precios: 'admin_list_subscription_reference_prices',
   }[request.section]
   const { data, error } = await admin.rpc(fn)
   if (error) {
@@ -555,6 +556,49 @@ async function revokePlus(
   return { status: 200, body: { cut: true } }
 }
 
+async function upsertReferencePrice(
+  admin: ServiceClient,
+  adminEmail: string,
+  request: Extract<AdminRequest, { kind: 'upsert_reference_price' }>,
+): Promise<Result> {
+  const { error } = await admin.rpc('admin_upsert_subscription_reference_price', {
+    p_admin_email: adminEmail,
+    p_service_id: request.serviceId,
+    p_plan: request.plan,
+    p_currency: request.currency,
+    p_monthly_amount: request.monthlyAmount,
+    p_yearly_amount: request.yearlyAmount,
+    p_source_url: request.sourceUrl,
+    p_checked_on: request.checkedOn,
+  })
+  if (error) {
+    // 22023 = the function's own validation (the request was already validated, so this is a mismatch).
+    if (error.code === '22023') return { status: 400, body: { error: 'invalid_request' } }
+    console.error('admin-panel: admin_upsert_subscription_reference_price failed', error.code ?? 'unknown')
+    return internalError()
+  }
+  await audit(admin, adminEmail, 'upsert_reference_price', null)
+  return { status: 200, body: { saved: true } }
+}
+
+async function deleteReferencePrice(
+  admin: ServiceClient,
+  adminEmail: string,
+  request: Extract<AdminRequest, { kind: 'delete_reference_price' }>,
+): Promise<Result> {
+  const { data, error } = await admin.rpc('admin_delete_subscription_reference_price', {
+    p_service_id: request.serviceId,
+    p_plan: request.plan,
+  })
+  if (error) {
+    console.error('admin-panel: admin_delete_subscription_reference_price failed', error.code ?? 'unknown')
+    return internalError()
+  }
+  if (data !== true) return { status: 404, body: { error: 'not_found' } }
+  await audit(admin, adminEmail, 'delete_reference_price', null)
+  return { status: 200, body: { deleted: true } }
+}
+
 async function setSetting(
   admin: ServiceClient,
   adminEmail: string,
@@ -600,6 +644,10 @@ async function run(
       return generatePromoCode(admin, adminEmail, request)
     case 'revoke_plus':
       return revokePlus(admin, adminEmail, request)
+    case 'upsert_reference_price':
+      return upsertReferencePrice(admin, adminEmail, request)
+    case 'delete_reference_price':
+      return deleteReferencePrice(admin, adminEmail, request)
   }
 }
 

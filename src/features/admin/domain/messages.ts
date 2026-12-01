@@ -57,3 +57,13 @@ export function describeGeneratePromoCodeError(error: unknown): string {
   }
   return 'No pudimos generar el código. Probá de nuevo.'
 }
+
+/** User-facing text for a failed reference price save or delete. */
+export function describeReferencePriceError(error: unknown): string {
+  if (error instanceof AdminApiError) {
+    if (error.status === 404) return 'Ese precio ya no existe.'
+    if (error.reason === 'invalid_source_url') return 'La fuente tiene que empezar con https://.'
+    if (error.reason === 'invalid_amount') return 'Los montos no son válidos.'
+  }
+  return 'No pudimos completar la acción. Probá de nuevo.'
+}

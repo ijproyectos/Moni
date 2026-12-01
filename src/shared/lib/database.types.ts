@@ -797,6 +797,23 @@ export interface Database {
         Update: Record<never, never>
         Relationships: []
       }
+      /** Migration 20261220000000: owner-maintained prices; clients read the public columns only. */
+      subscription_reference_prices: {
+        Row: {
+          id: number
+          service_id: string
+          plan: string | null
+          currency: string
+          monthly_amount: number | null
+          yearly_amount: number | null
+          source_url: string
+          checked_on: string
+          updated_at: string
+        }
+        Insert: Record<never, never>
+        Update: Record<never, never>
+        Relationships: []
+      }
     }
     Views: {
       account_balances: {

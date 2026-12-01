@@ -4,6 +4,7 @@ import { makeAccount } from '@/features/accounts/domain/testing'
 import { argentinaTodayIso } from '@/shared/lib/month'
 import { ToastProvider } from '@/shared/ui/Toast'
 import { findService } from '../domain/catalog'
+import type { ReferencePriceRow } from '../domain/referencePriceTable'
 import type { Subscription } from '../domain/subscription'
 import { SubscriptionFormSheet } from './SubscriptionFormSheet'
 
@@ -15,6 +16,10 @@ const rateState = vi.hoisted(() => ({
   },
 }))
 vi.mock('../api/useDollarCardRate', () => ({ useDollarCardRate: () => rateState.value }))
+const pricesState = vi.hoisted(() => ({
+  value: { data: undefined } as { data: ReferencePriceRow[] | undefined },
+}))
+vi.mock('../api/useReferencePrices', () => ({ useReferencePrices: () => pricesState.value }))
 const create = vi.hoisted(() => vi.fn().mockResolvedValue('new-id'))
 const update = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const CAT_SUBS = '33333333-3333-4333-8333-333333333333'
@@ -70,6 +75,7 @@ describe('SubscriptionFormSheet', () => {
     create.mockClear()
     update.mockClear()
     rateState.value = { data: undefined, isError: false, fetchStatus: 'idle' }
+    pricesState.value = { data: undefined }
   })
 
   it('adds a catalog subscription in pesos with plan, frequency, date, account and category', async () => {
@@ -226,6 +232,78 @@ describe('SubscriptionFormSheet', () => {
       await user.click(screen.getByRole('button', { name: 'Premium' }))
       expect(screen.getByLabelText('Monto en pesos')).toHaveValue('')
       expect(screen.queryByText(/Precio de referencia/)).not.toBeInTheDocument()
+    })
+  })
+  describe('owner-maintained reference prices', () => {
+    const rate = { sell: 2000, updatedAt: '2026-10-29T18:00:00.000Z' }
+    const row = (over: Partial<ReferencePriceRow>): ReferencePriceRow => ({
+      serviceId: 'netflix',
+      plan: 'Premium',
+      currency: 'ARS',
+      monthlyAmount: 17_999.5,
+      yearlyAmount: null,
+      sourceUrl: 'https://www.netflix.com/ar/',
+      checkedOn: '2026-11-12',
+      ...over,
+    })
+    const open = (id: string) => {
+      const service = findService(id)
+      if (!service) throw new Error('catalog')
+      return renderSheet({ kind: 'catalog', service })
+    }
+
+    it('prefills an ARS price as is and shows the date it was checked', async () => {
+      pricesState.value = { data: [row({})] }
+      const { user } = open('netflix')
+      await user.click(screen.getByRole('button', { name: 'Premium' }))
+      expect(screen.getByLabelText('Monto en pesos')).toHaveValue('17.999,50')
+      expect(
+        screen.getByText('Precio de referencia al 12/11/2026. Podés cambiarlo.'),
+      ).toBeInTheDocument()
+    })
+
+    it('prefills a USD price from the table times the dollar rate', async () => {
+      rateState.value = { data: rate, isError: false, fetchStatus: 'idle' }
+      pricesState.value = {
+        data: [row({ serviceId: 'claude', plan: 'Pro', currency: 'USD', monthlyAmount: 25 })],
+      }
+      const { user } = open('claude')
+      await user.click(screen.getByRole('button', { name: 'Pro' }))
+      expect(screen.getByLabelText('Monto en pesos')).toHaveValue('50.000')
+      expect(screen.getByText(/USD 25 ×/)).toBeInTheDocument()
+    })
+
+    it('falls back to the bundled price when the table has no row for the plan', async () => {
+      rateState.value = { data: rate, isError: false, fetchStatus: 'idle' }
+      pricesState.value = { data: [row({})] }
+      const { user } = open('claude')
+      await user.click(screen.getByRole('button', { name: 'Pro' }))
+      expect(screen.getByLabelText('Monto en pesos')).toHaveValue('40.000')
+    })
+
+    it('leaves a yearly amount empty when the row has no yearly price', async () => {
+      pricesState.value = { data: [row({})] }
+      const { user } = open('netflix')
+      await user.click(screen.getByRole('button', { name: 'Premium' }))
+      expect(screen.getByLabelText('Monto en pesos')).toHaveValue('17.999,50')
+      await user.click(screen.getByRole('button', { name: 'Anual' }))
+      expect(screen.getByLabelText('Monto en pesos')).toHaveValue('')
+    })
+
+    it('never overwrites what the person typed, but follows the plan before typing', async () => {
+      pricesState.value = {
+        data: [row({}), row({ plan: 'Estándar', monthlyAmount: 12_000, checkedOn: '2026-11-12' })],
+      }
+      const { user } = open('netflix')
+      await user.click(screen.getByRole('button', { name: 'Estándar' }))
+      expect(screen.getByLabelText('Monto en pesos')).toHaveValue('12.000')
+      await user.click(screen.getByRole('button', { name: 'Premium' }))
+      expect(screen.getByLabelText('Monto en pesos')).toHaveValue('17.999,50')
+      const amount = screen.getByLabelText('Monto en pesos')
+      await user.clear(amount)
+      await user.type(amount, '20000')
+      await user.click(screen.getByRole('button', { name: 'Estándar' }))
+      expect(screen.getByLabelText('Monto en pesos')).toHaveValue('20.000')
     })
   })
 })

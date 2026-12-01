@@ -15,6 +15,7 @@ import { ChoiceChip, SectionLabel, Toggle } from '@/shared/ui/kit'
 import { SegmentedControl } from '@/shared/ui/SegmentedControl'
 import { useToast } from '@/shared/ui/toastContext'
 import { useDollarCardRate } from '../api/useDollarCardRate'
+import { useReferencePrices } from '../api/useReferencePrices'
 import { useCreateSubscription, useUpdateSubscription } from '../api/useSubscriptions'
 import {
   CATEGORY_HINTS,
@@ -22,8 +23,12 @@ import {
   findService,
   type CatalogService,
 } from '../domain/catalog'
-import { formatRateDate, usdToArsCents } from '../domain/conversion'
-import { hasReferencePrices, referencePrice } from '../domain/referencePrices'
+import { formatIsoDate, formatRateDate, usdToArsCents } from '../domain/conversion'
+import {
+  hasAnyReferencePrice,
+  mayNeedDollarRate,
+  resolveReferencePrice,
+} from '../domain/referencePriceTable'
 import type { Subscription, SubscriptionPeriod } from '../domain/subscription'
 import { ServiceLogo } from './ServiceLogo'
 
@@ -37,8 +42,9 @@ type Target =
 
 /**
  * Screen 075 — Nueva suscripción / Editar. Everything is saved in pesos (ARS). For services with a verified
- * USD reference price, the amount is prefilled with price × dólar tarjeta (until the person edits it); the
- * saved amount never follows the dollar afterwards. Edits apply to the next charges.
+ * reference price (owner-maintained table, bundled prices as fallback), the amount is prefilled until the
+ * person edits it: ARS prices as is, USD prices × dólar tarjeta. The saved amount never follows the dollar
+ * afterwards. Edits apply to the next charges.
  */
 export function SubscriptionFormSheet({
   target,
@@ -88,12 +94,16 @@ export function SubscriptionFormSheet({
   // Once the person types an amount (or edits an existing subscription) it is never auto-updated again.
   const [amountTouched, setAmountTouched] = useState(editing !== null)
 
-  const rateQuery = useDollarCardRate(!editing && hasReferencePrices(serviceId))
+  const pricesQuery = useReferencePrices(!editing)
+  const priceRows = pricesQuery.data
+  const rateQuery = useDollarCardRate(!editing && mayNeedDollarRate(priceRows, serviceId))
   const rate = rateQuery.data
-  const hint = editing ? undefined : referencePrice(serviceId, plan, period)
-  const suggestedCents = hint && rate ? usdToArsCents(hint.usd, rate.sell) : null
+  const hint = editing ? undefined : resolveReferencePrice(priceRows, serviceId, plan, period)
+  let suggestedCents: number | null = null
+  if (hint?.currency === 'ARS') suggestedCents = Math.round(hint.amount * 100)
+  else if (hint && rate) suggestedCents = usdToArsCents(hint.amount, rate.sell)
   const showSuggestion = !amountTouched && suggestedCents !== null
-  const amountText = showSuggestion ? formatAmountInput(suggestedCents) : text
+  const amountText = showSuggestion && suggestedCents !== null ? formatAmountInput(suggestedCents) : text
 
   // Defaults once the lists arrive: the first account, and a category that suits the kind of service.
   const effectiveAccountId = accountId || accountList[0]?.id || ''
@@ -185,8 +195,8 @@ export function SubscriptionFormSheet({
           />
           {service?.plans && service.plans.length > 0 && (
             <p className="text-[14px] leading-5 text-text-muted">
-              {hasReferencePrices(serviceId)
-                ? 'Son los planes habituales; algunos traen un precio de referencia en dólares.'
+              {hasAnyReferencePrice(priceRows, serviceId)
+                ? 'Son los planes habituales; algunos traen un precio de referencia.'
                 : 'Son los planes habituales; no incluyen precios.'}
             </p>
           )}
@@ -209,15 +219,19 @@ export function SubscriptionFormSheet({
               {period === 'monthly' ? 'por mes' : 'por año'}
             </span>
           </div>
-          {showSuggestion && hint && rate ? (
+          {showSuggestion && hint?.currency === 'ARS' ? (
             <p className="mt-1 text-[14px] leading-5 text-text-muted">
-              Precio de referencia, puede variar: USD {hint.usd} ×{' '}
+              Precio de referencia al {formatIsoDate(hint.checkedOn)}. Podés cambiarlo.
+            </p>
+          ) : showSuggestion && hint && rate ? (
+            <p className="mt-1 text-[14px] leading-5 text-text-muted">
+              Precio de referencia, puede variar: USD {hint.amount} ×{' '}
               {formatArs(Math.round(rate.sell * 100))} (dólar tarjeta,{' '}
               {formatRateDate(rate.updatedAt)}).
               {(rateQuery.isError || rateQuery.fetchStatus === 'paused') &&
                 ` Cotización del ${formatRateDate(rate.updatedAt)} (no pudimos actualizarla).`}{' '}
               Sin impuestos: ajustalo a lo que te cobra tu banco. El monto queda fijo en pesos y no
-              sigue al dólar.
+              sigue al dólar. Precio en dólares al {formatIsoDate(hint.checkedOn)}.
             </p>
           ) : (
             <p className="mt-1 text-[14px] leading-5 text-text-muted">

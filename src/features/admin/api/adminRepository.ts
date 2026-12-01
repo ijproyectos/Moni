@@ -9,6 +9,7 @@ import type {
   PlusOverview,
   PromoDurationKind,
   PushResult,
+  ReferencePriceRow,
   Resumen,
   SettingKey,
   SupportFilter,
@@ -20,6 +21,7 @@ import type {
   UserFilter,
   UsersPage,
 } from '../domain/types'
+import type { ReferencePricePayload } from '../domain/referencePriceForm'
 
 /** An answer from the admin-panel function that is not a success. `reason` is its short machine code. */
 export class AdminApiError extends Error {
@@ -75,6 +77,7 @@ export const adminApi = {
   sistema: () => section<SystemOverview>({ section: 'sistema' }),
   plusVencen: (days: number) => section<PlusExpiring>({ section: 'plus_vencen', days }),
   avisos: () => section<AvisosState>({ section: 'avisos' }),
+  precios: () => section<ReferencePriceRow[]>({ section: 'precios' }),
   soporte: (args: { status: SupportFilter; limit: number; offset: number }) =>
     section<SupportInbox>({ section: 'soporte', ...args }),
   soporteTicket: (ticketId: string) =>
@@ -121,6 +124,23 @@ export const adminApi = {
       duration_kind: args.durationKind,
       duration_days: args.durationDays,
     })) as GeneratedPromoCode,
+  upsertReferencePrice: async (args: ReferencePricePayload) =>
+    (await invoke({
+      action: 'upsert_reference_price',
+      service_id: args.serviceId,
+      plan: args.plan,
+      currency: args.currency,
+      monthly_amount: args.monthlyAmount,
+      yearly_amount: args.yearlyAmount,
+      source_url: args.sourceUrl,
+      checked_on: args.checkedOn,
+    })) as { saved: true },
+  deleteReferencePrice: async (args: { serviceId: string; plan: string | null }) =>
+    (await invoke({
+      action: 'delete_reference_price',
+      service_id: args.serviceId,
+      plan: args.plan,
+    })) as { deleted: true },
   revokePlus: async (userId: string) =>
     (await invoke({ action: 'revoke_plus', user_id: userId })) as { cut: true },
 }

@@ -20,6 +20,7 @@ export const SECTIONS = [
   'avisos',
   'soporte',
   'soporte_ticket',
+  'precios',
 ] as const
 export type Section = (typeof SECTIONS)[number]
 
@@ -49,6 +50,15 @@ export const PROMO_DURATION_KINDS = ['temporal', 'monthly', 'infinite'] as const
 export type PromoDurationKind = (typeof PROMO_DURATION_KINDS)[number]
 export const PROMO_DAYS_MIN = 1
 export const PROMO_DAYS_MAX = 365
+
+/** Reference price limits (mirror public.subscription_reference_prices). */
+export const REFERENCE_CURRENCIES = ['ARS', 'USD'] as const
+export type ReferenceCurrency = (typeof REFERENCE_CURRENCIES)[number]
+export const REFERENCE_SERVICE_ID = /^[a-z0-9_-]{1,40}$/
+export const REFERENCE_PLAN_MAX = 40
+export const REFERENCE_URL_MAX = 500
+export const REFERENCE_AMOUNT_MAX = 999_999_999_999
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 export const SUSPEND_REASON_MIN = 3
 export const SUSPEND_REASON_MAX = 200
@@ -119,7 +129,10 @@ export function decideAccess(user: AdminCandidate, allowlist: readonly string[])
 }
 
 export type AdminRequest =
-  | { kind: 'section'; section: 'resumen' | 'plus' | 'ia' | 'mp' | 'sistema' | 'avisos' }
+  | {
+      kind: 'section'
+      section: 'resumen' | 'plus' | 'ia' | 'mp' | 'sistema' | 'avisos' | 'precios'
+    }
   | {
       kind: 'section'
       section: 'usuarios'
@@ -141,6 +154,17 @@ export type AdminRequest =
   | { kind: 'setting'; key: SettingKey; enabled: boolean }
   | { kind: 'generate_promo_code'; durationKind: PromoDurationKind; durationDays: number | null }
   | { kind: 'revoke_plus'; userId: string }
+  | {
+      kind: 'upsert_reference_price'
+      serviceId: string
+      plan: string | null
+      currency: ReferenceCurrency
+      monthlyAmount: number | null
+      yearlyAmount: number | null
+      sourceUrl: string
+      checkedOn: string
+    }
+  | { kind: 'delete_reference_price'; serviceId: string; plan: string | null }
 
 export type ParseAdminResult = { ok: true; value: AdminRequest } | { ok: false; reason: string }
 
@@ -233,7 +257,7 @@ export function parseAdminRequest(input: unknown): ParseAdminResult {
     ok: true,
     value: {
       kind: 'section',
-      section: section as 'resumen' | 'plus' | 'ia' | 'mp' | 'sistema' | 'avisos',
+      section: section as 'resumen' | 'plus' | 'ia' | 'mp' | 'sistema' | 'avisos' | 'precios',
     },
   }
 }
@@ -343,7 +367,77 @@ function parseAction(raw: Record<string, unknown>): ParseAdminResult | null {
     return { ok: true, value: { kind: 'revoke_plus', userId: raw.user_id } }
   }
 
+  if (action === 'upsert_reference_price') return parseUpsertReferencePrice(raw)
+
+  if (action === 'delete_reference_price') {
+    const keys = parseReferenceKey(raw)
+    if ('reason' in keys) return { ok: false, reason: keys.reason }
+    return { ok: true, value: { kind: 'delete_reference_price', ...keys } }
+  }
+
   return { ok: false, reason: 'invalid_action' }
+}
+
+function parseReferenceKey(
+  raw: Record<string, unknown>,
+): { serviceId: string; plan: string | null } | { reason: string } {
+  if (typeof raw.service_id !== 'string' || !REFERENCE_SERVICE_ID.test(raw.service_id))
+    return { reason: 'invalid_service' }
+  let plan: string | null = null
+  if (raw.plan !== undefined && raw.plan !== null) {
+    if (typeof raw.plan !== 'string') return { reason: 'invalid_plan' }
+    const trimmed = raw.plan.trim()
+    if (trimmed.length > REFERENCE_PLAN_MAX) return { reason: 'invalid_plan' }
+    plan = trimmed === '' ? null : trimmed
+  }
+  return { serviceId: raw.service_id, plan }
+}
+
+function parseReferenceAmount(value: unknown): number | null | undefined {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined
+  if (value > REFERENCE_AMOUNT_MAX) return undefined
+  // numeric(14,2): at most two decimals.
+  if (Math.abs(Math.round(value * 100) - value * 100) > 1e-6) return undefined
+  return value
+}
+
+function isRealIsoDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+function parseUpsertReferencePrice(raw: Record<string, unknown>): ParseAdminResult {
+  const keys = parseReferenceKey(raw)
+  if ('reason' in keys) return { ok: false, reason: keys.reason }
+  if (
+    typeof raw.currency !== 'string' ||
+    !(REFERENCE_CURRENCIES as readonly string[]).includes(raw.currency)
+  )
+    return { ok: false, reason: 'invalid_currency' }
+  const monthlyAmount = parseReferenceAmount(raw.monthly_amount)
+  const yearlyAmount = parseReferenceAmount(raw.yearly_amount)
+  if (monthlyAmount === undefined || yearlyAmount === undefined)
+    return { ok: false, reason: 'invalid_amount' }
+  if (monthlyAmount === null && yearlyAmount === null) return { ok: false, reason: 'invalid_amount' }
+  const sourceUrl = typeof raw.source_url === 'string' ? raw.source_url.trim() : ''
+  if (!/^https:\/\/[^\s]+$/.test(sourceUrl) || sourceUrl.length > REFERENCE_URL_MAX)
+    return { ok: false, reason: 'invalid_source_url' }
+  if (typeof raw.checked_on !== 'string' || !isRealIsoDate(raw.checked_on))
+    return { ok: false, reason: 'invalid_checked_on' }
+  return {
+    ok: true,
+    value: {
+      kind: 'upsert_reference_price',
+      ...keys,
+      currency: raw.currency as ReferenceCurrency,
+      monthlyAmount,
+      yearlyAmount,
+      sourceUrl,
+      checkedOn: raw.checked_on,
+    },
+  }
 }
 
 export type SuspensionDecision =
@@ -432,5 +526,7 @@ export function auditSection(request: AdminRequest): string {
     setting: 'setting_set',
     generate_promo_code: 'generate_promo_code',
     revoke_plus: 'revoke_plus',
+    upsert_reference_price: 'upsert_reference_price',
+    delete_reference_price: 'delete_reference_price',
   }[request.kind]
 }

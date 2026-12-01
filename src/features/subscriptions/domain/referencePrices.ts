@@ -1,5 +1,6 @@
-// Reference prices (USD) for services that bill in dollars. SINGLE DATA FILE: update prices here and
-// see docs/SUBSCRIPTION_PRICES.md. Rules: only from the service's official pricing page, with its URL and
+// Bundled FALLBACK reference prices (USD). The source of truth is the table subscription_reference_prices,
+// maintained from the admin panel; these are used only when the table has no row or cannot be read. Do not add
+// prices here, see docs/SUBSCRIPTION_PRICES.md. Rules: only from the service's official pricing page, with its URL and
 // the date checked; a price that could not be verified is simply left out (never guessed).
 // `plan` must match a plan name in catalog.ts. Prices exclude taxes and change often.
 

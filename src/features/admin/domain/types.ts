@@ -275,3 +275,18 @@ export interface SupportReplyResult {
   replied: boolean
   push: PushResult
 }
+
+export type ReferenceCurrency = 'ARS' | 'USD'
+
+/** One row of the subscription reference price list (admin view, includes who last edited it). */
+export interface ReferencePriceRow {
+  service_id: string
+  plan: string | null
+  currency: ReferenceCurrency
+  monthly_amount: number | null
+  yearly_amount: number | null
+  source_url: string
+  checked_on: string
+  updated_at: string
+  updated_by: string | null
+}

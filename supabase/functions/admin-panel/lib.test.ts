@@ -445,7 +445,93 @@ describe('auditSection for the new requests', () => {
       auditSection({ kind: 'section', section: 'soporte_ticket', ticketId: ID }),
       auditSection({ kind: 'generate_promo_code', durationKind: 'monthly', durationDays: null }),
       auditSection({ kind: 'revoke_plus', userId: ID }),
+      auditSection({ kind: 'section', section: 'precios' }),
+      auditSection({ kind: 'delete_reference_price', serviceId: 'netflix', plan: null }),
+      auditSection({
+        kind: 'upsert_reference_price',
+        serviceId: 'netflix',
+        plan: null,
+        currency: 'ARS',
+        monthlyAmount: 1,
+        yearlyAmount: null,
+        sourceUrl: 'https://x.com',
+        checkedOn: '2026-12-01',
+      }),
     ]
     for (const name of names) expect(name).toMatch(/^[a-z_]{1,40}$/)
+  })
+})
+
+describe('reference prices requests', () => {
+  const valid = {
+    action: 'upsert_reference_price',
+    service_id: 'netflix',
+    plan: 'Premium',
+    currency: 'ARS',
+    monthly_amount: 17999.5,
+    yearly_amount: null,
+    source_url: 'https://www.netflix.com/ar/',
+    checked_on: '2026-12-01',
+  }
+
+  it('lists them as a section', () => {
+    expect(parseAdminRequest({ section: 'precios' })).toEqual({
+      ok: true,
+      value: { kind: 'section', section: 'precios' },
+    })
+  })
+
+  it('parses a valid upsert, trimming the plan and treating a blank plan as none', () => {
+    expect(parseAdminRequest({ ...valid, plan: ' Premium ' })).toEqual({
+      ok: true,
+      value: {
+        kind: 'upsert_reference_price',
+        serviceId: 'netflix',
+        plan: 'Premium',
+        currency: 'ARS',
+        monthlyAmount: 17999.5,
+        yearlyAmount: null,
+        sourceUrl: 'https://www.netflix.com/ar/',
+        checkedOn: '2026-12-01',
+      },
+    })
+    const blank = parseAdminRequest({ ...valid, plan: '  ' })
+    expect(blank.ok && blank.value.kind === 'upsert_reference_price' && blank.value.plan).toBeNull()
+    const omitted = parseAdminRequest({ ...valid, plan: undefined, yearly_amount: 100 })
+    expect(omitted.ok && omitted.value.kind === 'upsert_reference_price' && omitted.value.yearlyAmount).toBe(100)
+  })
+
+  it.each([
+    [{ service_id: 'Net Flix' }, 'invalid_service'],
+    [{ plan: 'x'.repeat(41) }, 'invalid_plan'],
+    [{ plan: 5 }, 'invalid_plan'],
+    [{ currency: 'EUR' }, 'invalid_currency'],
+    [{ monthly_amount: null, yearly_amount: null }, 'invalid_amount'],
+    [{ monthly_amount: 0 }, 'invalid_amount'],
+    [{ monthly_amount: -3 }, 'invalid_amount'],
+    [{ monthly_amount: '100' }, 'invalid_amount'],
+    [{ monthly_amount: 10.123 }, 'invalid_amount'],
+    [{ yearly_amount: Number.POSITIVE_INFINITY }, 'invalid_amount'],
+    [{ source_url: 'http://insecure.example.com' }, 'invalid_source_url'],
+    [{ source_url: 'https://has space.com' }, 'invalid_source_url'],
+    [{ source_url: undefined }, 'invalid_source_url'],
+    [{ checked_on: '2026-02-30' }, 'invalid_checked_on'],
+    [{ checked_on: '01/12/2026' }, 'invalid_checked_on'],
+  ])('rejects an upsert with %j', (patch, reason) => {
+    expect(parseAdminRequest({ ...valid, ...patch })).toEqual({ ok: false, reason })
+  })
+
+  it('parses a delete by service and plan', () => {
+    expect(
+      parseAdminRequest({ action: 'delete_reference_price', service_id: 'netflix', plan: 'Premium' }),
+    ).toEqual({
+      ok: true,
+      value: { kind: 'delete_reference_price', serviceId: 'netflix', plan: 'Premium' },
+    })
+    expect(parseAdminRequest({ action: 'delete_reference_price', service_id: 'netflix' })).toEqual({
+      ok: true,
+      value: { kind: 'delete_reference_price', serviceId: 'netflix', plan: null },
+    })
+    expect(parseAdminRequest({ action: 'delete_reference_price' }).ok).toBe(false)
   })
 })
