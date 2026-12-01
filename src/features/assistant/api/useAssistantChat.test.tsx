@@ -30,6 +30,14 @@ describe('useAssistantChat', () => {
     expect(result.current.messages[1]).toMatchObject({ role: 'assistant', content: 'Gastaste $1.000' })
   })
 
+  it('keeps the memory report of a reply and tolerates its absence', async () => {
+    invoke.mockResolvedValue({ data: { reply: 'Lo anoto', memory: { saved: 1, forgotten: 0 } }, error: null })
+    const { result } = renderHook(() => useAssistantChat(), { wrapper })
+    act(() => void result.current.send('quiero un auto'))
+    await waitFor(() => expect(result.current.messages).toHaveLength(2))
+    expect(result.current.messages[1]?.memory).toEqual({ saved: 1, forgotten: 0 })
+  })
+
   it('ignores blank text', () => {
     const { result } = renderHook(() => useAssistantChat(), { wrapper })
     act(() => void result.current.send('   '))

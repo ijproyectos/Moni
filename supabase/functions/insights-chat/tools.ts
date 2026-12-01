@@ -1,12 +1,15 @@
-// Executors of the READ-ONLY tools of insights-chat. They receive a Supabase client built from the CALLER's JWT
-// and the anon key (so RLS isolates the data); the service role is never used. No npm imports here: the client
-// is typed structurally so Vitest can drive these with a fake.
+// Executors of the tools of insights-chat: nine READ-ONLY ones plus `remember` / `forget_memory`, the ONLY writes the
+// function performs, limited to the caller's own assistant_memories through the RPCs save_assistant_memory and
+// delete_assistant_memory. They receive a Supabase client built from the CALLER's JWT and the anon key (so RLS
+// isolates the data); the service role is never used. No npm imports here: the client is typed structurally so
+// Vitest can drive these with a fake.
 
 import {
   addDays,
   buildDues,
   escapeLike,
   LIMITS,
+  MEMORY_LIMIT,
   parseToolInput,
   serializeToolResult,
   shapeAnts,
@@ -18,6 +21,7 @@ import {
   summarizeInstallments,
   summarizeSubscriptions,
   toDueItems,
+  type MemoryRow,
   type ToolRunResult,
 } from './lib.ts'
 
@@ -92,6 +96,24 @@ async function fetchFutureInstallments(
     if (batch.length < size) return { rows, truncated: false }
   }
   return { rows, truncated: true }
+}
+
+/**
+ * The caller's saved memories (one query, bounded by the cap, oldest first so the block is stable between turns).
+ * Never throws: on any failure the turn simply runs without memories.
+ */
+export async function loadMemories(db: Db): Promise<MemoryRow[]> {
+  try {
+    const result = await db
+      .from('assistant_memories')
+      .select('id, kind, content')
+      .order('created_at', { ascending: true })
+      .limit(MEMORY_LIMIT)
+    if (result.error || !Array.isArray(result.data)) return []
+    return result.data as MemoryRow[]
+  } catch {
+    return []
+  }
 }
 
 /** Runs one tool call. Never throws and never returns raw database messages: the model gets short codes only. */
@@ -269,6 +291,30 @@ export async function executeTool(
         const data = check(await db.rpc('get_budget_status', { p_month: args.month }))
         return serializeToolResult(shapeBudgets(data, args.month))
       }
+      case 'remember': {
+        const res = await db.rpc('save_assistant_memory', { p_kind: args.kind, p_content: args.content })
+        if (res.error) {
+          // The typed error of the database: the model must tell the person how to free space.
+          if (res.error.message?.includes('memory_limit_reached')) {
+            return {
+              content: `memory_limit_reached: ${MEMORY_LIMIT} notes saved; tell the person they can delete some in Configuración → Lo que Moni sabe de vos`,
+              isError: true,
+            }
+          }
+          throw new ToolDbError(res.error.code ?? 'db_error')
+        }
+        const already = (res.data as { already_saved?: unknown } | null)?.already_saved === true
+        return {
+          content: already ? 'already_saved: that note already existed' : 'saved',
+          isError: false,
+          ...(already ? {} : { memoryEffect: 'saved' as const }),
+        }
+      }
+      case 'forget_memory': {
+        const deleted = check(await db.rpc('delete_assistant_memory', { p_id: args.id }))
+        if (deleted !== true) return { content: 'memory_not_found: no saved memory has that id', isError: true }
+        return { content: 'forgotten', isError: false, memoryEffect: 'forgotten' }
+      }
       case 'get_goals_and_savings': {
         const [overview, ahorros] = await Promise.all([
           db.rpc('get_savings_overview'),
@@ -281,6 +327,9 @@ export async function executeTool(
   } catch (error) {
     // Only a short code: database messages could carry data and are never shown to the model or the client.
     console.error('insights-chat: tool failed', name, error instanceof ToolDbError ? error.code : 'unknown')
+    if (name === 'remember' || name === 'forget_memory') {
+      return { content: 'write_failed: the change was NOT made; do not tell the person it was saved or forgotten', isError: true }
+    }
     return { content: 'tool_failed: could not read that data right now', isError: true }
   }
 }

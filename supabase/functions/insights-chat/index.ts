@@ -1,9 +1,10 @@
 // Supabase Edge Function (Deno): the "Asistente" of Informes. The person chats with Moni about their own money and
-// the model answers by calling READ-ONLY tools (see tools.ts). It NEVER writes anything. See docs/ASSISTANT.md.
+// the model answers by calling tools (see tools.ts): nine READ-ONLY ones and two writes, `remember` / `forget_memory`,
+// which are the ONLY writes this function performs and only touch the caller's own assistant_memories. See docs/ASSISTANT.md.
 //
 // Security model (mirrors parse-movements / parse-receipt):
 //   * verify_jwt = true (supabase/config.toml): the gateway rejects calls without a valid user JWT.
-//   * Every database read and the quota RPC run with the CALLER's token and the anon key, so RLS applies.
+//   * Every database read, the two memory writes (RPCs) and the quota RPC run with the CALLER's token and the anon key, so RLS applies.
 //     The service role key is never used here.
 //   * consume_ai_quota('insights_chat') runs first: Free users get 402 plus_required, over the limit 429.
 //   * The Anthropic call is a plain fetch (no SDK). The key lives only in the ANTHROPIC_API_KEY secret.
@@ -14,7 +15,7 @@ import { callAnthropic, corsHeaders, jsonResponse, readBodyCapped } from '../_sh
 import {
   ANTHROPIC_URL,
   ANTHROPIC_VERSION,
-  buildSystemPrompt,
+  buildSystemPromptWithMemories,
   classifyChatFailure,
   classifyQuotaError,
   contentLengthTooLarge,
@@ -29,7 +30,7 @@ import {
   runChat,
   serverToday,
 } from './lib.ts'
-import { executeTool, type Db } from './tools.ts'
+import { executeTool, loadMemories, type Db } from './tools.ts'
 
 const LOG = 'insights-chat'
 
@@ -92,6 +93,8 @@ async function handle(req: Request, origin: string | null): Promise<Response> {
   const today = serverToday()
   const db = supabase as unknown as Db
   const ctx = { today, userId: jwtSubject(token) }
+  // The person's saved notes (RLS: only theirs). Fails soft: no memories, the turn still runs.
+  const memories = await loadMemories(db)
 
   const outcome = await runChat(
     {
@@ -102,7 +105,7 @@ async function handle(req: Request, origin: string | null): Promise<Response> {
     },
     {
       model: resolveModel(Deno.env.get('INSIGHTS_CHAT_MODEL')),
-      system: buildSystemPrompt(today),
+      system: buildSystemPromptWithMemories(today, memories),
       messages: parsed.messages,
     },
   )
@@ -111,7 +114,7 @@ async function handle(req: Request, origin: string | null): Promise<Response> {
     const { status, error } = classifyChatFailure(outcome.reason)
     return jsonResponse(status, { error }, origin)
   }
-  return jsonResponse(200, { reply: outcome.reply }, origin)
+  return jsonResponse(200, { reply: outcome.reply, ...(outcome.memory ? { memory: outcome.memory } : {}) }, origin)
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {

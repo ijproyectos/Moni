@@ -26,6 +26,7 @@ import {
   type ChatMessage,
 } from '../domain/chat'
 import { parsePurchaseQuestion } from '../domain/purchaseVerdict'
+import { MemoryNote } from './MemoryNote'
 import { MovementDraftCard } from './MovementDraftCard'
 import { PurchaseVerdictCard } from './PurchaseVerdictCard'
 
@@ -246,6 +247,7 @@ export function AssistantConversation({
               return (
                 <Fragment key={m.id}>
                   <Bubble message={m} />
+                  {m.memory && <MemoryNote changes={m.memory} />}
                   {m.drafts && (
                     <MovementDraftCard
                       drafts={m.drafts}

@@ -814,6 +814,20 @@ export interface Database {
         Update: Record<never, never>
         Relationships: []
       }
+      /** Migration 20261221000000: owner can read and delete; rows are created only by save_assistant_memory(). */
+      assistant_memories: {
+        Row: {
+          id: string
+          user_id: string
+          kind: 'goal' | 'concern' | 'preference' | 'context'
+          content: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: Record<never, never>
+        Update: Record<never, never>
+        Relationships: []
+      }
     }
     Views: {
       account_balances: {
@@ -873,6 +887,9 @@ export interface Database {
       }
       /** Migration 20261101000000 (subscriptions). */
       get_subscription_overview: { Args: { p_today?: string | null }; Returns: Json }
+      /** Migration 20261221000000: returns the saved (or already existing) note plus already_saved. */
+      save_assistant_memory: { Args: { p_kind: string; p_content: string }; Returns: Json }
+      delete_assistant_memory: { Args: { p_id: string }; Returns: boolean }
       process_my_due_subscriptions: { Args: Record<string, never>; Returns: number }
       create_subscription: {
         Args: {

@@ -14,7 +14,7 @@ export function PrivacyPage() {
         <p>
           Guardamos lo que hace falta para que Moni funcione: tu nombre y foto (los que trae tu cuenta de Google o de
           Apple), tus gastos e ingresos, categorías, presupuestos, metas de ahorro, viajes y la información de los
-          grupos de los que participás. Si usás el Asistente, también guardamos tu conversación con él.
+          grupos de los que participás. Si usás el Asistente, no guardamos tu conversación; solo las notas cortas que se describen en "Memoria del Asistente", más abajo.
         </p>
       </LegalSection>
 
@@ -37,6 +37,16 @@ export function PrivacyPage() {
           algunos iPhone, mandamos ese audio a un proveedor externo de transcripción solo para convertirlo en
           texto. No lo guardamos nosotros más allá de lo necesario para procesarlo, y tu navegador sigue siendo
           la primera opción, gratis, en el resto de los casos.
+        </p>
+      </LegalSection>
+
+      <LegalSection heading="Memoria del Asistente">
+        <p>
+          El Asistente puede guardar una nota corta cuando le contás algo sobre vos que sirve para próximas charlas (por
+          ejemplo una meta, una preocupación o cómo preferís que te hable). Te avisa cuando lo hace. No guardamos tus
+          conversaciones con el Asistente. Podés ver y borrar cada nota cuando quieras
+          desde Configuración, y se eliminan junto con tu cuenta. Esas notas se mandan al proveedor externo de inteligencia
+          artificial como parte de tu pedido al Asistente.
         </p>
       </LegalSection>
 

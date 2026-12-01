@@ -1,9 +1,10 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 import type { DraftMovement } from '@/features/ai/domain/draft'
 import { isPlusRequired } from '@/shared/lib/errors'
 import { isSendable, normalizeQuestion, toRequestMessages, type ChatMessage } from '../domain/chat'
 import { askAssistant } from './assistantRepository'
+import { assistantKeys } from './queryKeys'
 
 /**
  * Conversations kept in memory while the app is open, so closing the chat sheet and opening it again does not lose it.
@@ -35,10 +36,17 @@ export function useAssistantChat(memoryKey?: string) {
   const counter = useRef(messages.length)
   const nextId = () => `m${++counter.current}`
 
+  const queryClient = useQueryClient()
   const mutation = useMutation({
     mutationFn: (history: ChatMessage[]) => askAssistant(toRequestMessages(history)),
-    onSuccess: (reply) =>
-      setMessages((current) => [...current, { id: nextId(), role: 'assistant', content: reply }]),
+    onSuccess: ({ reply, memory }) => {
+      setMessages((current) => [
+        ...current,
+        { id: nextId(), role: 'assistant', content: reply, ...(memory ? { memory } : {}) },
+      ])
+      // The list in Configuración must not show stale notes after Moni saved or forgot one.
+      if (memory) void queryClient.invalidateQueries({ queryKey: assistantKeys.all })
+    },
   })
   const { mutate, isPending, error, reset } = mutation
 

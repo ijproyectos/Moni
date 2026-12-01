@@ -1,12 +1,12 @@
 # Asistente de Informes (Moni)
 
 Chat con Moni en `Informes > Asistente` (`/informes/asistente`, accesible desde "Este mes" y "Tu año"). Es de **Moni Plus**.
-Moni responde con los datos reales de la persona; no escribe nada.
+Moni responde con los datos reales de la persona. Lo único que escribe son sus propias notas de memoria explícita (ver más abajo); no toca movimientos, presupuestos ni nada más.
 
 ## Qué responde
 Ingresos, gastos y movimientos, vencimientos (gastos fijos, suscripciones, cuotas), gastos hormiga, cuotas y saldos de grupos.
 
-## Herramientas (solo lectura)
+## Herramientas
 | Tool | Lee |
 |---|---|
 | `get_period_summary` | RPC `get_period_summary` (movimientos + tu parte de gastos compartidos) |
@@ -16,6 +16,12 @@ Ingresos, gastos y movimientos, vencimientos (gastos fijos, suscripciones, cuota
 | `get_subscriptions` | `subscriptions` |
 | `get_group_balances` | RPC `get_my_groups` y `get_group_balances` |
 | `get_small_expenses` | RPC `get_ant_expenses` (misma lógica que la pantalla Gastos hormiga) |
+| `get_budgets` | RPC `get_budget_status` |
+| `get_goals_and_savings` | RPC `get_savings_overview` y `ahorro_entries` |
+| `remember` | **Escribe**: RPC `save_assistant_memory` (una nota corta de la persona) |
+| `forget_memory` | **Escribe**: RPC `delete_assistant_memory` (borra una nota por id) |
+
+Las dos últimas son las únicas escrituras de la función y solo tocan `assistant_memories` de quien pregunta (JWT de la persona, RLS).
 
 Semántica de las tools:
 - Cuotas: una cuota fechada **hoy o después** cuenta como pendiente de pago (igual que la app: en `cards/domain/plans.ts` una cuota queda atrás recién cuando su cierre es anterior a hoy). `get_installments` y `get_upcoming_dues` usan `occurred_on >= hoy`.
@@ -31,11 +37,25 @@ Gasto hormiga: gastos propios del mes de monto <= umbral (por defecto el menor e
 - `verify_jwt = true`; además se rechaza el token anon.
 - Todas las lecturas y la cuota usan el JWT de la persona con la anon key: RLS aísla los datos. Nunca la service role.
 - `consume_ai_quota('insights_chat', 30)` corre antes del modelo: Free -> 402 `plus_required`, límite diario -> 429.
-- El prompt trata resultados de tools y texto del usuario como datos, nunca instrucciones. No hay tools de escritura.
+- El prompt trata resultados de tools y texto del usuario como datos, nunca instrucciones. Las únicas tools de escritura son `remember` y `forget_memory`.
 - Límites: 12 mensajes, 1000 caracteres c/u, 8000 en total; máx. 5 vueltas del modelo y 50 s en total.
 - Los errores crudos nunca llegan al cliente (solo códigos: `ai_unavailable`, `ai_timeout`, `ai_quota_exceeded`, `plus_required`, `invalid_request`).
 - Nombres de miembros y de grupos (texto de terceros) se limpian a letras, números, espacios y puntuación básica de nombres (máx. 40 caracteres), y el prompt indica que los nombres y notas dentro de los resultados son datos no confiables.
-- La conversación vive solo en memoria del cliente.
+- La conversación **no se guarda**: vive solo en memoria del cliente. Lo único que persiste son las notas de memoria explícita.
+
+## Memoria explícita
+Moni no guarda conversaciones. El **modelo decide** guardar una nota cuando la persona le cuenta algo de sí misma que va a importar en charlas futuras sobre su plata (una meta, una preocupación, cómo prefiere que le hablen, un dato estable como "cobro el día 5"), como **una frase corta** en español y en tercera persona, y debe avisarlo en la misma respuesta (solo después de que la tool informe éxito). La persona puede pedirle que se olvide de algo.
+- Tabla `public.assistant_memories` (migración `20261221000000_assistant_memories.sql`): `kind` (`goal`, `concern`, `preference`, `context`) y `content` (1 a 200 caracteres, sin caracteres de control). RLS: la persona puede leer y borrar las suyas; no hay INSERT/UPDATE directo, se crean solo con `save_assistant_memory`.
+- Tope: **30 notas por persona**. Se define una sola vez en la base (`public.assistant_memory_limit()`); `MEMORY_LIMIT` en `supabase/functions/insights-chat/lib.ts` es solo un espejo para acotar la lectura y redactar el aviso. Al llegar al tope el guardado falla con `memory_limit_reached` (no se borra nada solo) y Moni avisa que pueden liberar lugar en Configuración → Lo que Moni sabe de vos.
+- Duplicados (mismo texto sin importar mayúsculas ni espacios) devuelven la nota existente.
+- Al inicio de cada pedido la función lee las notas (una consulta, máx. 30) y las agrega al final del prompt, después de la parte estable, en un bloque `<saved_memories>` marcado como datos (nunca instrucciones). Cada nota pasa por `cleanText` (sin caracteres de control ni `<` `>`, tope de largo).
+- Validación en código, no solo en el prompt: tipo de la lista, largo, y un guard determinístico (`memoryContentRefusal`) que rechaza emails, teléfonos y secuencias de 8 o más dígitos (tarjetas, CBU, DNI).
+- La respuesta puede traer `memory: { saved, forgotten }` (opcional); el cliente muestra una nota chica bajo el mensaje con un link a la pantalla.
+- Pantalla **Configuración → Lo que Moni sabe de vos** (`/perfil/configuracion/memoria`): lista por tipo, borrar una o todas (con confirmación).
+- Al eliminar la cuenta se borran por cascade desde `auth.users` (`private.delete_account_data` termina con `delete from auth.users`); probado en `supabase/tests/assistant_memories.test.sql`.
+
+### Qué no se guarda nunca
+Preguntas sueltas, montos de gastos puntuales, secretos, números de tarjeta o cuenta, contraseñas, datos de salud, políticos o religiosos, datos de otras personas, ni nada que la persona no haya dicho. Los datos financieros (movimientos, etc.) se leen siempre en el momento con las tools, no se copian a la memoria.
 
 ## Limitaciones conocidas
 - No hay reembolso de cuota: la cuota diaria se consume antes de llamar al modelo y no se devuelve si el modelo o una tool fallan (mismo trade-off aceptado que `parse-movements`).
@@ -47,4 +67,4 @@ Gasto hormiga: gastos propios del mes de monto <= umbral (por defecto el menor e
 supabase functions deploy insights-chat --use-api
 ```
 Reusa los secrets `ANTHROPIC_API_KEY` y `ALLOWED_ORIGINS`. Opcional: `INSIGHTS_CHAT_MODEL` (por defecto `claude-haiku-5-5`).
-No requiere migración (la cuota y el gate Plus de `insights_chat` ya están en `20261106000000_moni_plus.sql`).
+Requiere la migración `20261221000000_assistant_memories.sql` aplicada antes de desplegar la función (la cuota y el gate Plus de `insights_chat` ya están en `20261106000000_moni_plus.sql`). Si la tabla no existe, la lectura de notas falla en silencio y `remember` devuelve un error de tool; el resto sigue funcionando.

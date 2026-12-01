@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
 import { clearAssistantMemory } from '@/features/assistant/api/useAssistantChat'
+import { ASSISTANT_MEMORY_PATH } from '@/features/assistant/domain/memory'
 import { signOut, wipeLocalAccountData } from '@/features/auth/api/authActions'
 import { WELCOME_PATH } from '@/features/auth/ui/guards'
 import { DeleteAccountDialog } from './DeleteAccountDialog'
@@ -213,6 +214,11 @@ export function SettingsPage() {
 
       <GroupLabel>Tus datos</GroupLabel>
       <ProfileGroup>
+        <SettingRow
+          title="Lo que Moni sabe de vos"
+          subtitle="Las notas que Moni guardó de vos"
+          to={ASSISTANT_MEMORY_PATH}
+        />
         <ExportMovementsRow />
         <SettingRow
           title="Importar desde Excel"

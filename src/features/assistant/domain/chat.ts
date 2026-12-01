@@ -1,6 +1,7 @@
 import type { DraftMovement } from '@/features/ai/domain/draft'
 import { AiError } from '@/features/ai/api/aiRepository'
 import { toUserMessage } from '@/shared/lib/errors'
+import type { MemoryChanges } from './memory'
 
 /** Mirrors the limits enforced by the insights-chat Edge Function (the server validates them again). */
 export const ASSISTANT_LIMITS = {
@@ -18,6 +19,8 @@ export interface ChatMessage {
   /** What was already saved from this message (as saved, edits included); `drafts` keeps only what is still pending. */
   savedDrafts?: DraftMovement[]
   draftStatus?: 'saved' | 'discarded'
+  /** What Moni saved or forgot about the person while answering this message (shown as a small note under it). */
+  memory?: MemoryChanges
 }
 
 export interface RequestMessage {

@@ -13,6 +13,7 @@ import {
 } from '@/features/auth/ui/guards'
 import { GroupNoticesPage } from '@/features/debts/ui/GroupNoticesPage'
 import { AboutPage } from '@/features/legal/ui/AboutPage'
+import { AssistantMemoriesPage } from '@/features/assistant/ui/AssistantMemoriesPage'
 import { PrivacyPage } from '@/features/legal/ui/PrivacyPage'
 import { TermsPage } from '@/features/legal/ui/TermsPage'
 import { AccountsPage } from '@/features/accounts/ui/AccountsPage'
@@ -133,6 +134,7 @@ export const appRoutes = [
   { path: 'ahorros-y-metas', element: <AhorrosYMetasPage /> },
   { path: 'perfil', element: <ProfilePage /> },
   { path: 'perfil/configuracion', element: <SettingsPage /> },
+  { path: 'perfil/configuracion/memoria', element: <AssistantMemoriesPage /> },
   { path: 'perfil/datos', element: <PersonalDataPage /> },
   { path: 'soporte', element: <SupportPage /> },
   // Return page of the Mercado Pago checkout (back_url). Lazy: it is only opened once, right after paying.
