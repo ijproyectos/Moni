@@ -1,6 +1,41 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { minimumPaymentFinancingCost } from '../_shared/cardFinancing.ts'
+import {
+  creditCardToAmortizableDebt,
+  installmentPlanToAmortizableDebt,
+  simulateDebtPayoff,
+} from '../_shared/debtPayoff.ts'
+import { finConfig, finValidationBounds } from '../_shared/finConfig.ts'
+import {
+  assessPaydayRisk,
+  estimatePayday,
+  projectEndOfMonth,
+  summarizeCreditCardDebt,
+  summarizeInstallmentPlansDebt,
+} from '../_shared/finSnapshot.ts'
+import { compareInstallmentsToCash } from '../_shared/installmentsVsCash.ts'
+import { adjustPaydayRiskSensitivity, getPayCycleContext } from '../_shared/payCycleContext.ts'
+import { suggestSalaryDistribution } from '../_shared/salaryDistribution.ts'
+
+// Spies that keep the real implementation: they let the tests prove a calculator was (not) called.
+vi.mock('../_shared/installmentsVsCash.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../_shared/installmentsVsCash.ts')>()
+  return { ...actual, compareInstallmentsToCash: vi.fn(actual.compareInstallmentsToCash) }
+})
+vi.mock('../_shared/cardFinancing.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../_shared/cardFinancing.ts')>()
+  return { ...actual, minimumPaymentFinancingCost: vi.fn(actual.minimumPaymentFinancingCost) }
+})
+vi.mock('../_shared/debtPayoff.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../_shared/debtPayoff.ts')>()
+  return { ...actual, simulateDebtPayoff: vi.fn(actual.simulateDebtPayoff) }
+})
+vi.mock('../_shared/salaryDistribution.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../_shared/salaryDistribution.ts')>()
+  return { ...actual, suggestSalaryDistribution: vi.fn(actual.suggestSalaryDistribution) }
+})
 import {
   addDays,
   buildDues,
@@ -21,6 +56,7 @@ import {
   parseChatRequest,
   parseModelResponse,
   parseToolInput,
+  PLANNING_TOOL_NAMES,
   resolveModel,
   resolveRange,
   runChat,
@@ -40,6 +76,40 @@ import { executeTool, loadMemories, type Db, type DbQuery, type DbResult } from 
 const TODAY = '2026-10-28'
 const addDaysLocal = addDays
 const user = (content: string) => ({ role: 'user' as const, content })
+
+type Handler = DbResult | ((range: { from: number; to: number } | null, args?: Record<string, unknown>) => DbResult)
+function fakeDb(handlers: Record<string, Handler>): { db: Db; calls: string[] } {
+  const calls: string[] = []
+  const builder = (table: string): DbQuery => {
+    let range: { from: number; to: number } | null = null
+    const self: DbQuery = new Proxy({} as DbQuery, {
+      get(_t, prop: string) {
+        if (prop === 'then') {
+          const h = handlers[table]
+          const result = typeof h === 'function' ? h(range) : (h ?? { data: [], error: null })
+          return (resolve: (v: DbResult) => unknown) => resolve(result)
+        }
+        return (...args: unknown[]) => {
+          if (prop === 'range') range = { from: args[0] as number, to: args[1] as number }
+          calls.push(`${table}.${prop}(${args.map((a) => JSON.stringify(a)).join(',')})`)
+          return self
+        }
+      },
+    })
+    return self
+  }
+  return {
+    calls,
+    db: {
+      from: builder,
+      rpc: async (fn, args) => {
+        calls.push(`rpc.${fn}(${JSON.stringify(args ?? {})})`)
+        const h = handlers[`rpc:${fn}`]
+        return typeof h === 'function' ? h(null, args) : (h ?? { data: null, error: null })
+      },
+    },
+  }
+}
 
 describe('parseChatRequest', () => {
   it('accepts a valid conversation and drops unknown fields', () => {
@@ -346,7 +416,7 @@ describe('prompt and request body', () => {
     const base = { model: 'm', system: 's', messages: [user('x')] }
     expect(buildRequestBody({ ...base, final: false }).tool_choice).toEqual({ type: 'auto' })
     expect(buildRequestBody({ ...base, final: true }).tool_choice).toEqual({ type: 'none' })
-    expect(buildRequestBody({ ...base, final: false }).tools).toHaveLength(11)
+    expect(buildRequestBody({ ...base, final: false }).tools).toHaveLength(16)
   })
   it('sends a thinking-aware output budget and a low effort', () => {
     const body = buildRequestBody({ model: 'm', system: 's', messages: [user('x')], final: false })
@@ -358,7 +428,8 @@ describe('prompt and request body', () => {
   })
   it('exposes read-only tools plus exactly the two memory writes', () => {
     const names = buildRequestBody({ model: 'm', system: 's', messages: [], final: false }).tools.map((t) => t.name)
-    expect(names.filter((n) => !(n.startsWith('get_') || n.startsWith('list_')))).toEqual(['remember', 'forget_memory'])
+    const calculators: readonly string[] = PLANNING_TOOL_NAMES
+    expect(names.filter((n) => !(n.startsWith('get_') || n.startsWith('list_') || calculators.includes(n)))).toEqual(['remember', 'forget_memory'])
   })
 })
 
@@ -472,39 +543,6 @@ describe('runChat', () => {
 })
 
 describe('executeTool (fake client)', () => {
-  type Handler = DbResult | ((range: { from: number; to: number } | null) => DbResult)
-  function fakeDb(handlers: Record<string, Handler>): { db: Db; calls: string[] } {
-    const calls: string[] = []
-    const builder = (table: string): DbQuery => {
-      let range: { from: number; to: number } | null = null
-      const self: DbQuery = new Proxy({} as DbQuery, {
-        get(_t, prop: string) {
-          if (prop === 'then') {
-            const h = handlers[table]
-            const result = typeof h === 'function' ? h(range) : (h ?? { data: [], error: null })
-            return (resolve: (v: DbResult) => unknown) => resolve(result)
-          }
-          return (...args: unknown[]) => {
-            if (prop === 'range') range = { from: args[0] as number, to: args[1] as number }
-            calls.push(`${table}.${prop}(${args.map((a) => JSON.stringify(a)).join(',')})`)
-            return self
-          }
-        },
-      })
-      return self
-    }
-    return {
-      calls,
-      db: {
-        from: builder,
-        rpc: async (fn, args) => {
-          calls.push(`rpc.${fn}(${JSON.stringify(args ?? {})})`)
-          const h = handlers[`rpc:${fn}`]
-          return typeof h === 'function' ? h(null) : (h ?? { data: null, error: null })
-        },
-      },
-    }
-  }
   const ctx = { today: TODAY, userId: 'me' }
 
   it('passes an exclusive end date to the period RPC', async () => {
@@ -932,6 +970,456 @@ describe('assistant memory', () => {
       const out = await runChat(d, input)
       expect(vi.mocked(d.runTool)).toHaveBeenCalledTimes(LIMITS.maxToolCallsPerTurn)
       expect(out).toMatchObject({ ok: true, memory: { saved: LIMITS.maxToolCallsPerTurn, forgotten: 0 } })
+    })
+  })
+})
+
+describe('planning tools', () => {
+  const PLANNING = [
+    'get_financial_snapshot',
+    'compare_installments_vs_cash',
+    'simulate_debt_payoff',
+    'estimate_card_minimum_payment_cost',
+    'suggest_salary_distribution',
+  ] as const
+  const parse = (name: string, input: unknown) => parseToolInput(name, input, TODAY)
+  const run = async (name: string, input: unknown, handlers: Record<string, Handler> = {}) => {
+    const { db, calls } = fakeDb(handlers)
+    const r = await executeTool(db, name, input, { today: TODAY, userId: 'me' })
+    return { r, calls, json: r.isError ? null : JSON.parse(r.content) }
+  }
+  const compareInput = { installments_count: 12, cash_price: 100_000, installments_total_price: 130_000 }
+
+  describe('definitions', () => {
+    it('declares every planning tool with a strict schema and a substantive description', () => {
+      for (const name of PLANNING) {
+        const def = TOOL_DEFINITIONS.find((t) => t.name === name)
+        expect(def, name).toBeDefined()
+        expect(def?.description.length ?? 0).toBeGreaterThan(150)
+        expect(def?.input_schema.type).toBe('object')
+        expect(def?.input_schema.additionalProperties).toBe(false)
+      }
+      expect([...PLANNING_TOOL_NAMES]).toEqual([...PLANNING])
+    })
+    it('states required inputs, units and the ask-do-not-guess rule', () => {
+      const def = (n: string) => TOOL_DEFINITIONS.find((t) => t.name === n) as { description: string; input_schema: { required?: readonly string[] } }
+      expect(def('compare_installments_vs_cash').input_schema.required).toEqual(['installments_count'])
+      expect(def('simulate_debt_payoff').input_schema.required).toEqual(['strategy', 'extra_per_month'])
+      expect(def('estimate_card_minimum_payment_cost').input_schema.required).toEqual(['balance_pesos'])
+      expect(def('suggest_salary_distribution').input_schema.required).toHaveLength(5)
+      for (const n of PLANNING.filter((x) => x !== 'get_financial_snapshot')) {
+        expect(def(n).description, n).toMatch(/ASK/)
+        expect(def(n).description, n).toMatch(/ARS pesos|percent/)
+      }
+      for (const n of ['simulate_debt_payoff', 'estimate_card_minimum_payment_cost', 'suggest_salary_distribution', 'compare_installments_vs_cash']) {
+        expect(def(n).description, n).toMatch(/assumptions/)
+      }
+    })
+  })
+
+  describe('input validation', () => {
+    it('get_financial_snapshot takes no input', () => {
+      expect(parse('get_financial_snapshot', {})).toEqual({ ok: true, args: { name: 'get_financial_snapshot' } })
+    })
+    it('compare_installments_vs_cash: accepts both ways of giving each price', () => {
+      expect(parse('compare_installments_vs_cash', compareInput)).toMatchObject({ ok: true, args: { installmentsCount: 12, cashPrice: 100_000, installmentTotalPrice: 130_000, installmentAmount: null, cashDiscountPercent: null, monthlyInflationPct: null } })
+      expect(parse('compare_installments_vs_cash', { installments_count: 6, cash_discount_percent: 10, installment_amount: 20_000, monthly_inflation_pct: 4 })).toMatchObject({
+        ok: true,
+        args: { cashPrice: null, cashDiscountPercent: 10, installmentAmount: 20_000, monthlyInflationPct: 4 },
+      })
+    })
+    it.each([
+      ['no count', { cash_price: 1, installments_total_price: 2 }, 'missing_installments_count'],
+      ['no cash price or discount', { installments_count: 3, installments_total_price: 2 }, 'missing_cash_price'],
+      ['no installments total or amount', { installments_count: 3, cash_price: 2 }, 'missing_installments_total_price'],
+      ['both cash forms', { ...compareInput, cash_discount_percent: 5 }, 'conflicting_inputs'],
+      ['both installment forms', { ...compareInput, installment_amount: 5 }, 'conflicting_inputs'],
+      ['count 1', { ...compareInput, installments_count: 1 }, 'invalid_installments_count'],
+      ['fractional count', { ...compareInput, installments_count: 6.5 }, 'invalid_installments_count'],
+      ['count above the bound', { ...compareInput, installments_count: finValidationBounds.maxInstallments + 1 }, 'invalid_installments_count'],
+      ['string amount', { ...compareInput, cash_price: '100000' }, 'invalid_cash_price'],
+      ['zero price', { ...compareInput, cash_price: 0 }, 'invalid_cash_price'],
+      ['negative total', { ...compareInput, installments_total_price: -5 }, 'invalid_installments_total_price'],
+      ['NaN', { ...compareInput, cash_price: Number.NaN }, 'invalid_cash_price'],
+      ['Infinity', { ...compareInput, installments_total_price: Infinity }, 'invalid_installments_total_price'],
+      ['discount 100', { installments_count: 3, cash_discount_percent: 100, installment_amount: 1 }, 'invalid_cash_discount_percent'],
+      ['negative inflation', { ...compareInput, monthly_inflation_pct: -1 }, 'invalid_monthly_inflation_pct'],
+      ['inflation above the bound', { ...compareInput, monthly_inflation_pct: finValidationBounds.maxMonthlyRatePercent + 1 }, 'invalid_monthly_inflation_pct'],
+    ])('compare_installments_vs_cash rejects %s', (_label, input, code) => {
+      expect(parse('compare_installments_vs_cash', input)).toEqual({ ok: false, error: expect.stringContaining(code) })
+    })
+    it('simulate_debt_payoff: happy path and rejections', () => {
+      expect(parse('simulate_debt_payoff', { strategy: 'both', extra_per_month: 0 })).toEqual({
+        ok: true,
+        args: { name: 'simulate_debt_payoff', strategy: 'both', extraPerMonth: 0, cardTnaPercent: null, cardMinimumPaymentPercent: null },
+      })
+      expect(parse('simulate_debt_payoff', { strategy: 'snowball', extra_per_month: 5000, card_tna_percent: 120, card_minimum_payment_percent: 10 }).ok).toBe(true)
+      for (const [input, code] of [
+        [{ extra_per_month: 1 }, 'missing_strategy'],
+        [{ strategy: 'avalanche' }, 'missing_extra_per_month'],
+        [{ strategy: 'random', extra_per_month: 1 }, 'invalid_strategy'],
+        [{ strategy: 'avalanche', extra_per_month: -1 }, 'invalid_extra_per_month'],
+        [{ strategy: 'avalanche', extra_per_month: 'mucho' }, 'invalid_extra_per_month'],
+        [{ strategy: 'avalanche', extra_per_month: 1, card_tna_percent: 0 }, 'invalid_card_tna_percent'],
+        [{ strategy: 'avalanche', extra_per_month: 1, card_tna_percent: finValidationBounds.maxAnnualRatePercent + 1 }, 'invalid_card_tna_percent'],
+        [{ strategy: 'avalanche', extra_per_month: 1, card_minimum_payment_percent: 101 }, 'invalid_card_minimum_payment_percent'],
+        [{ strategy: 'avalanche', extra_per_month: 1, card_minimum_payment_percent: Number.NaN }, 'invalid_card_minimum_payment_percent'],
+      ] as const) {
+        expect(parse('simulate_debt_payoff', input), JSON.stringify(input)).toEqual({ ok: false, error: expect.stringContaining(code) })
+      }
+    })
+    it('estimate_card_minimum_payment_cost: happy path and rejections', () => {
+      expect(parse('estimate_card_minimum_payment_cost', { balance_pesos: 500_000 })).toEqual({
+        ok: true,
+        args: { name: 'estimate_card_minimum_payment_cost', balance: 500_000, months: null, tnaPercent: null, minimumPaymentPercent: null },
+      })
+      expect(parse('estimate_card_minimum_payment_cost', { balance_pesos: 1, months: 24, card_tna_percent: 100, minimum_payment_percent: 15 }).ok).toBe(true)
+      for (const [input, code] of [
+        [{}, 'missing_balance_pesos'],
+        [{ balance_pesos: 0 }, 'invalid_balance_pesos'],
+        [{ balance_pesos: -10 }, 'invalid_balance_pesos'],
+        [{ balance_pesos: 10, months: 0 }, 'invalid_months'],
+        [{ balance_pesos: 10, months: 2.5 }, 'invalid_months'],
+        [{ balance_pesos: 10, months: finValidationBounds.maxSimulationMonths + 1 }, 'invalid_months'],
+        [{ balance_pesos: 10, card_tna_percent: 0 }, 'invalid_card_tna_percent'],
+        [{ balance_pesos: 10, minimum_payment_percent: 0 }, 'invalid_minimum_payment_percent'],
+        [{ balance_pesos: 10, minimum_payment_percent: 150 }, 'invalid_minimum_payment_percent'],
+      ] as const) {
+        expect(parse('estimate_card_minimum_payment_cost', input), JSON.stringify(input)).toEqual({ ok: false, error: expect.stringContaining(code) })
+      }
+    })
+    it('suggest_salary_distribution: requires all five amounts', () => {
+      const full = { income_pesos: 1_000_000, fixed_expenses_pesos: 400_000, revolving_card_balance_pesos: 0, minimum_debt_payments_pesos: 50_000, goal_contributions_pesos: 0 }
+      expect(parse('suggest_salary_distribution', full)).toEqual({
+        ok: true,
+        args: { name: 'suggest_salary_distribution', income: 1_000_000, fixedExpenses: 400_000, revolvingCardBalance: 0, minimumDebtPayments: 50_000, goalContributions: 0 },
+      })
+      for (const key of Object.keys(full)) {
+        const rest = Object.fromEntries(Object.entries(full).filter(([k]) => k !== key))
+        expect(parse('suggest_salary_distribution', rest), key).toEqual({ ok: false, error: expect.stringContaining(`missing_${key}`) })
+      }
+      expect(parse('suggest_salary_distribution', { ...full, income_pesos: 0 })).toMatchObject({ ok: false })
+      expect(parse('suggest_salary_distribution', { ...full, fixed_expenses_pesos: -1 })).toMatchObject({ ok: false })
+      expect(parse('suggest_salary_distribution', { ...full, goal_contributions_pesos: '0' })).toMatchObject({ ok: false })
+      expect(parse('suggest_salary_distribution', { ...full, minimum_debt_payments_pesos: Infinity })).toMatchObject({ ok: false })
+    })
+    it('never throws on garbage', () => {
+      for (const name of PLANNING) for (const raw of [null, undefined, 5, 'x', [], { a: 1 }]) expect(() => parse(name, raw)).not.toThrow()
+    })
+  })
+
+  describe('compare_installments_vs_cash', () => {
+    it('returns what the calculator returns and no assumptions when the person gave the inflation', async () => {
+      const { json } = await run('compare_installments_vs_cash', { ...compareInput, monthly_inflation_pct: 4 })
+      const calc = compareInstallmentsToCash({ cashPricePesos: 100_000, installmentTotalPricePesos: 130_000, installmentsCount: 12 })
+      expect(json.result).toEqual({
+        installment_amount: calc.installmentAmountPesos,
+        surcharge: calc.surchargePesos,
+        surcharge_percent: calc.surchargePercent,
+        implied_monthly_rate_percent: calc.impliedMonthlyRatePercent,
+        cheaper_option: calc.cheaperOption,
+      })
+      expect(json.monthly_inflation_pct_used).toBe(4)
+      expect(json).not.toHaveProperty('assumptions')
+    })
+    it('reports the reference inflation as an assumption when none was given', async () => {
+      const { json } = await run('compare_installments_vs_cash', compareInput)
+      expect(json.monthly_inflation_pct_used).toBe(finConfig.monthlyInflationPct)
+      expect(json.assumptions).toEqual([expect.objectContaining({ name: 'monthly_inflation_pct', value: finConfig.monthlyInflationPct })])
+      expect(json.assumptions[0].source).toContain('finConfig.monthlyInflationPct')
+    })
+    it('derives the cash price from a discount and the total from one installment, in code', async () => {
+      const { json } = await run('compare_installments_vs_cash', { installments_count: 6, cash_discount_percent: 10, installment_amount: 20_000, monthly_inflation_pct: 3 })
+      expect(json.inputs).toMatchObject({ installments_total_price: 120_000, cash_price: 108_000, cash_price_from: 'cash_discount_percent' })
+      const calc = compareInstallmentsToCash({ cashPricePesos: 108_000, installmentTotalPricePesos: 120_000, installmentsCount: 6 })
+      expect(json.result.implied_monthly_rate_percent).toBe(calc.impliedMonthlyRatePercent)
+    })
+    it('compares the implied rate with the inflation figure', async () => {
+      const high = (await run('compare_installments_vs_cash', { ...compareInput, monthly_inflation_pct: 0 })).json
+      const low = (await run('compare_installments_vs_cash', { ...compareInput, monthly_inflation_pct: 50 })).json
+      expect(high.implied_rate_vs_inflation).toBe('above')
+      expect(low.implied_rate_vs_inflation).toBe('below')
+    })
+    it('a rejected call never reaches the calculator or the database', async () => {
+      vi.mocked(compareInstallmentsToCash).mockClear()
+      const { r, calls } = await run('compare_installments_vs_cash', { installments_count: 12, installments_total_price: 130_000 })
+      expect(r.isError).toBe(true)
+      expect(r.content).toMatch(/^missing_cash_price/)
+      expect(vi.mocked(compareInstallmentsToCash)).not.toHaveBeenCalled()
+      expect(calls).toEqual([])
+    })
+  })
+
+  describe('estimate_card_minimum_payment_cost', () => {
+    it('matches the calculator for the horizon and finds the payoff month with it', async () => {
+      const { json } = await run('estimate_card_minimum_payment_cost', { balance_pesos: 500_000, months: 12 })
+      const horizon = minimumPaymentFinancingCost({ balancePesos: 500_000, months: 12 })
+      expect(json.within_horizon).toEqual({ months: 12, total_interest: horizon.totalInterestPesos, ending_balance: horizon.endingBalancePesos, paid_off: horizon.paidOffWithinMonths })
+      const n: number = json.payoff.months_to_payoff
+      const tol = finValidationBounds.residualBalanceTolerancePesos
+      expect(n).toBeGreaterThan(12)
+      expect(minimumPaymentFinancingCost({ balancePesos: 500_000, months: n }).endingBalancePesos).toBeLessThanOrEqual(tol)
+      expect(minimumPaymentFinancingCost({ balancePesos: 500_000, months: n - 1 }).endingBalancePesos).toBeGreaterThan(tol)
+      expect(json.payoff.total_interest).toBe(minimumPaymentFinancingCost({ balancePesos: 500_000, months: n }).totalInterestPesos)
+      expect(json.payoff.residual_tolerance_pesos).toBe(tol)
+    })
+    it('lists both reference values as assumptions when the person gave none', async () => {
+      const { json } = await run('estimate_card_minimum_payment_cost', { balance_pesos: 100_000 })
+      expect(json.assumptions.map((a: { name: string }) => a.name)).toEqual(['card_tna_percent', 'card_minimum_payment_percent'])
+      expect(json.assumptions[0].value).toBe(finConfig.creditCardReferenceTnaPct)
+      expect(json.assumptions[1].value).toBeCloseTo(finConfig.creditCardAssumedMinimumPaymentPercent * 100)
+    })
+    it('uses the stated terms, drops their assumptions and keeps the other', async () => {
+      const both = (await run('estimate_card_minimum_payment_cost', { balance_pesos: 100_000, months: 6, card_tna_percent: 120, minimum_payment_percent: 25 })).json
+      expect(both).not.toHaveProperty('assumptions')
+      const calc = minimumPaymentFinancingCost({ balancePesos: 100_000, months: 6, referenceTnaPct: 120, assumedMinimumPaymentPercent: 0.25 })
+      expect(both.within_horizon.total_interest).toBe(calc.totalInterestPesos)
+      const onlyRate = (await run('estimate_card_minimum_payment_cost', { balance_pesos: 100_000, card_tna_percent: 120 })).json
+      expect(onlyRate.assumptions.map((a: { name: string }) => a.name)).toEqual(['card_minimum_payment_percent'])
+    })
+    it('says so when it does not resolve and stays far under the size cap at the longest horizon', async () => {
+      const { r, json } = await run('estimate_card_minimum_payment_cost', { balance_pesos: 1_000_000_000, months: finValidationBounds.maxSimulationMonths, card_tna_percent: 1_000, minimum_payment_percent: 1 })
+      expect(json.payoff.months_to_payoff).toBeNull()
+      expect(json.payoff.balance_after_max_horizon).toBeGreaterThan(0)
+      expect(r.content.length).toBeLessThan(LIMITS.maxToolResultChars)
+    })
+    it('a rejected call never reaches the calculator', async () => {
+      vi.mocked(minimumPaymentFinancingCost).mockClear()
+      expect((await run('estimate_card_minimum_payment_cost', {})).r.isError).toBe(true)
+      expect(vi.mocked(minimumPaymentFinancingCost)).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('suggest_salary_distribution', () => {
+    const input = { income_pesos: 1_000_000, fixed_expenses_pesos: 400_000, revolving_card_balance_pesos: 300_000, minimum_debt_payments_pesos: 50_000, goal_contributions_pesos: 20_000 }
+    it('matches the calculator and always carries the heuristic assumption', async () => {
+      const { json } = await run('suggest_salary_distribution', input)
+      const calc = suggestSalaryDistribution({ incomePesos: 1_000_000, fixedExpensesPesos: 400_000, revolvingCardBalancePesos: 300_000, minimumDebtPaymentsPesos: 50_000, goalContributionsPesos: 20_000 })
+      expect(json.percentages).toEqual(calc.percentages)
+      expect(json.pesos).toEqual(calc.pesos)
+      expect(json.reasons).toEqual(calc.reasons)
+      expect(json.assumptions.map((a: { name: string }) => a.name)).toEqual(['split_heuristic', 'card_tna_percent'])
+    })
+    it('does not claim a card rate when no card balance is carried', async () => {
+      const { json } = await run('suggest_salary_distribution', { ...input, revolving_card_balance_pesos: 0 })
+      expect(json.assumptions.map((a: { name: string }) => a.name)).toEqual(['split_heuristic'])
+    })
+    it('a missing input is an error and the calculator is not called', async () => {
+      vi.mocked(suggestSalaryDistribution).mockClear()
+      const rest: Record<string, number> = { ...input }
+      delete rest.goal_contributions_pesos
+      const { r } = await run('suggest_salary_distribution', rest)
+      expect(r).toMatchObject({ isError: true, content: expect.stringContaining('missing_goal_contributions_pesos') })
+      expect(vi.mocked(suggestSalaryDistribution)).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('simulate_debt_payoff', () => {
+    const card = { id: 'c1', name: 'Visa', kind: 'credit_card', archived_at: null }
+    const planRow = { id: 'p1', description: 'TV', installments_count: 6, purchase_on: '2026-08-01', account_id: 'c1' }
+    const instRows = ['2026-11-05', '2026-12-05', '2027-01-05'].map((d) => ({ installment_plan_id: 'p1', occurred_on: d, amount: 10_000 }))
+    const handlers: Record<string, Handler> = {
+      accounts: { data: [card], error: null },
+      'rpc:get_card_overview': { data: { debt_total: 300_000, credit_limit: 1_000_000, next_due_on: '2026-11-05' }, error: null },
+      transactions: (range) => ({ data: range && range.from === 0 ? instRows : [], error: null }),
+      installment_plans: { data: [planRow], error: null },
+    }
+    const debtsFor = (overrides?: { tnaPct?: number; minPct?: number }) => {
+      const cardDebt = summarizeCreditCardDebt({ account_id: 'c1', account_name: 'Visa', debt_total: 300_000, credit_limit: 1_000_000, next_due_on: '2026-11-05' })
+      // The card balance includes the 30.000 of pending installments, which are simulated as their own debt.
+      const base = creditCardToAmortizableDebt({ ...cardDebt, balancePesos: 270_000 })
+      if (base === null) throw new Error('no card debt')
+      const card2 = overrides
+        ? {
+            ...base,
+            monthlyRatePercent: overrides.tnaPct !== undefined ? Math.round((overrides.tnaPct / 12) * 100) / 100 : base.monthlyRatePercent,
+            minimumPaymentPesos: overrides.minPct !== undefined ? Math.round(270_000 * (overrides.minPct / 100) * 100) / 100 : base.minimumPaymentPesos,
+          }
+        : base
+      const [plan] = summarizeInstallmentPlansDebt([planRow], instRows.map((r) => ({ ...r })))
+      if (!plan) throw new Error('no plan')
+      const planDebt = installmentPlanToAmortizableDebt(plan)
+      if (planDebt === null) throw new Error('no plan debt')
+      return [card2, planDebt]
+    }
+    it('returns what the calculator returns for the user\'s debts, with the reference assumptions', async () => {
+      const { json } = await run('simulate_debt_payoff', { strategy: 'avalanche', extra_per_month: 20_000 }, handlers)
+      const sim = simulateDebtPayoff(debtsFor(), 'avalanche', 20_000)
+      expect(json.strategies).toEqual([
+        {
+          strategy: 'avalanche',
+          months_to_payoff: sim.monthsToPayoff,
+          total_interest: sim.totalInterestPesos,
+          baseline_months_to_payoff: sim.baselineMonthsToPayoff,
+          baseline_total_interest: sim.baselineTotalInterestPesos,
+          months_saved: sim.monthsSaved,
+          interest_saved: sim.interestSavedPesos,
+        },
+      ])
+      expect(json.assumptions.map((a: { name: string }) => a.name)).toEqual([
+        'card_tna_percent',
+        'card_minimum_payment_percent',
+        'installment_plan_interest_percent',
+        'card_balance_excludes_installments',
+      ])
+      expect(json.debts).toHaveLength(2)
+    })
+    it('runs both strategies when asked', async () => {
+      const { json } = await run('simulate_debt_payoff', { strategy: 'both', extra_per_month: 20_000 }, handlers)
+      expect(json.strategies.map((s: { strategy: string }) => s.strategy)).toEqual(['avalanche', 'snowball'])
+    })
+    it('uses the stated card terms and drops those two assumptions', async () => {
+      const { json } = await run('simulate_debt_payoff', { strategy: 'snowball', extra_per_month: 0, card_tna_percent: 120, card_minimum_payment_percent: 10 }, handlers)
+      const sim = simulateDebtPayoff(debtsFor({ tnaPct: 120, minPct: 10 }), 'snowball', 0)
+      expect(json.strategies[0].total_interest).toBe(sim.totalInterestPesos)
+      expect(json.strategies[0].months_to_payoff).toBe(sim.monthsToPayoff)
+      expect(json.assumptions.map((a: { name: string }) => a.name)).toEqual(['installment_plan_interest_percent', 'card_balance_excludes_installments'])
+    })
+    it('reports when there is nothing to simulate and never calls the calculator', async () => {
+      vi.mocked(simulateDebtPayoff).mockClear()
+      const { json } = await run('simulate_debt_payoff', { strategy: 'avalanche', extra_per_month: 1 }, { accounts: { data: [], error: null } })
+      expect(json.no_debts_found).toBe(true)
+      expect(vi.mocked(simulateDebtPayoff)).not.toHaveBeenCalled()
+    })
+    it('a missing input is an error and neither the database nor the calculator are touched', async () => {
+      vi.mocked(simulateDebtPayoff).mockClear()
+      const { r, calls } = await run('simulate_debt_payoff', { strategy: 'avalanche' }, handlers)
+      expect(r).toMatchObject({ isError: true, content: expect.stringContaining('missing_extra_per_month') })
+      expect(calls).toEqual([])
+      expect(vi.mocked(simulateDebtPayoff)).not.toHaveBeenCalled()
+    })
+    it('a database failure becomes a short tool error, not a throw', async () => {
+      const { r } = await run('simulate_debt_payoff', { strategy: 'avalanche', extra_per_month: 1 }, { accounts: { data: null, error: { code: '42501', message: 'secret detail' } } })
+      expect(r).toEqual({ content: 'tool_failed: could not read that data right now', isError: true })
+    })
+    it('summarizes a long list of debts and stays under the size cap', async () => {
+      const plans = Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, description: `Compra con un nombre bastante largo numero ${i}`, installments_count: 12, purchase_on: '2026-01-01', account_id: 'c1' }))
+      const rows = plans.flatMap((p) => ['2026-11-05', '2026-12-05'].map((d) => ({ installment_plan_id: p.id, occurred_on: d, amount: 9_999.99 })))
+      const { r, json } = await run('simulate_debt_payoff', { strategy: 'both', extra_per_month: 5_000 }, { ...handlers, transactions: (range) => ({ data: range && range.from === 0 ? rows : [], error: null }), installment_plans: { data: plans, error: null } })
+      expect(r.content.length).toBeLessThanOrEqual(LIMITS.maxToolResultChars)
+      expect(json.debts.length).toBeLessThanOrEqual(10)
+      expect(json.debts_omitted).toBeGreaterThan(0)
+      expect(r.isError).toBe(false)
+    })
+  })
+
+  describe('get_financial_snapshot', () => {
+    const incomeRows = ['2026-10-05', '2026-09-05', '2026-08-05'].map((d) => ({ occurred_on: d, amount: 1_000_000 }))
+    const summaries: Record<string, unknown> = {
+      '2026-10-01': { income: 1_000_000, expense: 400_000, by_category: [{ category_id: 'cat1', name: 'Super', amount: 250_000 }, { category_id: 'cat2', name: 'Ocio', amount: 150_000 }] },
+      '2026-09-01': { income: 1, expense: 1, by_category: [{ category_id: 'cat1', name: 'Super', amount: 100_000 }] },
+      '2026-08-01': { income: 1, expense: 1, by_category: [{ category_id: 'cat1', name: 'Super', amount: 100_000 }] },
+      '2026-07-01': { income: 1, expense: 1, by_category: [{ category_id: 'cat1', name: 'Super', amount: 100_000 }] },
+    }
+    const handlers: Record<string, Handler> = {
+      transactions: (range) => ({ data: range ? [] : incomeRows, error: null }),
+      'rpc:get_period_summary': (_r, args) => ({ data: summaries[String(args?.p_from)] ?? null, error: null }),
+      accounts: { data: [{ id: 'c1', name: 'Visa', kind: 'credit_card', archived_at: null }], error: null },
+      'rpc:get_card_overview': { data: { debt_total: 300_000, credit_limit: 1_000_000, next_due_on: '2026-11-05' }, error: null },
+      account_balances: {
+        data: [
+          { account_id: 'a1', balance: 150_000, currency: 'ARS', archived_at: null },
+          { account_id: 'a2', balance: 50_000, currency: 'ARS', archived_at: null },
+          { account_id: 'a3', balance: 999, currency: 'USD', archived_at: null },
+          { account_id: 'c1', balance: -300_000, currency: 'ARS', archived_at: null },
+        ],
+        error: null,
+      },
+      'rpc:get_ant_expenses': { data: { month_total: 30_000, share_of_expenses: 7.5, groups: [{ label: 'Cafe', total: 30_000 }] }, error: null },
+      subscriptions: { data: [], error: null },
+    }
+    it('matches the calculators for payday, projection and risk', async () => {
+      const { json } = await run('get_financial_snapshot', {}, handlers)
+      const payday = estimatePayday(incomeRows, TODAY)
+      expect(json.payday).toMatchObject({ next_payday_on: payday.nextPaydayOn, last_payday_on: payday.lastPaydayOn, months_observed: 3, confidence: 'high' })
+      const projection = projectEndOfMonth({ monthStart: '2026-10-01', today: TODAY, spentSoFarPesos: 400_000, incomeThisMonthPesos: 1_000_000 })
+      expect(json.month_to_date).toMatchObject({ expense: 400_000, projected_expense_total: projection.projectedExpenseTotalPesos, projected_savings: projection.projectedSavingsPesos })
+      expect(json.liquid_balance).toBe(200_000)
+      const risk = adjustPaydayRiskSensitivity(
+        assessPaydayRisk({ balancePesos: 200_000, spentPesos: 400_000, daysElapsedInWindow: projection.daysElapsed, daysUntilPayday: 8 }),
+        getPayCycleContext({ today: TODAY, lastPaydayOn: payday.lastPaydayOn }),
+      )
+      expect(json.payday_risk).toMatchObject({ severity: risk.severity, daily_pace_so_far: risk.dailyPaceSoFarPesos, daily_budget: risk.dailyBudgetPesos, projected_shortfall: risk.projectedShortfallPesos, days_until_payday: 8 })
+    })
+    it('includes pace, debt, ants and suggested actions with names instead of ids', async () => {
+      const { r, json } = await run('get_financial_snapshot', {}, handlers)
+      expect(json.spending_pace.top_categories[0]).toMatchObject({ category: 'Super', current: 250_000 })
+      expect(json.debt.total_card_balance).toBe(300_000)
+      expect(json.debt.cards[0]).toMatchObject({ name: 'Visa', balance: 300_000, utilization_percent: 30 })
+      expect(json.small_expenses).toMatchObject({ total: 30_000, top_label: 'Cafe' })
+      expect(json.suggested_actions.map((a: { kind: string; target: string }) => [a.kind, a.target])).toEqual([
+        ['cut_unusual_category', 'Super'],
+        ['reduce_ant_expenses', 'gastos hormiga'],
+      ])
+      expect(r.content).not.toContain('cat1')
+      expect(r.content).not.toContain('"c1"')
+      expect(json).not.toHaveProperty('unavailable')
+      expect(r.content.length).toBeLessThan(LIMITS.maxToolResultChars)
+    })
+    it('survives a failing section and reports it as unavailable', async () => {
+      const { r, json } = await run('get_financial_snapshot', {}, { ...handlers, 'rpc:get_period_summary': { data: null, error: { code: '57014', message: 'secret' } } })
+      expect(r.isError).toBe(false)
+      expect(json.unavailable).toEqual(expect.arrayContaining(['month_to_date', 'spending_pace']))
+      expect(json.payday_risk).toBeNull()
+      expect(json.payday).not.toBeNull()
+      expect(r.content).not.toContain('secret')
+    })
+  })
+
+  describe('prompt', () => {
+    const prompt = buildSystemPrompt(TODAY)
+    it('has the planning section in the stable part, before the memories', () => {
+      expect(prompt).toContain('Planning and debt:')
+      const withMemories = buildSystemPromptWithMemories(TODAY, [])
+      expect(withMemories.indexOf('Planning and debt:')).toBeLessThan(withMemories.indexOf('<saved_memories>'))
+    })
+    it('covers the five rules', () => {
+      for (const name of PLANNING) expect(prompt).toContain(name)
+      expect(prompt).toMatch(/You never do the arithmetic/)
+      expect(prompt).toMatch(/ask for it in one short question/)
+      expect(prompt).toMatch(/"assumptions"/)
+      expect(prompt).toMatch(/Never present an assumed figure as theirs/)
+      expect(prompt).toMatch(/clear recommendation first/)
+      expect(prompt).toMatch(/not financial advice/)
+      expect(prompt).toMatch(/Never recommend financial products, banks, investments/)
+    })
+  })
+
+  describe('turn limits and write surface', () => {
+    const toolTurn = (...names: string[]) => ({ stop_reason: 'tool_use', content: names.map((name, i) => ({ type: 'tool_use', id: `${name}${i}`, name, input: {} })) })
+    const text = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Listo' }] }
+    const mk = (responses: unknown[]): ChatDeps => {
+      const queue = [...responses]
+      return { callModel: vi.fn(async () => queue.shift() ?? null), runTool: vi.fn(async () => ({ content: '{}', isError: false })), now: () => 0 }
+    }
+    const input = { model: 'm', system: 's', messages: [user('hola')] }
+    it('fits snapshot, then a calculator, then a memory save in separate rounds', async () => {
+      const d = mk([toolTurn('get_financial_snapshot'), toolTurn('compare_installments_vs_cash'), toolTurn('remember'), text])
+      expect(await runChat(d, input)).toMatchObject({ ok: true, toolCalls: 3 })
+    })
+    it('fits snapshot, installments, a calculator and a memory save in one round', async () => {
+      const d = mk([toolTurn('get_financial_snapshot', 'get_installments', 'simulate_debt_payoff', 'remember'), text])
+      expect(await runChat(d, input)).toMatchObject({ ok: true, toolCalls: 4 })
+      expect(LIMITS.maxToolCallsPerTurn).toBeGreaterThanOrEqual(4)
+      expect(LIMITS.maxToolIterations).toBeGreaterThanOrEqual(4)
+    })
+    it('only reads data or calls the memory RPCs: no table is ever written', async () => {
+      const sources = ['tools.ts', 'planning.ts'].map((f) => readFileSync(resolve(process.cwd(), 'supabase/functions/insights-chat', f), 'utf8')).join('\n')
+      expect([...new Set([...sources.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1]))].sort()).toEqual(
+        ['delete_assistant_memory', 'get_ant_expenses', 'get_budget_status', 'get_card_overview', 'get_group_balances', 'get_my_groups', 'get_period_summary', 'get_savings_overview', 'save_assistant_memory'].sort(),
+      )
+      expect(sources).not.toMatch(/\.(insert|update|upsert|delete)\(/)
+    })
+    it('running every planning tool performs only reads', async () => {
+      const { db, calls } = fakeDb({ accounts: { data: [], error: null } })
+      for (const [name, args] of [
+        ['get_financial_snapshot', {}],
+        ['simulate_debt_payoff', { strategy: 'both', extra_per_month: 0 }],
+        ['compare_installments_vs_cash', compareInput],
+        ['estimate_card_minimum_payment_cost', { balance_pesos: 10_000 }],
+        ['suggest_salary_distribution', { income_pesos: 1, fixed_expenses_pesos: 0, revolving_card_balance_pesos: 0, minimum_debt_payments_pesos: 0, goal_contributions_pesos: 0 }],
+      ] as const) await executeTool(db, name, args, { today: TODAY, userId: 'me' })
+      expect(calls.filter((c) => /\.(insert|update|upsert|delete)\(/.test(c) || /rpc\.(save|delete)_assistant_memory/.test(c))).toEqual([])
     })
   })
 })

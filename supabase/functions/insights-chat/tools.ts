@@ -1,4 +1,5 @@
-// Executors of the tools of insights-chat: nine READ-ONLY ones plus `remember` / `forget_memory`, the ONLY writes the
+// Executors of the tools of insights-chat: nine READ-ONLY data tools, five planning tools (read-only data gathering
+// plus deterministic calculators, see planning.ts) and `remember` / `forget_memory`, the ONLY writes the
 // function performs, limited to the caller's own assistant_memories through the RPCs save_assistant_memory and
 // delete_assistant_memory. They receive a Supabase client built from the CALLER's JWT and the anon key (so RLS
 // isolates the data); the service role is never used. No npm imports here: the client is typed structurally so
@@ -10,6 +11,8 @@ import {
   escapeLike,
   LIMITS,
   MEMORY_LIMIT,
+  money,
+  monthStartOf,
   parseToolInput,
   serializeToolResult,
   shapeAnts,
@@ -21,9 +24,29 @@ import {
   summarizeInstallments,
   summarizeSubscriptions,
   toDueItems,
+  toNumber,
+  cleanText,
   type MemoryRow,
   type ToolRunResult,
 } from './lib.ts'
+import {
+  buildSnapshotResult,
+  runCardMinimumCost,
+  runDebtPayoff,
+  runInstallmentsVsCash,
+  runSalaryDistribution,
+  type DebtInputs,
+  type SnapshotInput,
+} from './planning.ts'
+import type {
+  AntExpensesPayload,
+  CategoryAmount,
+  CreditCardOverviewRow,
+  IncomeTransactionRow,
+  InstallmentTransactionRow,
+  SubscriptionChargeRow,
+  SubscriptionRow,
+} from '../_shared/finSnapshot.ts'
 
 export interface DbResult {
   data: unknown
@@ -96,6 +119,228 @@ async function fetchFutureInstallments(
     if (batch.length < size) return { rows, truncated: false }
   }
   return { rows, truncated: true }
+}
+
+/** Plans of the future installment rows (not "the latest N plans"), read in chunks. */
+async function loadInstallmentInputs(
+  db: Db,
+  today: string,
+): Promise<{ plans: unknown[]; rows: unknown[]; truncated: boolean }> {
+  const { rows, truncated: rowsCut } = await fetchFutureInstallments(db, today)
+  const allIds = [
+    ...new Set(
+      rows
+        .map((r) => (r as { installment_plan_id?: unknown }).installment_plan_id)
+        .filter((id): id is string => typeof id === 'string'),
+    ),
+  ]
+  const plansCut = allIds.length > LIMITS.installmentMaxPlans
+  const ids = allIds.slice(0, LIMITS.installmentMaxPlans)
+  const plans: unknown[] = []
+  for (let i = 0; i < ids.length; i += LIMITS.installmentPlanChunk) {
+    const chunk = ids.slice(i, i + LIMITS.installmentPlanChunk)
+    const data = check(
+      await db
+        .from('installment_plans')
+        .select('id, description, installments_count, purchase_on, account_id')
+        .eq('status', 'posted')
+        .in('id', chunk),
+    )
+    if (Array.isArray(data)) plans.push(...data)
+  }
+  return { plans, rows, truncated: rowsCut || plansCut }
+}
+
+const MAX_CARDS = 10
+
+/** The caller's credit cards (via get_card_overview) and, optionally, the liquid balance of their other ARS accounts. */
+async function loadCardData(
+  db: Db,
+  today: string,
+  withBalance: boolean,
+): Promise<{ cards: CreditCardOverviewRow[]; liquidBalance: number | null }> {
+  const accounts = check(
+    await db.from('accounts').select('id, name, kind, archived_at').eq('kind', 'credit_card').limit(50),
+  )
+  const cardRows = (Array.isArray(accounts) ? accounts : []) as { id?: unknown; name?: unknown; archived_at?: unknown }[]
+  const active = cardRows.filter((c) => typeof c.id === 'string' && c.archived_at == null).slice(0, MAX_CARDS)
+  const overviews = await Promise.all(
+    active.map(async (card) => {
+      const data = check(await db.rpc('get_card_overview', { p_account: card.id, p_today: today })) as {
+        debt_total?: unknown
+        credit_limit?: unknown
+        next_due_on?: unknown
+      } | null
+      return {
+        account_id: card.id as string,
+        account_name: cleanText(card.name),
+        debt_total: money(data?.debt_total),
+        credit_limit: data?.credit_limit == null ? null : money(data.credit_limit),
+        next_due_on: typeof data?.next_due_on === 'string' ? data.next_due_on.slice(0, 10) : null,
+      } satisfies CreditCardOverviewRow
+    }),
+  )
+  let liquidBalance: number | null = null
+  if (withBalance) {
+    try {
+      const cardIds = new Set(cardRows.map((c) => c.id))
+      const balances = check(
+        await db.from('account_balances').select('account_id, balance, currency, archived_at').limit(500),
+      )
+      liquidBalance = money(
+        (Array.isArray(balances) ? balances : [])
+          .map((b) => b as { account_id?: unknown; balance?: unknown; currency?: unknown; archived_at?: unknown })
+          .filter((b) => b.currency === 'ARS' && b.archived_at == null && !cardIds.has(b.account_id))
+          .reduce((sum, b) => sum + toNumber(b.balance), 0),
+      )
+    } catch {
+      liquidBalance = null
+    }
+  }
+  return { cards: overviews, liquidBalance }
+}
+
+function toDebtInputs(
+  cards: CreditCardOverviewRow[],
+  inst: { plans: unknown[]; rows: unknown[]; truncated: boolean },
+): DebtInputs {
+  return {
+    cards,
+    plans: inst.plans.map((p) => {
+      const r = p as { id?: unknown; description?: unknown; installments_count?: unknown; purchase_on?: unknown; account_id?: unknown }
+      return {
+        id: String(r.id ?? ''),
+        description: cleanText(r.description),
+        installments_count: toNumber(r.installments_count),
+        purchase_on: String(r.purchase_on ?? '').slice(0, 10),
+        account_id: typeof r.account_id === 'string' ? r.account_id : null,
+      }
+    }),
+    installmentRows: inst.rows.map((row): InstallmentTransactionRow => {
+      const r = row as { installment_plan_id?: unknown; occurred_on?: unknown; amount?: unknown }
+      return {
+        installment_plan_id: String(r.installment_plan_id ?? ''),
+        occurred_on: String(r.occurred_on ?? '').slice(0, 10),
+        amount: money(r.amount),
+      }
+    }),
+    truncated: inst.truncated,
+  }
+}
+
+async function loadDebtInputs(db: Db, today: string): Promise<DebtInputs> {
+  const [{ cards }, inst] = await Promise.all([loadCardData(db, today, false), loadInstallmentInputs(db, today)])
+  return toDebtInputs(cards, inst)
+}
+
+/** First day of the month `delta` months from `monthStart` ("YYYY-MM-01"). */
+function shiftMonth(monthStart: string, delta: number): string {
+  const [y = 0, m = 1] = monthStart.split('-').map(Number)
+  const total = y * 12 + (m - 1) + delta
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}-01`
+}
+
+/** One failed section must not sink the whole snapshot: it becomes null and is reported as unavailable. */
+async function settle<T>(work: () => Promise<T>): Promise<T | null> {
+  try {
+    return await work()
+  } catch {
+    return null
+  }
+}
+
+function categoryAmounts(summary: unknown): CategoryAmount[] {
+  const list = (summary as { by_category?: unknown } | null)?.by_category
+  const out: CategoryAmount[] = []
+  for (const row of Array.isArray(list) ? list : []) {
+    const r = row as { category_id?: unknown; name?: unknown; amount?: unknown }
+    if (typeof r.category_id !== 'string') continue
+    out.push({ category_id: r.category_id, category_name: cleanText(r.name), amount: money(r.amount) })
+  }
+  return out
+}
+
+/** Everything get_financial_snapshot needs, read with the caller's JWT only (RLS applies). */
+async function gatherSnapshot(db: Db, today: string): Promise<SnapshotInput> {
+  const monthStart = monthStartOf(today)
+  const summaryOf = async (from: string, toExclusive: string) =>
+    check(await db.rpc('get_period_summary', { p_from: from, p_to: toExclusive }))
+  const [incomeRows, current, previous, cardData, inst, ants, subs] = await Promise.all([
+    settle(async () => {
+      const data = check(
+        await db
+          .from('transactions')
+          .select('occurred_on, amount')
+          .eq('status', 'posted')
+          .eq('kind', 'income')
+          .gte('occurred_on', shiftMonth(monthStart, -2))
+          .lte('occurred_on', today)
+          .order('occurred_on', { ascending: false })
+          .limit(400),
+      )
+      return (Array.isArray(data) ? data : []).map((r): IncomeTransactionRow => {
+        const row = r as { occurred_on?: unknown; amount?: unknown }
+        return { occurred_on: String(row.occurred_on ?? '').slice(0, 10), amount: money(row.amount) }
+      })
+    }),
+    settle(() => summaryOf(monthStart, addDays(today, 1))),
+    settle(() =>
+      Promise.all([-3, -2, -1].map((n) => summaryOf(shiftMonth(monthStart, n), shiftMonth(monthStart, n + 1)))),
+    ),
+    settle(() => loadCardData(db, today, true)),
+    settle(() => loadInstallmentInputs(db, today)),
+    settle(async () => {
+      const data = check(await db.rpc('get_ant_expenses', { p_month: monthStart, p_max_amount: null })) as {
+        month_total?: unknown
+        share_of_expenses?: unknown
+        groups?: unknown
+      } | null
+      if (data === null) return null
+      return {
+        month_total: money(data.month_total),
+        share_of_expenses: data.share_of_expenses == null ? null : toNumber(data.share_of_expenses),
+        groups: (Array.isArray(data.groups) ? data.groups : []).map((g) => {
+          const r = g as { label?: unknown; total?: unknown }
+          return { label: cleanText(r.label), total: money(r.total) }
+        }),
+      } satisfies AntExpensesPayload
+    }),
+    settle(async () => {
+      const rows = check(
+        await db.from('subscriptions').select('id, status, name, period').eq('status', 'active').limit(100),
+      )
+      const subscriptions = (Array.isArray(rows) ? rows : []) as SubscriptionRow[]
+      let charges: SubscriptionChargeRow[] = []
+      if (subscriptions.length > 0) {
+        const data = check(
+          await db
+            .from('subscription_charges')
+            .select('subscription_id, due_on, amount')
+            .eq('status', 'posted')
+            .in('subscription_id', subscriptions.map((x) => x.id))
+            .order('due_on')
+            .limit(400),
+        )
+        charges = (Array.isArray(data) ? data : []).map((c) => {
+          const r = c as { subscription_id?: unknown; due_on?: unknown; amount?: unknown }
+          return { subscription_id: String(r.subscription_id ?? ''), due_on: String(r.due_on ?? '').slice(0, 10), amount: money(r.amount) }
+        })
+      }
+      return { subscriptions, charges }
+    }),
+  ])
+  const currentRecord = current as { income?: unknown; expense?: unknown } | null
+  return {
+    today,
+    incomeRows,
+    monthToDate: currentRecord === null ? null : { income: money(currentRecord.income), expense: money(currentRecord.expense) },
+    categoryMonths: current === null || previous === null ? null : [...previous.map(categoryAmounts), categoryAmounts(current)],
+    liquidBalance: cardData?.liquidBalance ?? null,
+    debt: cardData === null || inst === null ? null : toDebtInputs(cardData.cards, inst),
+    ants,
+    subscriptions: subs?.subscriptions ?? null,
+    subscriptionCharges: subs?.charges ?? [],
+  }
 }
 
 /**
@@ -230,32 +475,8 @@ export async function executeTool(
         return serializeToolResult(buildDues(items, ctx.today, args.days))
       }
       case 'get_installments': {
-        const { rows, truncated: rowsCut } = await fetchFutureInstallments(db, ctx.today)
-        // Plans come from the plan ids present in the future rows (not "the latest N plans").
-        const allIds = [
-          ...new Set(
-            rows
-              .map((r) => (r as { installment_plan_id?: unknown }).installment_plan_id)
-              .filter((id): id is string => typeof id === 'string'),
-          ),
-        ]
-        const plansCut = allIds.length > LIMITS.installmentMaxPlans
-        const ids = allIds.slice(0, LIMITS.installmentMaxPlans)
-        const plans: unknown[] = []
-        for (let i = 0; i < ids.length; i += LIMITS.installmentPlanChunk) {
-          const chunk = ids.slice(i, i + LIMITS.installmentPlanChunk)
-          const data = check(
-            await db
-              .from('installment_plans')
-              .select('id, description, installments_count, purchase_on')
-              .eq('status', 'posted')
-              .in('id', chunk),
-          )
-          if (Array.isArray(data)) plans.push(...data)
-        }
-        return serializeToolResult(
-          summarizeInstallments(plans, rows, ctx.today, { truncated: rowsCut || plansCut }),
-        )
+        const { plans, rows, truncated } = await loadInstallmentInputs(db, ctx.today)
+        return serializeToolResult(summarizeInstallments(plans, rows, ctx.today, { truncated }))
       }
       case 'get_subscriptions': {
         const data = check(
@@ -291,6 +512,16 @@ export async function executeTool(
         const data = check(await db.rpc('get_budget_status', { p_month: args.month }))
         return serializeToolResult(shapeBudgets(data, args.month))
       }
+      case 'get_financial_snapshot':
+        return serializeToolResult(buildSnapshotResult(await gatherSnapshot(db, ctx.today)))
+      case 'compare_installments_vs_cash':
+        return serializeToolResult(runInstallmentsVsCash(args))
+      case 'estimate_card_minimum_payment_cost':
+        return serializeToolResult(runCardMinimumCost(args))
+      case 'suggest_salary_distribution':
+        return serializeToolResult(runSalaryDistribution(args))
+      case 'simulate_debt_payoff':
+        return serializeToolResult(runDebtPayoff(args, await loadDebtInputs(db, ctx.today)))
       case 'remember': {
         const res = await db.rpc('save_assistant_memory', { p_kind: args.kind, p_content: args.content })
         if (res.error) {

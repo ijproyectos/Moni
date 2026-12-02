@@ -53,3 +53,25 @@ export const finConfig: FinConfig = {
     second: { dueMonth: 12, dueDay: 18 },
   },
 }
+
+/**
+ * VALIDATION BOUNDS for inputs the assistant's planning tools accept from a conversation. These are sanity
+ * limits that reject absurd or typo'd values before a calculator runs; they are NOT economic assumptions and
+ * never feed a result.
+ */
+export const finValidationBounds = {
+  /** Highest installment count a planning tool accepts (whole number). */
+  maxInstallments: 120,
+  /** Highest monthly percent rate a tool accepts; matches the 100%/month ceiling of the implied-rate solver in `installmentsVsCash.ts`. */
+  maxMonthlyRatePercent: 100,
+  /** Highest annual (TNA) percent rate a tool accepts. */
+  maxAnnualRatePercent: 1_000,
+  /** Longest horizon, in months, a tool accepts; mirrors the 50-year safety cap inside `debtPayoff.ts`. */
+  maxSimulationMonths: 600,
+  /**
+   * Numerical tolerance, in pesos, under which a simulated card balance counts as paid off. A minimum payment that
+   * is a percentage of the balance (see `cardFinancing.ts`) shrinks the balance geometrically and rounding to cents
+   * leaves it stuck at a cent, so it never reaches exactly 0. Not an economic assumption.
+   */
+  residualBalanceTolerancePesos: 1,
+} as const

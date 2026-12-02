@@ -18,10 +18,15 @@ Ingresos, gastos y movimientos, vencimientos (gastos fijos, suscripciones, cuota
 | `get_small_expenses` | RPC `get_ant_expenses` (misma lógica que la pantalla Gastos hormiga) |
 | `get_budgets` | RPC `get_budget_status` |
 | `get_goals_and_savings` | RPC `get_savings_overview` y `ahorro_entries` |
+| `get_financial_snapshot` | Calculadora `_shared/finSnapshot.ts` (+ `payCycleContext.ts`) sobre RPC `get_period_summary` (mes y 3 meses previos), `transactions` (ingresos), `accounts` / `account_balances` / RPC `get_card_overview` (saldo líquido y tarjetas), cuotas, RPC `get_ant_expenses`, `subscriptions` y `subscription_charges` |
+| `compare_installments_vs_cash` | Calculadora `installmentsVsCash.ts` (cuotas vs contado). Sin lectura de datos: todo viene de la conversación |
+| `simulate_debt_payoff` | Calculadora `debtPayoff.ts` (avalancha / bola de nieve) sobre las tarjetas y cuotas de la persona |
+| `estimate_card_minimum_payment_cost` | Calculadora `cardFinancing.ts` (costo de pagar solo el mínimo). Sin lectura de datos |
+| `suggest_salary_distribution` | Calculadora `salaryDistribution.ts` (reparto fijos / deuda / ahorro / libre). Sin lectura de datos |
 | `remember` | **Escribe**: RPC `save_assistant_memory` (una nota corta de la persona) |
 | `forget_memory` | **Escribe**: RPC `delete_assistant_memory` (borra una nota por id) |
 
-Las dos últimas son las únicas escrituras de la función y solo tocan `assistant_memories` de quien pregunta (JWT de la persona, RLS).
+Las dos últimas (`remember` y `forget_memory`) son las únicas escrituras de la función y solo tocan `assistant_memories` de quien pregunta (JWT de la persona, RLS).
 
 Semántica de las tools:
 - Cuotas: una cuota fechada **hoy o después** cuenta como pendiente de pago (igual que la app: en `cards/domain/plans.ts` una cuota queda atrás recién cuando su cierre es anterior a hoy). `get_installments` y `get_upcoming_dues` usan `occurred_on >= hoy`.
@@ -31,13 +36,24 @@ Semántica de las tools:
 - `get_small_expenses`: `small_expenses_total` es la suma de los grupos hormiga (no el gasto total del mes); `share_of_month_expenses_percent` es ese total como % del gasto del mes.
 - Fechas: `from`/`to`/`month` se limitan a 2000-01-01 .. hoy + 1 año (fuera de eso se ajusta; un rango totalmente fuera da `invalid_range`).
 
+### Herramientas de planificación (deuda, cuotas, sueldo)
+Conectan las calculadoras determinísticas de `supabase/functions/_shared/` (`finSnapshot`, `installmentsVsCash`, `debtPayoff`, `cardFinancing`, `salaryDistribution`, `payCycleContext`) al chat. La lógica de armado está en `insights-chat/planning.ts` (pura) y la lectura de datos en `tools.ts`, siempre con el JWT de la persona (RLS), nunca con service role.
+
+- **La cuenta la hace el código, nunca el modelo.** El modelo elige la tool, pasa los datos y explica el resultado.
+- **Pedir los datos que faltan.** Si un dato requerido no está en los datos de la persona ni lo dijo en la charla (precio de contado o descuento, cantidad de cuotas, cuánto extra puede pagar por mes, una tasa, el pago mínimo de la tarjeta), Moni se lo pregunta; no lo inventa. La validación en código rechaza la llamada con `missing_<campo>` (y no corre la calculadora ni toca la base). Montos > 0, cuotas enteras (2 a 120), porcentajes y plazos dentro de rangos (`finValidationBounds` en `finConfig.ts`).
+- **Decir los supuestos.** Cuando una calculadora usa un valor de referencia de `finConfig` en lugar de uno de la persona (tasa TNA de tarjeta, pago mínimo asumido, inflación mensual, ponderaciones del reparto de sueldo), el resultado trae un arreglo `assumptions` con nombre, valor y origen, y el prompt obliga a Moni a decirlo. Si la persona informa el dato real (`card_tna_percent`, `minimum_payment_percent`, `monthly_inflation_pct`...), ese supuesto desaparece del resultado. Las cuotas de tarjeta se simulan con 0 % de interés (no hay tasa guardada) y el saldo de cada tarjeta se simula sin sus cuotas pendientes (ya incluidas en el saldo), de forma aproximada.
+- **Una recomendación clara y 2 o 3 números** que la justifiquen; son estimaciones, no asesoramiento (la app ya muestra el aviso) y Moni nunca recomienda productos financieros ni inversiones.
+- `get_financial_snapshot`: la fecha de cobro estimada sale del historial de ingresos (confianza `low/medium/high` según 1, 2 o 3 meses); el riesgo de llegar al cobro compara el saldo líquido (cuentas no tarjeta, ARS) con el ritmo de gasto del mes. Si una sección no se puede leer, se informa en `unavailable` y el resto se devuelve igual.
+- `estimate_card_minimum_payment_cost`: como el mínimo es un porcentaje del saldo, el saldo nunca llega exactamente a 0; se considera pagado cuando queda por debajo de `residualBalanceTolerancePesos` ($1).
+- Límites del turno: 4 llamadas a tools y 5 vueltas del modelo alcanzan para snapshot + una calculadora + guardar una nota (en rondas separadas o en una sola), así que no se cambiaron.
+
 Gasto hormiga: gastos propios del mes de monto <= umbral (por defecto el menor entre $10.000 y la mediana de gastos del mes), agrupados por categoría + nota, solo grupos con 3 o más repeticiones.
 
 ## Seguridad
 - `verify_jwt = true`; además se rechaza el token anon.
 - Todas las lecturas y la cuota usan el JWT de la persona con la anon key: RLS aísla los datos. Nunca la service role.
 - `consume_ai_quota('insights_chat', 30)` corre antes del modelo: Free -> 402 `plus_required`, límite diario -> 429.
-- El prompt trata resultados de tools y texto del usuario como datos, nunca instrucciones. Las únicas tools de escritura son `remember` y `forget_memory`.
+- El prompt trata resultados de tools y texto del usuario como datos, nunca instrucciones. Las únicas tools de escritura son `remember` y `forget_memory`; las de planificación solo leen y calculan.
 - Límites: 12 mensajes, 1000 caracteres c/u, 8000 en total; máx. 5 vueltas del modelo y 50 s en total.
 - Los errores crudos nunca llegan al cliente (solo códigos: `ai_unavailable`, `ai_timeout`, `ai_quota_exceeded`, `plus_required`, `invalid_request`).
 - Nombres de miembros y de grupos (texto de terceros) se limpian a letras, números, espacios y puntuación básica de nombres (máx. 40 caracteres), y el prompt indica que los nombres y notas dentro de los resultados son datos no confiables.
