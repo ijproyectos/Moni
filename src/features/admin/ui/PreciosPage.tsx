@@ -12,9 +12,20 @@ import {
   STALE_PRICE_DAYS,
   validateReferencePriceForm,
   type ReferencePriceFormErrors,
+  type TaxChoice,
   type ReferencePriceFormValues,
 } from '../domain/referencePriceForm'
+import {
+  formatReferenceAmount,
+  originText,
+  priceStatusText,
+  taxChoiceOf,
+  taxText,
+  UNREADABLE_ALERT_RUNS,
+} from '../domain/referencePriceStatus'
 import type { ReferenceCurrency, ReferencePriceRow } from '../domain/types'
+import { HeldPricesCard } from './HeldPricesCard'
+import { PriceSourcesCard } from './PriceSourcesCard'
 import { ErrorBlock, LoadingBlock, PanelCard, TABLE, TD, TH, TR, TableWrap } from './widgets'
 
 const FIELD =
@@ -29,14 +40,10 @@ const emptyForm = (): ReferencePriceFormValues => ({
   yearly: '',
   sourceUrl: '',
   checkedOn: argentinaTodayIso(),
+  taxIncluded: '',
 })
 
 const amountText = (value: number | null) => (value === null ? '' : String(value).replace('.', ','))
-
-const formatAmount = (value: number | null, currency: ReferenceCurrency) =>
-  value === null
-    ? '—'
-    : `${currency === 'USD' ? 'USD' : '$'} ${value.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
 const serviceName = (id: string) => findService(id)?.name ?? id
 
@@ -86,6 +93,7 @@ export function PreciosPage() {
       yearly: amountText(row.yearly_amount),
       sourceUrl: row.source_url,
       checkedOn: row.checked_on,
+      taxIncluded: taxChoiceOf(row.tax_included),
     })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -102,11 +110,14 @@ export function PreciosPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <HeldPricesCard rows={rows} />
+
       <PanelCard title="Cargar o editar un precio">
         <p className="text-[14px] text-text-muted">
           Es el precio que se sugiere al agregar una suscripción. En pesos se sugiere tal cual; en
           dólares se multiplica por el dólar tarjeta. Si ya existe ese servicio y plan, se
-          actualiza.
+          actualiza. Un precio guardado acá queda como «Manual»; si el servicio tiene una página
+          activa más abajo, la próxima revisión automática puede reemplazarlo.
         </p>
         <div className="grid grid-cols-1 gap-3 min-[700px]:grid-cols-2">
           <label className="flex flex-col gap-1 text-[14px] font-bold">
@@ -171,6 +182,18 @@ export function PreciosPage() {
               className={FIELD}
             />
             {errors.checkedOn && <span className="text-[13px] text-expense">{errors.checkedOn}</span>}
+          </label>
+          <label className="flex flex-col gap-1 text-[14px] font-bold">
+            Impuestos
+            <select
+              value={form.taxIncluded}
+              onChange={(event) => update('taxIncluded', event.target.value as TaxChoice)}
+              className={FIELD}
+            >
+              <option value="">No se sabe</option>
+              <option value="no">Sin impuestos</option>
+              <option value="yes">Con impuestos</option>
+            </select>
           </label>
           <label className="flex flex-col gap-1 text-[14px] font-bold">
             Monto mensual
@@ -253,6 +276,9 @@ export function PreciosPage() {
                   <th className={TH}>Mensual</th>
                   <th className={TH}>Anual</th>
                   <th className={TH}>Verificado</th>
+                  <th className={TH}>Estado</th>
+                  <th className={TH}>Impuestos</th>
+                  <th className={TH}>Origen</th>
                   <th className={TH}>Fuente</th>
                   <th className={TH}>Acciones</th>
                 </tr>
@@ -266,8 +292,8 @@ export function PreciosPage() {
                     <tr key={key} className={TR}>
                       <td className={TD}>{serviceName(row.service_id)}</td>
                       <td className={TD}>{row.plan ?? 'Sin plan'}</td>
-                      <td className={TD}>{formatAmount(row.monthly_amount, row.currency)}</td>
-                      <td className={TD}>{formatAmount(row.yearly_amount, row.currency)}</td>
+                      <td className={TD}>{formatReferenceAmount(row.monthly_amount, row.currency)}</td>
+                      <td className={TD}>{formatReferenceAmount(row.yearly_amount, row.currency)}</td>
                       <td className={TD}>
                         {formatIsoDate(row.checked_on)}
                         {stale && (
@@ -276,6 +302,9 @@ export function PreciosPage() {
                           </span>
                         )}
                       </td>
+                      <td className={TD}>{priceStatusText(row)}</td>
+                      <td className={TD}>{taxText(row.tax_included)}</td>
+                      <td className={TD}>{originText(row.origin)}</td>
                       <td className={TD}>
                         <a
                           href={row.source_url}
@@ -331,9 +360,12 @@ export function PreciosPage() {
         )}
         <p className="text-[13px] text-text-muted">
           Un precio sin verificar hace {STALE_PRICE_DAYS} días o más se marca para revisarlo. Si borrás
-          un precio, la app vuelve al que trae incluido (si lo hay).
+          un precio, la app vuelve al que trae incluido (si lo hay). Una página que no se pudo leer
+          {' '}{UNREADABLE_ALERT_RUNS} veces seguidas se marca en «Páginas que se revisan solas».
         </p>
       </PanelCard>
+
+      <PriceSourcesCard />
     </div>
   )
 }

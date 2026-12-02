@@ -15,6 +15,7 @@ const netflix: ReferencePriceRow = {
   yearlyAmount: null,
   sourceUrl: 'https://www.netflix.com/ar/',
   checkedOn: '2026-11-12',
+  taxIncluded: null,
 }
 
 describe('parseReferencePriceRows', () => {
@@ -54,6 +55,7 @@ describe('resolveReferencePrice', () => {
       amount: 18_000,
       sourceUrl: netflix.sourceUrl,
       checkedOn: '2026-11-12',
+      taxIncluded: null,
     })
   })
   it('never derives the yearly price from the monthly one', () => {

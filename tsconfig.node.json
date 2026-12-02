@@ -26,6 +26,7 @@
     "supabase/functions/insights-chat/lib.ts",
     "supabase/functions/insights-chat/lib.test.ts",
     "supabase/functions/insights-chat/tools.ts",
+    "supabase/functions/insights-chat/planning.ts",
     "supabase/functions/_shared/plusOffer.ts",
     "supabase/functions/plus-subscription/lib.ts",
     "supabase/functions/plus-subscription/lib.test.ts",
@@ -63,6 +64,9 @@
     "supabase/functions/_shared/payCycleContext.test.ts",
     "supabase/functions/generate-insight-push/config.ts",
     "supabase/functions/generate-insight-push/lib.ts",
-    "supabase/functions/generate-insight-push/lib.test.ts"
+    "supabase/functions/generate-insight-push/lib.test.ts",
+    "supabase/functions/refresh-subscription-prices/config.ts",
+    "supabase/functions/refresh-subscription-prices/lib.ts",
+    "supabase/functions/refresh-subscription-prices/lib.test.ts"
   ]
 }

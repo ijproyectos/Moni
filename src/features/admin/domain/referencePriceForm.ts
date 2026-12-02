@@ -1,5 +1,8 @@
 import type { ReferenceCurrency } from './types'
 
+/** '' = the tax treatment is unknown. */
+export type TaxChoice = '' | 'yes' | 'no'
+
 export interface ReferencePriceFormValues {
   serviceId: string
   /** Empty = the service has no plan. */
@@ -9,6 +12,7 @@ export interface ReferencePriceFormValues {
   yearly: string
   sourceUrl: string
   checkedOn: string
+  taxIncluded: TaxChoice
 }
 
 export interface ReferencePricePayload {
@@ -19,6 +23,8 @@ export interface ReferencePricePayload {
   yearlyAmount: number | null
   sourceUrl: string
   checkedOn: string
+  /** true = taxes included, false = not included, null = unknown. */
+  taxIncluded: boolean | null
 }
 
 export type ReferencePriceFormErrors = Partial<
@@ -72,6 +78,7 @@ export function validateReferencePriceForm(
       yearlyAmount: yearly,
       sourceUrl,
       checkedOn: values.checkedOn,
+      taxIncluded: values.taxIncluded === 'yes' ? true : values.taxIncluded === 'no' ? false : null,
     },
   }
 }

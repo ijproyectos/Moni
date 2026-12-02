@@ -456,7 +456,18 @@ describe('auditSection for the new requests', () => {
         yearlyAmount: null,
         sourceUrl: 'https://x.com',
         checkedOn: '2026-12-01',
+        taxIncluded: null,
       }),
+      auditSection({ kind: 'confirm_reference_price_hold', serviceId: 'netflix', plan: null }),
+      auditSection({ kind: 'reject_reference_price_hold', serviceId: 'netflix', plan: null }),
+      auditSection({
+        kind: 'upsert_price_source',
+        serviceId: 'netflix',
+        sourceUrl: 'https://x.com',
+        expectedCurrency: 'ARS',
+        enabled: true,
+      }),
+      auditSection({ kind: 'section', section: 'precio_fuentes' }),
     ]
     for (const name of names) expect(name).toMatch(/^[a-z_]{1,40}$/)
   })
@@ -493,6 +504,7 @@ describe('reference prices requests', () => {
         yearlyAmount: null,
         sourceUrl: 'https://www.netflix.com/ar/',
         checkedOn: '2026-12-01',
+        taxIncluded: null,
       },
     })
     const blank = parseAdminRequest({ ...valid, plan: '  ' })
@@ -517,6 +529,7 @@ describe('reference prices requests', () => {
     [{ source_url: undefined }, 'invalid_source_url'],
     [{ checked_on: '2026-02-30' }, 'invalid_checked_on'],
     [{ checked_on: '01/12/2026' }, 'invalid_checked_on'],
+    [{ tax_included: 'yes' }, 'invalid_tax_included'],
   ])('rejects an upsert with %j', (patch, reason) => {
     expect(parseAdminRequest({ ...valid, ...patch })).toEqual({ ok: false, reason })
   })
@@ -533,5 +546,72 @@ describe('reference prices requests', () => {
       value: { kind: 'delete_reference_price', serviceId: 'netflix', plan: null },
     })
     expect(parseAdminRequest({ action: 'delete_reference_price' }).ok).toBe(false)
+  })
+
+  it('parses the tax flag: true, false or unknown', () => {
+    const tax = (patch: Record<string, unknown>) => {
+      const parsed = parseAdminRequest({ ...valid, ...patch })
+      return parsed.ok && parsed.value.kind === 'upsert_reference_price' ? parsed.value.taxIncluded : 'rejected'
+    }
+    expect(tax({ tax_included: true })).toBe(true)
+    expect(tax({ tax_included: false })).toBe(false)
+    expect(tax({ tax_included: null })).toBeNull()
+    expect(tax({})).toBeNull()
+  })
+})
+
+describe('held change and price source requests', () => {
+  it('lists the sources as a section', () => {
+    expect(parseAdminRequest({ section: 'precio_fuentes' })).toEqual({
+      ok: true,
+      value: { kind: 'section', section: 'precio_fuentes' },
+    })
+  })
+
+  it.each(['confirm_reference_price_hold', 'reject_reference_price_hold'] as const)('parses %s by service and plan', (action) => {
+    expect(parseAdminRequest({ action, service_id: 'netflix', plan: ' Premium ' })).toEqual({
+      ok: true,
+      value: { kind: action, serviceId: 'netflix', plan: 'Premium' },
+    })
+    expect(parseAdminRequest({ action, service_id: 'netflix' })).toEqual({
+      ok: true,
+      value: { kind: action, serviceId: 'netflix', plan: null },
+    })
+    expect(parseAdminRequest({ action })).toEqual({ ok: false, reason: 'invalid_service' })
+    expect(parseAdminRequest({ action, service_id: 'netflix', plan: 3 })).toEqual({ ok: false, reason: 'invalid_plan' })
+  })
+
+  const source = {
+    action: 'upsert_price_source',
+    service_id: 'netflix',
+    source_url: ' https://help.netflix.com/es/node/24926/ar ',
+    expected_currency: 'ARS',
+    enabled: true,
+  }
+
+  it('parses a valid source and trims the URL', () => {
+    expect(parseAdminRequest(source)).toEqual({
+      ok: true,
+      value: {
+        kind: 'upsert_price_source',
+        serviceId: 'netflix',
+        sourceUrl: 'https://help.netflix.com/es/node/24926/ar',
+        expectedCurrency: 'ARS',
+        enabled: true,
+      },
+    })
+    expect(parseAdminRequest({ ...source, enabled: false }).ok).toBe(true)
+  })
+
+  it.each([
+    [{ service_id: 'Net Flix' }, 'invalid_service'],
+    [{ source_url: 'http://help.netflix.com/' }, 'invalid_source_url'],
+    [{ source_url: 'https://has space.com' }, 'invalid_source_url'],
+    [{ source_url: 'https://x.com/' + 'a'.repeat(500) }, 'invalid_source_url'],
+    [{ expected_currency: 'EUR' }, 'invalid_currency'],
+    [{ enabled: 'yes' }, 'invalid_enabled'],
+    [{ enabled: undefined }, 'invalid_enabled'],
+  ])('rejects a source with %j', (patch, reason) => {
+    expect(parseAdminRequest({ ...source, ...patch })).toEqual({ ok: false, reason })
   })
 })

@@ -221,7 +221,13 @@ export function SubscriptionFormSheet({
           </div>
           {showSuggestion && hint?.currency === 'ARS' ? (
             <p className="mt-1 text-[14px] leading-5 text-text-muted">
-              Precio de referencia al {formatIsoDate(hint.checkedOn)}. Podés cambiarlo.
+              Precio de referencia al {formatIsoDate(hint.checkedOn)}
+              {hint.taxIncluded === true
+                ? ', con impuestos'
+                : hint.taxIncluded === false
+                  ? ', sin impuestos'
+                  : ''}
+              . Podés cambiarlo.
             </p>
           ) : showSuggestion && hint && rate ? (
             <p className="mt-1 text-[14px] leading-5 text-text-muted">

@@ -157,6 +157,7 @@ async function readSection(
     sistema: 'admin_sistema',
     avisos: 'admin_avisos',
     precios: 'admin_list_subscription_reference_prices',
+    precio_fuentes: 'admin_list_subscription_price_sources',
   }[request.section]
   const { data, error } = await admin.rpc(fn)
   if (error) {
@@ -570,6 +571,7 @@ async function upsertReferencePrice(
     p_yearly_amount: request.yearlyAmount,
     p_source_url: request.sourceUrl,
     p_checked_on: request.checkedOn,
+    p_tax_included: request.taxIncluded,
   })
   if (error) {
     // 22023 = the function's own validation (the request was already validated, so this is a mismatch).
@@ -597,6 +599,49 @@ async function deleteReferencePrice(
   if (data !== true) return { status: 404, body: { error: 'not_found' } }
   await audit(admin, adminEmail, 'delete_reference_price', null)
   return { status: 200, body: { deleted: true } }
+}
+
+async function resolveReferencePriceHold(
+  admin: ServiceClient,
+  adminEmail: string,
+  request: Extract<AdminRequest, { kind: 'confirm_reference_price_hold' | 'reject_reference_price_hold' }>,
+): Promise<Result> {
+  const confirm = request.kind === 'confirm_reference_price_hold'
+  const fn = confirm ? 'admin_confirm_reference_price_hold' : 'admin_reject_reference_price_hold'
+  const { data, error } = await admin.rpc(fn, {
+    p_admin_email: adminEmail,
+    p_service_id: request.serviceId,
+    p_plan: request.plan,
+  })
+  if (error) {
+    console.error(`admin-panel: ${fn} failed`, error.code ?? 'unknown')
+    return internalError()
+  }
+  // false = there was no held change (already resolved, or replaced by a manual edit).
+  if (data !== true) return { status: 404, body: { error: 'not_found' } }
+  await audit(admin, adminEmail, request.kind, null)
+  return { status: 200, body: confirm ? { confirmed: true } : { rejected: true } }
+}
+
+async function upsertPriceSource(
+  admin: ServiceClient,
+  adminEmail: string,
+  request: Extract<AdminRequest, { kind: 'upsert_price_source' }>,
+): Promise<Result> {
+  const { error } = await admin.rpc('admin_upsert_subscription_price_source', {
+    p_admin_email: adminEmail,
+    p_service_id: request.serviceId,
+    p_source_url: request.sourceUrl,
+    p_expected_currency: request.expectedCurrency,
+    p_enabled: request.enabled,
+  })
+  if (error) {
+    if (error.code === '22023') return { status: 400, body: { error: 'invalid_request' } }
+    console.error('admin-panel: admin_upsert_subscription_price_source failed', error.code ?? 'unknown')
+    return internalError()
+  }
+  await audit(admin, adminEmail, 'upsert_price_source', null)
+  return { status: 200, body: { saved: true } }
 }
 
 async function setSetting(
@@ -648,6 +693,11 @@ async function run(
       return upsertReferencePrice(admin, adminEmail, request)
     case 'delete_reference_price':
       return deleteReferencePrice(admin, adminEmail, request)
+    case 'confirm_reference_price_hold':
+    case 'reject_reference_price_hold':
+      return resolveReferencePriceHold(admin, adminEmail, request)
+    case 'upsert_price_source':
+      return upsertPriceSource(admin, adminEmail, request)
   }
 }
 

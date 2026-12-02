@@ -53,7 +53,7 @@ export const CATALOG: readonly CatalogService[] = [
   s('runway', 'Runway', 'ai', 'runway', ['Standard', 'Pro', 'Unlimited']),
   s('suno', 'Suno', 'ai', 'suno', ['Pro', 'Premier']),
   // Streaming
-  s('netflix', 'Netflix', 'streaming', 'netflix', ['Con anuncios', 'Estándar', 'Premium']),
+  s('netflix', 'Netflix', 'streaming', 'netflix', ['Básico', 'Estándar', 'Premium']),
   s('disney-plus', 'Disney+', 'streaming', 'disneyplus', ['Estándar', 'Premium']),
   s('prime-video', 'Prime Video', 'streaming', 'primevideo'),
   s('hbo-max', 'HBO Max', 'streaming', 'hbomax'),

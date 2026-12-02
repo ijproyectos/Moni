@@ -809,6 +809,8 @@ export interface Database {
           source_url: string
           checked_on: string
           updated_at: string
+          /** Migration 20261222000000: true = taxes included, false = not included, null = unknown. */
+          tax_included: boolean | null
         }
         Insert: Record<never, never>
         Update: Record<never, never>

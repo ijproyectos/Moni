@@ -147,3 +147,11 @@ entrypoint = "./functions/admin-panel/index.ts"
 public = false
 file_size_limit = "1MiB"
 allowed_mime_types = ["image/jpeg"]
+
+# verify_jwt is OFF on purpose, same reason as generate-insight-push (pg_cron / curl, never a Supabase user), with its
+# OWN secret: the `x-moni-price-refresh-secret` header is checked against PRICE_REFRESH_CRON_SECRET /
+# PRICE_REFRESH_ADMIN_SECRET. See refresh-subscription-prices/index.ts and docs/SUBSCRIPTION_PRICES.md.
+[functions.refresh-subscription-prices]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/refresh-subscription-prices/index.ts"

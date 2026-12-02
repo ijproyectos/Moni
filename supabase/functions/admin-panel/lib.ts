@@ -21,6 +21,7 @@ export const SECTIONS = [
   'soporte',
   'soporte_ticket',
   'precios',
+  'precio_fuentes',
 ] as const
 export type Section = (typeof SECTIONS)[number]
 
@@ -131,7 +132,7 @@ export function decideAccess(user: AdminCandidate, allowlist: readonly string[])
 export type AdminRequest =
   | {
       kind: 'section'
-      section: 'resumen' | 'plus' | 'ia' | 'mp' | 'sistema' | 'avisos' | 'precios'
+      section: 'resumen' | 'plus' | 'ia' | 'mp' | 'sistema' | 'avisos' | 'precios' | 'precio_fuentes'
     }
   | {
       kind: 'section'
@@ -163,8 +164,19 @@ export type AdminRequest =
       yearlyAmount: number | null
       sourceUrl: string
       checkedOn: string
+      /** true = taxes included, false = not included, null = unknown. */
+      taxIncluded: boolean | null
     }
   | { kind: 'delete_reference_price'; serviceId: string; plan: string | null }
+  | { kind: 'confirm_reference_price_hold'; serviceId: string; plan: string | null }
+  | { kind: 'reject_reference_price_hold'; serviceId: string; plan: string | null }
+  | {
+      kind: 'upsert_price_source'
+      serviceId: string
+      sourceUrl: string
+      expectedCurrency: ReferenceCurrency
+      enabled: boolean
+    }
 
 export type ParseAdminResult = { ok: true; value: AdminRequest } | { ok: false; reason: string }
 
@@ -257,7 +269,15 @@ export function parseAdminRequest(input: unknown): ParseAdminResult {
     ok: true,
     value: {
       kind: 'section',
-      section: section as 'resumen' | 'plus' | 'ia' | 'mp' | 'sistema' | 'avisos' | 'precios',
+      section: section as
+        | 'resumen'
+        | 'plus'
+        | 'ia'
+        | 'mp'
+        | 'sistema'
+        | 'avisos'
+        | 'precios'
+        | 'precio_fuentes',
     },
   }
 }
@@ -375,7 +395,45 @@ function parseAction(raw: Record<string, unknown>): ParseAdminResult | null {
     return { ok: true, value: { kind: 'delete_reference_price', ...keys } }
   }
 
+  if (action === 'confirm_reference_price_hold' || action === 'reject_reference_price_hold') {
+    const keys = parseReferenceKey(raw)
+    if ('reason' in keys) return { ok: false, reason: keys.reason }
+    return {
+      ok: true,
+      value: {
+        kind: action === 'confirm_reference_price_hold' ? 'confirm_reference_price_hold' : 'reject_reference_price_hold',
+        ...keys,
+      },
+    }
+  }
+
+  if (action === 'upsert_price_source') return parseUpsertPriceSource(raw)
+
   return { ok: false, reason: 'invalid_action' }
+}
+
+function parseUpsertPriceSource(raw: Record<string, unknown>): ParseAdminResult {
+  if (typeof raw.service_id !== 'string' || !REFERENCE_SERVICE_ID.test(raw.service_id))
+    return { ok: false, reason: 'invalid_service' }
+  const sourceUrl = typeof raw.source_url === 'string' ? raw.source_url.trim() : ''
+  if (!/^https:\/\/[^\s]+$/.test(sourceUrl) || sourceUrl.length > REFERENCE_URL_MAX)
+    return { ok: false, reason: 'invalid_source_url' }
+  if (
+    typeof raw.expected_currency !== 'string' ||
+    !(REFERENCE_CURRENCIES as readonly string[]).includes(raw.expected_currency)
+  )
+    return { ok: false, reason: 'invalid_currency' }
+  if (typeof raw.enabled !== 'boolean') return { ok: false, reason: 'invalid_enabled' }
+  return {
+    ok: true,
+    value: {
+      kind: 'upsert_price_source',
+      serviceId: raw.service_id,
+      sourceUrl,
+      expectedCurrency: raw.expected_currency as ReferenceCurrency,
+      enabled: raw.enabled,
+    },
+  }
 }
 
 function parseReferenceKey(
@@ -426,6 +484,8 @@ function parseUpsertReferencePrice(raw: Record<string, unknown>): ParseAdminResu
     return { ok: false, reason: 'invalid_source_url' }
   if (typeof raw.checked_on !== 'string' || !isRealIsoDate(raw.checked_on))
     return { ok: false, reason: 'invalid_checked_on' }
+  if (raw.tax_included !== undefined && raw.tax_included !== null && typeof raw.tax_included !== 'boolean')
+    return { ok: false, reason: 'invalid_tax_included' }
   return {
     ok: true,
     value: {
@@ -436,6 +496,7 @@ function parseUpsertReferencePrice(raw: Record<string, unknown>): ParseAdminResu
       yearlyAmount,
       sourceUrl,
       checkedOn: raw.checked_on,
+      taxIncluded: raw.tax_included === undefined ? null : raw.tax_included,
     },
   }
 }
@@ -528,5 +589,8 @@ export function auditSection(request: AdminRequest): string {
     revoke_plus: 'revoke_plus',
     upsert_reference_price: 'upsert_reference_price',
     delete_reference_price: 'delete_reference_price',
+    confirm_reference_price_hold: 'confirm_reference_price_hold',
+    reject_reference_price_hold: 'reject_reference_price_hold',
+    upsert_price_source: 'upsert_price_source',
   }[request.kind]
 }

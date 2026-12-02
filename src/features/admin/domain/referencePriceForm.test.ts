@@ -14,6 +14,7 @@ const valid: ReferencePriceFormValues = {
   yearly: '',
   sourceUrl: 'https://www.netflix.com/ar/',
   checkedOn: '2026-12-01',
+  taxIncluded: '',
 }
 
 describe('parseAmountField', () => {
@@ -40,6 +41,7 @@ describe('validateReferencePriceForm', () => {
         yearlyAmount: null,
         sourceUrl: 'https://www.netflix.com/ar/',
         checkedOn: '2026-12-01',
+        taxIncluded: null,
       },
     })
     const noPlan = validateReferencePriceForm({ ...valid, plan: '  ' })

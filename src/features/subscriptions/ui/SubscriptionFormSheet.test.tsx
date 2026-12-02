@@ -244,6 +244,7 @@ describe('SubscriptionFormSheet', () => {
       yearlyAmount: null,
       sourceUrl: 'https://www.netflix.com/ar/',
       checkedOn: '2026-11-12',
+      taxIncluded: null,
       ...over,
     })
     const open = (id: string) => {
@@ -259,6 +260,24 @@ describe('SubscriptionFormSheet', () => {
       expect(screen.getByLabelText('Monto en pesos')).toHaveValue('17.999,50')
       expect(
         screen.getByText('Precio de referencia al 12/11/2026. Podés cambiarlo.'),
+      ).toBeInTheDocument()
+    })
+
+    it('shows the tax status when it is known', async () => {
+      pricesState.value = {
+        data: [
+          row({ plan: 'Estándar', checkedOn: '2026-12-01', taxIncluded: false }),
+          row({ plan: 'Premium', checkedOn: '2026-12-01', taxIncluded: true }),
+        ],
+      }
+      const { user } = open('netflix')
+      await user.click(screen.getByRole('button', { name: 'Estándar' }))
+      expect(
+        screen.getByText('Precio de referencia al 01/12/2026, sin impuestos. Podés cambiarlo.'),
+      ).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Premium' }))
+      expect(
+        screen.getByText('Precio de referencia al 01/12/2026, con impuestos. Podés cambiarlo.'),
       ).toBeInTheDocument()
     })
 

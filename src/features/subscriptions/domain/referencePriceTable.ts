@@ -13,6 +13,8 @@ const rowSchema = z.object({
   yearly_amount: z.number().positive().nullable(),
   source_url: z.string().min(1),
   checked_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  // true = the price includes taxes, false = it does not, null / missing = unknown.
+  tax_included: z.boolean().nullable().optional(),
 })
 
 export type PriceCurrency = 'ARS' | 'USD'
@@ -27,6 +29,8 @@ export interface ReferencePriceRow {
   sourceUrl: string
   /** ISO date (YYYY-MM-DD) the owner verified the price. */
   checkedOn: string
+  /** true = taxes included, false = not included, null = unknown. */
+  taxIncluded: boolean | null
 }
 
 export interface ResolvedPrice {
@@ -35,6 +39,8 @@ export interface ResolvedPrice {
   amount: number
   sourceUrl: string
   checkedOn: string
+  /** null = unknown (always the case for the bundled USD fallback). */
+  taxIncluded: boolean | null
 }
 
 /** Validates what the table returns. Anything that is not an array throws; a malformed row is dropped. */
@@ -54,6 +60,7 @@ export function parseReferencePriceRows(raw: unknown): ReferencePriceRow[] {
       yearlyAmount: r.yearly_amount,
       sourceUrl: r.source_url,
       checkedOn: r.checked_on,
+      taxIncluded: r.tax_included ?? null,
     })
   }
   return rows
@@ -76,7 +83,13 @@ export function resolveReferencePrice(
     const amount = period === 'monthly' ? row.monthlyAmount : row.yearlyAmount
     return amount === null
       ? undefined
-      : { currency: row.currency, amount, sourceUrl: row.sourceUrl, checkedOn: row.checkedOn }
+      : {
+          currency: row.currency,
+          amount,
+          sourceUrl: row.sourceUrl,
+          checkedOn: row.checkedOn,
+          taxIncluded: row.taxIncluded,
+        }
   }
   const bundled = referencePrice(serviceId, wanted, period)
   return bundled
@@ -85,6 +98,7 @@ export function resolveReferencePrice(
         amount: bundled.usd,
         sourceUrl: bundled.sourceUrl,
         checkedOn: bundled.checkedOn,
+        taxIncluded: null,
       }
     : undefined
 }

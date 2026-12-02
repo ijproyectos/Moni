@@ -289,4 +289,28 @@ export interface ReferencePriceRow {
   checked_on: string
   updated_at: string
   updated_by: string | null
+  /** true = the price includes taxes, false = it does not, null = unknown. */
+  tax_included: boolean | null
+  origin: PriceOrigin
+  last_checked_at: string | null
+  last_check_status: PriceCheckStatus | null
+  /** A held change (the automatic check found a big difference) waiting for the admin; never shown to users. */
+  proposed_monthly_amount: number | null
+  proposed_yearly_amount: number | null
+  proposed_at: string | null
+  proposed_change_pct: number | null
+}
+
+export type PriceOrigin = 'manual' | 'auto'
+export type PriceCheckStatus = 'ok' | 'unchanged' | 'unreadable' | 'held' | 'error'
+
+/** One official page the automatic refresh reads (public.subscription_price_sources). */
+export interface PriceSourceRow {
+  service_id: string
+  source_url: string
+  expected_currency: ReferenceCurrency
+  enabled: boolean
+  last_run_at: string | null
+  last_run_status: string | null
+  consecutive_failures: number
 }

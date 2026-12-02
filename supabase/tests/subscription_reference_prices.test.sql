@@ -13,7 +13,8 @@ select is((select count(*)::int from public.subscription_reference_prices
 select is((select yearly_amount from public.subscription_reference_prices
   where service_id = 'claude' and plan = 'Pro'), 200.00::numeric, 'claude Pro keeps its yearly price');
 select is((select count(*)::int from public.subscription_reference_prices
-  where service_id in ('netflix', 'spotify')), 0, 'netflix and spotify have no price until the owner enters one');
+  where service_id in ('netflix', 'spotify') and origin = 'auto'), 7,
+  'netflix and spotify are seeded by 20261222000000_subscription_price_refresh.sql (see subscription_price_refresh.test.sql)');
 
 -- Grants and RLS ------------------------------------------------------------------------------------------
 select is((select relrowsecurity from pg_class where oid = 'public.subscription_reference_prices'::regclass), true,
@@ -27,7 +28,7 @@ select is(has_table_privilege('authenticated', 'public.subscription_reference_pr
 select is(has_table_privilege('authenticated', 'public.subscription_reference_prices', 'DELETE'), false,
   'authenticated cannot DELETE');
 select is(has_function_privilege('authenticated',
-  'public.admin_upsert_subscription_reference_price(text,text,text,text,numeric,numeric,text,date)', 'EXECUTE'), false,
+  'public.admin_upsert_subscription_reference_price(text,text,text,text,numeric,numeric,text,date,boolean)', 'EXECUTE'), false,
   'authenticated cannot execute the admin upsert');
 select is(has_function_privilege('anon', 'public.admin_delete_subscription_reference_price(text,text)', 'EXECUTE'), false,
   'anon cannot execute the admin delete');
@@ -40,7 +41,7 @@ select is(has_function_privilege('service_role', 'public.admin_list_subscription
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}', true);
 
-select is((select count(*)::int from public.subscription_reference_prices), 7, 'authenticated can read the prices');
+select is((select count(*)::int from public.subscription_reference_prices), 14, 'authenticated can read the prices');
 select throws_ok($$select updated_by from public.subscription_reference_prices$$, '42501', null,
   'authenticated cannot read updated_by (the admin email)');
 select throws_ok($$insert into public.subscription_reference_prices (service_id, plan, currency, monthly_amount, source_url, checked_on)

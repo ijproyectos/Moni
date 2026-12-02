@@ -9,6 +9,7 @@ import type {
   PlusOverview,
   PromoDurationKind,
   PushResult,
+  PriceSourceRow,
   ReferencePriceRow,
   Resumen,
   SettingKey,
@@ -21,6 +22,7 @@ import type {
   UserFilter,
   UsersPage,
 } from '../domain/types'
+import type { PriceSourcePayload } from '../domain/priceSourceForm'
 import type { ReferencePricePayload } from '../domain/referencePriceForm'
 
 /** An answer from the admin-panel function that is not a success. `reason` is its short machine code. */
@@ -78,6 +80,7 @@ export const adminApi = {
   plusVencen: (days: number) => section<PlusExpiring>({ section: 'plus_vencen', days }),
   avisos: () => section<AvisosState>({ section: 'avisos' }),
   precios: () => section<ReferencePriceRow[]>({ section: 'precios' }),
+  precioFuentes: () => section<PriceSourceRow[]>({ section: 'precio_fuentes' }),
   soporte: (args: { status: SupportFilter; limit: number; offset: number }) =>
     section<SupportInbox>({ section: 'soporte', ...args }),
   soporteTicket: (ticketId: string) =>
@@ -134,6 +137,7 @@ export const adminApi = {
       yearly_amount: args.yearlyAmount,
       source_url: args.sourceUrl,
       checked_on: args.checkedOn,
+      tax_included: args.taxIncluded,
     })) as { saved: true },
   deleteReferencePrice: async (args: { serviceId: string; plan: string | null }) =>
     (await invoke({
@@ -141,6 +145,26 @@ export const adminApi = {
       service_id: args.serviceId,
       plan: args.plan,
     })) as { deleted: true },
+  confirmReferencePriceHold: async (args: { serviceId: string; plan: string | null }) =>
+    (await invoke({
+      action: 'confirm_reference_price_hold',
+      service_id: args.serviceId,
+      plan: args.plan,
+    })) as { confirmed: true },
+  rejectReferencePriceHold: async (args: { serviceId: string; plan: string | null }) =>
+    (await invoke({
+      action: 'reject_reference_price_hold',
+      service_id: args.serviceId,
+      plan: args.plan,
+    })) as { rejected: true },
+  upsertPriceSource: async (args: PriceSourcePayload) =>
+    (await invoke({
+      action: 'upsert_price_source',
+      service_id: args.serviceId,
+      source_url: args.sourceUrl,
+      expected_currency: args.expectedCurrency,
+      enabled: args.enabled,
+    })) as { saved: true },
   revokePlus: async (userId: string) =>
     (await invoke({ action: 'revoke_plus', user_id: userId })) as { cut: true },
 }
