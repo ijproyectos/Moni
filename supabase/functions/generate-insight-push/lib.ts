@@ -12,6 +12,14 @@ import type {
   UnusualCategorySpending,
 } from '../_shared/finSnapshot.ts'
 import { insightPushConfig, type InsightPushConfig } from './config.ts'
+import {
+  buildCandidateFacts,
+  buildWeeklyFacts,
+  type PersonalizationMeta,
+  type PersonalizeFn,
+  type PersonalizeOutcome,
+  type PushFacts,
+} from './personalize.ts'
 
 // ---------------------------------------------------------------------------------------------------------
 // Small local date/format helpers (intentionally duplicated rather than imported from finSnapshot.ts, which
@@ -514,6 +522,25 @@ export function parseInsightJob(input: unknown): ParseInsightJobResult {
 // error-isolation rule every other per-user cron in this codebase already follows (e.g.
 // private.run_weekly_digest_cron's "una persona que falla no frena a las demás").
 
+/** Runs the personalizer when there is one; ANY problem (it throwing included) yields the template unchanged. */
+export async function personalizeOrTemplate(
+  personalize: PersonalizeFn | undefined,
+  userId: string,
+  facts: PushFacts,
+  fallback: InsightMessage,
+): Promise<{ message: InsightMessage; personalization?: PersonalizationMeta }> {
+  if (!personalize) return { message: fallback }
+  try {
+    const out: PersonalizeOutcome = await personalize(userId, facts, fallback)
+    return { message: out.message, personalization: out.meta }
+  } catch {
+    return {
+      message: fallback,
+      personalization: { source: 'template', fallbackReason: 'model_error', inputTokens: null, outputTokens: null },
+    }
+  }
+}
+
 export interface InsightPushDeps {
   today: string
   nowIso: string
@@ -524,7 +551,12 @@ export interface InsightPushDeps {
   fetchCandidateInput: (userId: string) => Promise<CandidateBuilderInput | null>
   /** Rows from the last ~14 days are enough to cover both the dedup window and the frequency caps. */
   loadRecentLog: (userId: string) => Promise<InsightLogRow[]>
-  recordSent: (userId: string, entry: { kind: InsightKind; dedupKey: string; templateIndex: number }) => Promise<void>
+  recordSent: (
+    userId: string,
+    entry: { kind: InsightKind; dedupKey: string; templateIndex: number; personalization?: PersonalizationMeta },
+  ) => Promise<void>
+  /** Optional wording personalizer (see personalize.ts). Absent = the template is sent, as before. */
+  personalize?: PersonalizeFn
   /** Resolves true once push-send reports at least one successful delivery. */
   sendPush: (userId: string, message: InsightMessage) => Promise<boolean>
 }
@@ -573,13 +605,20 @@ export async function runDailyInsightJob(deps: InsightPushDeps): Promise<DailyIn
       }
       const lastIndex = lastTemplateIndexFor(logRows, decision.candidate.kind)
       const templateIndex = pickNextTemplateIndex(lastIndex, templateCountFor(decision.candidate.kind))
-      const message = composeMessage(decision.candidate, templateIndex)
+      const template = composeMessage(decision.candidate, templateIndex)
+      const { message, personalization } = await personalizeOrTemplate(
+        deps.personalize,
+        userId,
+        buildCandidateFacts(decision.candidate),
+        template,
+      )
       const delivered = await deps.sendPush(userId, message)
       if (delivered) {
         await deps.recordSent(userId, {
           kind: decision.candidate.kind,
           dedupKey: decision.candidate.dedupKey,
           templateIndex,
+          ...(personalization ? { personalization } : {}),
         })
         result.sent++
       } else {
@@ -601,7 +640,11 @@ export interface WeeklySummaryDeps {
   listEligibleUserIds: () => Promise<string[]>
   fetchWeeklyInput: (userId: string) => Promise<WeeklySummaryInput | null>
   loadRecentLog: (userId: string) => Promise<InsightLogRow[]>
-  recordSent: (userId: string, entry: { dedupKey: string; templateIndex: number }) => Promise<void>
+  recordSent: (
+    userId: string,
+    entry: { dedupKey: string; templateIndex: number; personalization?: PersonalizationMeta },
+  ) => Promise<void>
+  personalize?: PersonalizeFn
   sendPush: (userId: string, message: InsightMessage) => Promise<boolean>
 }
 
@@ -645,10 +688,16 @@ export async function runWeeklySummaryJob(deps: WeeklySummaryDeps): Promise<Week
       }
       const lastIndex = lastTemplateIndexFor(logRows, WEEKLY_SUMMARY_KIND)
       const templateIndex = pickNextTemplateIndex(lastIndex, weeklySummaryTemplateCount())
-      const message = composeWeeklySummaryMessage(amountPesos, templateIndex, deps.url)
+      const template = composeWeeklySummaryMessage(amountPesos, templateIndex, deps.url)
+      const { message, personalization } = await personalizeOrTemplate(
+        deps.personalize,
+        userId,
+        buildWeeklyFacts(amountPesos),
+        template,
+      )
       const delivered = await deps.sendPush(userId, message)
       if (delivered) {
-        await deps.recordSent(userId, { dedupKey, templateIndex })
+        await deps.recordSent(userId, { dedupKey, templateIndex, ...(personalization ? { personalization } : {}) })
         result.sent++
       } else {
         result.failed++

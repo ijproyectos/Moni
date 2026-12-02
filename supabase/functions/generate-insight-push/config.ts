@@ -51,3 +51,68 @@ export const insightPushConfig: InsightPushConfig = {
   weeklySummaryMinValuePesos: 3_000,
   maxUsersPerRun: 3_000,
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Personalized wording (personalize.ts). CODE decides whether to notify, which insight and every number; the model
+// only writes the wording, and any text that fails a check is replaced by the fixed template. Every value below is
+// an initial guess to calibrate once the feature has run for a while.
+
+export interface PersonalizationConfig {
+  /** Code-side master flag. The owner-facing switch is the admin_settings row named by `killSwitchKey`; BOTH must
+   *  be on for the model to be called. */
+  enabled: boolean
+  /** admin_settings.key flipped by the owner without redeploying. A missing row, a read error or `enabled = false`
+   *  all mean "off" (fail closed: this feature costs money and sends text the owner has not reviewed). */
+  killSwitchKey: string
+  /** Same default as insights-chat / refresh-subscription-prices; INSIGHT_PUSH_MODEL may override it (validated). */
+  defaultModel: string
+  /** max_tokens per call. claude-haiku-5-5 thinks adaptively and thinking tokens count against max_tokens, so this
+   *  leaves room for thinking plus a ~100 token JSON answer. */
+  maxOutputTokens: number
+  /** output_config.effort: wording one short message does not need deep reasoning. */
+  effort: 'low' | 'medium' | 'high'
+  /** Per model call timeout. */
+  callTimeoutMs: number
+  /** Total model time per run (summed over calls). Once spent, every remaining push goes out as its template, so a
+   *  slow model can never delay or drop a push. */
+  runBudgetMs: number
+  /** A call is not started with less than this much budget left. */
+  minCallBudgetMs: number
+  /** Notes passed to the model per push (newest first, goals and preferences before concerns and context). */
+  maxMemories: number
+  /** Onboarding goals and active savings goals passed to the model. */
+  maxOnboardingGoals: number
+  maxSavingsGoals: number
+  /** Verbatim-overlap rule: a run of this many consecutive words of the output that also appears, in the same
+   *  order, in any note rejects the text. */
+  overlapMinWords: number
+  /** Notes with fewer words than this are not checked by the overlap rule (too short to be "quoted"). */
+  overlapMinMemoryWords: number
+  /** Caps for text that goes into the prompt. */
+  maxFirstNameChars: number
+  maxMemoryChars: number
+  maxLabelChars: number
+}
+
+export const personalizationConfig: PersonalizationConfig = {
+  enabled: true,
+  killSwitchKey: 'insight_push_personalization_enabled',
+  defaultModel: 'claude-haiku-5-5',
+  maxOutputTokens: 2_048,
+  effort: 'low',
+  callTimeoutMs: 8_000,
+  runBudgetMs: 25_000,
+  minCallBudgetMs: 1_000,
+  maxMemories: 12,
+  maxOnboardingGoals: 3,
+  maxSavingsGoals: 2,
+  overlapMinWords: 4,
+  overlapMinMemoryWords: 3,
+  maxFirstNameChars: 20,
+  maxMemoryChars: 200,
+  maxLabelChars: 40,
+}
+
+/** Mirrors push-send/lib.ts TITLE_MAX / BODY_MAX (push-send truncates anything longer). lib.test.ts asserts they stay equal. */
+export const PUSH_TITLE_MAX_CHARS = 80
+export const PUSH_BODY_MAX_CHARS = 240

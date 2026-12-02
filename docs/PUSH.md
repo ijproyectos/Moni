@@ -112,3 +112,19 @@ select status, return_message, start_time from cron.job_run_details order by sta
 ```
 
 Probar a mano sin esperar al horario (`PUSH_ADMIN_SECRET` o `PUSH_CRON_SECRET` sirven): `{"job": "plus_expiry"}` ejecuta el aviso de vencimiento; el recordatorio es un envío común (`"kind": "reminder"`, `"audience": "all"`, probalo con `"dry_run": true`).
+
+## 7. Avisos de insights con texto personalizado
+
+`generate-insight-push` (insight diario y resumen semanal) puede redactar el texto de cada aviso con un modelo, usando lo que la persona le contó a Moni. Reparto estricto: **el código** decide si se avisa, qué insight y cada número; **el modelo** solo escribe las palabras. Si el texto no pasa todos los controles, se manda la plantilla de siempre: un aviso nunca se pierde ni sale mal.
+
+- Cuándo se llama al modelo: una vez por aviso que **ya se va a enviar** (nunca para candidatos descartados por horario, tope, duplicado o umbral). Se saltea si la persona tiene `hide_details` (Configuración → «Ocultar detalles en la notificación»), si el interruptor está apagado, si falta `ANTHROPIC_API_KEY` o si se agotó el presupuesto de la corrida.
+- Qué recibe el modelo: el tipo de insight y los datos ya formateados como se muestran (`facts`: «$12.500», «3 días», «18%», nombre de categoría o suscripción), el nombre de pila (de `profiles.display_name`, solo si parece un nombre), metas de onboarding, hasta 2 metas de ahorro activas (nombre y avance en %) y hasta 12 notas de memoria. Las notas y las metas van como **datos** delimitados y saneados, nunca como instrucciones. Las notas de tipo `concern` y `context` van bajo una etiqueta aparte («solo para elegir el tono, nunca mencionar»).
+- Controles de código (`personalize.ts`): JSON válido, largo (`TITLE_MAX` 80 / `BODY_MAX` 240 de push-send), una sola línea, sin markdown ni links, sin comillas envolventes, solo el 🐱 inicial del título como emoji, sin texto meta («here is», «JSON»…), **todo número del texto debe estar en `facts`** (montos con `$`, porcentajes y enteros; los separadores «.» y espacio se normalizan), la cifra principal debe aparecer, el nombre debe ser el de la persona, y ninguna nota puede aparecer copiada (4 palabras seguidas en común con una nota).
+- Cualquier falla (modelo caído, timeout, `max_tokens`, rechazo, texto inválido) manda la plantilla. La rotación `template_index` sigue igual.
+- Interruptor sin redeploy: `admin_settings.key = 'insight_push_personalization_enabled'`. La migración lo crea **apagado**; sin fila o con error de lectura también cuenta como apagado.
+  - Encender: `update public.admin_settings set enabled = true, updated_at = now() where key = 'insight_push_personalization_enabled';`
+  - Apagar: lo mismo con `enabled = false`.
+- Parámetros (modelo, `max_tokens`, effort, timeouts, presupuesto, topes, umbral de solapamiento): `generate-insight-push/config.ts` (`personalizationConfig`). El modelo se puede cambiar con la variable `INSIGHT_PUSH_MODEL`.
+- Observabilidad: `insight_push_log` guarda por aviso enviado `text_source` (`template`/`model`), `fallback_reason` y los tokens de entrada/salida. **No** se guarda el texto generado ni ninguna nota.
+
+Límites conocidos: el presupuesto por corrida es secuencial (con el valor actual alcanza para unas pocas decenas de avisos; los demás salen con plantilla y motivo `budget_exhausted`); los controles no pueden detectar toda paráfrasis de una nota ni números escritos en letras más allá de «mil/millones/cien»; los avisos de insights hoy **no** ocultan montos con `hide_details` (con ese ajuste solo se evita llamar al modelo y se manda la plantilla de siempre).

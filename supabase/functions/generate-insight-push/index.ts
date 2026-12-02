@@ -33,8 +33,8 @@ import {
   type SubscriptionChargeRow,
   type SubscriptionRow,
 } from '../_shared/finSnapshot.ts'
-import { jsonResponse, readBodyCapped } from '../_shared/http.ts'
-import { insightPushConfig } from './config.ts'
+import { callAnthropic, jsonResponse, readBodyCapped } from '../_shared/http.ts'
+import { insightPushConfig, personalizationConfig } from './config.ts'
 import {
   argentinaHourOf,
   parseInsightJob,
@@ -47,6 +47,18 @@ import {
   type InsightMessage,
   type WeeklySummaryInput,
 } from './lib.ts'
+import {
+  ANTHROPIC_URL,
+  ANTHROPIC_VERSION,
+  createPersonalizer,
+  firstNameFrom,
+  resolveModel,
+  type MemoryNote,
+  type PersonContext,
+  type PersonalizationMeta,
+  type PersonalizeFn,
+  type SavingsGoalFact,
+} from './personalize.ts'
 
 const MAX_BODY_BYTES = 256
 const PAGE_SIZE = 1000
@@ -332,15 +344,113 @@ async function fetchWeeklyInput(admin: ServiceClient, userId: string, today: str
 async function recordInsightSent(
   admin: ServiceClient,
   userId: string,
-  entry: { kind: string; dedupKey: string; templateIndex: number },
+  entry: { kind: string; dedupKey: string; templateIndex: number; personalization?: PersonalizationMeta },
 ): Promise<void> {
+  // Only metadata is logged: never the generated text, a note or a goal name.
+  const meta = entry.personalization
   const { error } = await admin.from('insight_push_log').insert({
     user_id: userId,
     insight_kind: entry.kind,
     dedup_key: entry.dedupKey,
     template_index: entry.templateIndex,
+    ...(meta
+      ? {
+          text_source: meta.source,
+          fallback_reason: meta.fallbackReason,
+          model_input_tokens: meta.inputTokens,
+          model_output_tokens: meta.outputTokens,
+        }
+      : {}),
   })
   if (error) console.error('generate-insight-push: could not record the sent insight')
+}
+
+const LOG = 'generate-insight-push'
+
+/** Kill switch: config flag AND admin_settings row (`personalizationConfig.killSwitchKey`) set to enabled. A missing
+ *  row or a read error means OFF. Read once per run. */
+async function personalizationSwitchOn(admin: ServiceClient): Promise<boolean> {
+  if (!personalizationConfig.enabled) return false
+  const { data, error } = await admin
+    .from('admin_settings')
+    .select('enabled')
+    .eq('key', personalizationConfig.killSwitchKey)
+    .maybeSingle()
+  return !error && (data as { enabled?: boolean } | null)?.enabled === true
+}
+
+/** Wires the pure personalizer to the database and the model. When the switch is off or ANTHROPIC_API_KEY is
+ *  missing it is still returned, but disabled: every push is its template and the log says why ('disabled'). */
+async function buildPersonalizer(admin: ServiceClient): Promise<PersonalizeFn> {
+  const apiKey = Deno.env.get('ANTHROPIC_API_KEY') ?? ''
+  const enabled = apiKey !== '' && (await personalizationSwitchOn(admin))
+  const cfg = personalizationConfig
+  return createPersonalizer({
+    cfg,
+    model: resolveModel(Deno.env.get('INSIGHT_PUSH_MODEL'), cfg),
+    enabled,
+    now: () => Date.now(),
+    callModel: (body, timeoutMs) => callAnthropic(ANTHROPIC_URL, ANTHROPIC_VERSION, apiKey, body, timeoutMs, LOG),
+    // Fails closed: if the preference cannot be read, the person is treated as having hidden details.
+    isHideDetails: async (userId) => {
+      const { data, error } = await admin
+        .from('notification_prefs')
+        .select('hide_details')
+        .eq('user_id', userId)
+        .maybeSingle()
+      if (error) return true
+      return (data as { hide_details?: boolean } | null)?.hide_details === true
+    },
+    loadContext: async (userId): Promise<PersonContext | null> => {
+      try {
+        const [profileRes, memoriesRes, goalsRes] = await Promise.all([
+          admin.from('profiles').select('display_name, goals').eq('id', userId).maybeSingle(),
+          admin
+            .from('assistant_memories')
+            .select('kind, content')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(30),
+          admin
+            .from('savings_goals')
+            .select('id, name, target_amount')
+            .eq('owner_id', userId)
+            .eq('status', 'active')
+            .order('created_at', { ascending: false })
+            .limit(cfg.maxSavingsGoals),
+        ])
+        if (profileRes.error || memoriesRes.error || goalsRes.error) return null
+        const profile = profileRes.data as { display_name: string | null; goals: string[] | null } | null
+        const goalRows = (goalsRes.data ?? []) as Array<{ id: string; name: string; target_amount: number }>
+        const savingsGoals: SavingsGoalFact[] = []
+        if (goalRows.length > 0) {
+          const { data, error } = await admin
+            .from('savings_movements')
+            .select('goal_id, kind, amount')
+            .eq('owner_id', userId)
+            .eq('status', 'posted')
+            .in('goal_id', goalRows.map((g) => g.id))
+          if (error) return null
+          const reserved = new Map<string, number>()
+          for (const m of data as Array<{ goal_id: string; kind: string; amount: number }>) {
+            reserved.set(m.goal_id, (reserved.get(m.goal_id) ?? 0) + (m.kind === 'deposit' ? m.amount : -m.amount))
+          }
+          for (const g of goalRows) {
+            const target = Number(g.target_amount)
+            if (target > 0) savingsGoals.push({ name: g.name, progressPercent: ((reserved.get(g.id) ?? 0) / target) * 100 })
+          }
+        }
+        return {
+          firstName: firstNameFrom(profile?.display_name, cfg.maxFirstNameChars),
+          memories: (memoriesRes.data ?? []) as MemoryNote[],
+          onboardingGoals: profile?.goals ?? [],
+          savingsGoals,
+        }
+      } catch {
+        return null
+      }
+    },
+  })
 }
 
 /** Calls push-send exactly the way every other cron job in this codebase does (same secret, same shape) —
@@ -426,6 +536,7 @@ async function handle(req: Request): Promise<Response> {
     sendViaPushSend(supabaseUrl, pushCronSecret, userId, message)
 
   try {
+    const personalize = await buildPersonalizer(admin)
     if (job.job === 'daily_insight') {
       const result = await runDailyInsightJob({
         today,
@@ -436,6 +547,7 @@ async function handle(req: Request): Promise<Response> {
         fetchCandidateInput: (userId) => fetchCandidateInput(admin, userId, today),
         loadRecentLog: (userId) => loadRecentLog(admin, userId, nowIso),
         recordSent: (userId, entry) => recordInsightSent(admin, userId, entry),
+        personalize,
         sendPush,
       })
       return jsonResponse(200, result, null)
@@ -450,6 +562,7 @@ async function handle(req: Request): Promise<Response> {
       fetchWeeklyInput: (userId) => fetchWeeklyInput(admin, userId, today),
       loadRecentLog: (userId) => loadRecentLog(admin, userId, nowIso),
       recordSent: (userId, entry) => recordInsightSent(admin, userId, { kind: 'weekly_summary', ...entry }),
+      personalize,
       sendPush,
     })
     return jsonResponse(200, result, null)

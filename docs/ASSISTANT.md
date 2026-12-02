@@ -68,6 +68,7 @@ Moni no guarda conversaciones. El **modelo decide** guardar una nota cuando la p
 - Validación en código, no solo en el prompt: tipo de la lista, largo, y un guard determinístico (`memoryContentRefusal`) que rechaza emails, teléfonos y secuencias de 8 o más dígitos (tarjetas, CBU, DNI).
 - La respuesta puede traer `memory: { saved, forgotten }` (opcional); el cliente muestra una nota chica bajo el mensaje con un link a la pantalla.
 - Pantalla **Configuración → Lo que Moni sabe de vos** (`/perfil/configuracion/memoria`): lista por tipo, borrar una o todas (con confirmación).
+- Las notas también se usan para redactar los avisos push de insights (ver `docs/PUSH.md` §7): solo como datos, con `concern`/`context` únicamente para el tono, y nunca citadas en el aviso.
 - Al eliminar la cuenta se borran por cascade desde `auth.users` (`private.delete_account_data` termina con `delete from auth.users`); probado en `supabase/tests/assistant_memories.test.sql`.
 
 ### Qué no se guarda nunca
