@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import mascotHappy from '@/assets/mascot/expresion_feliz.svg'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { useCategories, useCategoryTemplates } from '@/features/categories/api/useCategories'
 import { toUserMessage } from '@/shared/lib/errors'
 import { formatArs } from '@/shared/lib/money'
@@ -31,6 +33,7 @@ export function ConvertToPersonalSheet({
 }) {
   const toast = useToast()
   const accountsQuery = useAccounts()
+  const { defaultAccountId: profileDefaultId } = useDefaultAccountId()
   const categoriesQuery = useCategories('expense')
   const templatesQuery = useCategoryTemplates()
   const convert = useConvertSharedToExpense()
@@ -48,7 +51,12 @@ export function ConvertToPersonalSheet({
     return categories.find((c) => c.name.toLowerCase() === name)?.id ?? ''
   }, [templatesQuery.data, categories, expense.templateSlug])
   const chosenCategory = categoryId || suggested
-  const chosenAccount = accountId || accounts[0]?.id || ''
+  // The account the expense was paid from wins (accountId starts as it), then the profile default, then the first one.
+  const chosenAccount = pickDefaultAccountId({
+    explicit: accountId,
+    defaultAccountId: profileDefaultId,
+    accounts,
+  })
 
   const loading = accountsQuery.isLoading || categoriesQuery.isLoading || templatesQuery.isLoading
   const failed = accountsQuery.isError || categoriesQuery.isError

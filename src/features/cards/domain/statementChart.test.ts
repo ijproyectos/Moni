@@ -67,6 +67,35 @@ describe('buildStatementBars', () => {
   it('is empty when nothing is pending', () => {
     expect(buildStatementBars([], new Map())).toEqual([])
   })
+
+  it('draws the scheduled installments apart from the confirmed total, also on a statement with no confirmed charge', () => {
+    const statements = [
+      st({ closingOn: '2026-11-23', chargedCents: 400_00, remainingCents: 400_00, status: 'open' }),
+    ]
+    const bars = buildStatementBars(
+      statements,
+      new Map(),
+      [
+        { closingOn: '2026-11-23', amountCents: 70_00, count: 1, due: false },
+        { closingOn: '2026-12-23', amountCents: 70_00, count: 1, due: false },
+      ],
+      4,
+    )
+    expect(bars[0]).toMatchObject({ closingOn: '2026-11-23', totalCents: 400_00, scheduledCents: 70_00 })
+    expect(bars[1]).toMatchObject({
+      closingOn: '2026-12-23',
+      totalCents: 0,
+      scheduledCents: 70_00,
+      dueOn: '2027-01-04',
+    })
+  })
+
+  it('still draws bars from the scheduled ones when no statement is pending', () => {
+    const bars = buildStatementBars([], new Map(), [
+      { closingOn: '2026-12-23', amountCents: 70_00, count: 1, due: false },
+    ])
+    expect(bars.map((b) => [b.closingOn, b.scheduledCents, b.dueOn])).toEqual([['2026-12-23', 70_00, null]])
+  })
 })
 
 describe('purchaseTip', () => {

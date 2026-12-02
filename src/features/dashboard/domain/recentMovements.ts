@@ -1,23 +1,22 @@
 import type { Category } from '@/features/categories/domain/category'
-import { isScheduled, type Transaction } from '@/features/transactions/domain/transaction'
+import type { Transaction } from '@/features/transactions/domain/transaction'
 import type { IsoDate } from '@/shared/lib/month'
 import type { RecentMovement } from './monthSummary'
 
 /**
  * The newest executed movements across the whole history (not one month), shaped like the month summary's `recent`
- * so Inicio renders both the same way. Scheduled installments stay out: they have not happened yet.
+ * so Inicio renders both the same way. Scheduled installments (status 'scheduled') are never posted, so they stay out: they have not happened yet.
  */
 export function buildRecentMovements(input: {
   transactions: readonly Transaction[]
   categoriesById: ReadonlyMap<string, Category>
   accountNamesById: ReadonlyMap<string, string>
   groupNamesById?: ReadonlyMap<string, string>
-  today: IsoDate
   limit: number
 }): RecentMovement[] {
-  const { transactions, categoriesById, accountNamesById, groupNamesById, today, limit } = input
+  const { transactions, categoriesById, accountNamesById, groupNamesById, limit } = input
   return transactions
-    .filter((tx) => tx.status === 'posted' && !isScheduled(tx, today))
+    .filter((tx) => tx.status === 'posted')
     .sort(
       (a, b) => b.occurredOn.localeCompare(a.occurredOn) || b.createdAt.localeCompare(a.createdAt),
     )

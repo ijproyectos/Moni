@@ -13,6 +13,7 @@ import {
   listTransfers,
   type ImportedTransaction,
   type NewTransaction,
+  renameTransaction,
   updateTransaction,
   voidTransaction,
   voidTransfer,
@@ -123,6 +124,14 @@ export function useUpdateTransaction() {
       values: Omit<TransactionFormValues, 'kind'>
       tripId?: string | null
     }) => updateTransaction(id, values, tripId),
+    onSuccess: invalidate,
+  })
+}
+
+export function useRenameTransaction() {
+  const invalidate = useInvalidateMoney()
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string | null }) => renameTransaction(id, note),
     onSuccess: invalidate,
   })
 }

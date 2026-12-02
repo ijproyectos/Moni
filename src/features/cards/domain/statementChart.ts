@@ -1,7 +1,7 @@
 import type { Cents } from '@/shared/lib/money'
 import type { IsoDate } from '@/shared/lib/month'
 import { dayInMonth, dueFor, statementClosingFor } from './cardCalendar'
-import type { Statement } from './overview'
+import type { ScheduledStatement, Statement } from './overview'
 
 /**
  * Share of the expected monthly income used as a reference line for the card statement. It is a rule of thumb: not
@@ -30,41 +30,64 @@ export function nextStatement(statements: readonly Statement[]): Statement | nul
 export interface StatementBar {
   closingOn: IsoDate
   dueOn: IsoDate | null
+  /** What the statement holds now (confirmed charges still unpaid). */
   totalCents: Cents
   installmentsCents: Cents
   /** Everything else on the statement: purchases and fixed charges. */
   otherCents: Cents
+  /** Installments of this statement still waiting for confirmation: drawn apart, never part of `totalCents`. */
+  scheduledCents: Cents
 }
 
 /**
  * Up to six statements starting at the next one, each split into installments and the rest. `installmentsByClosing`
- * holds the installments of every statement (from its movements); missing data counts as no installments.
+ * holds the confirmed installments of every statement (from its movements); missing data counts as no installments.
+ * `scheduled` (from the card overview) adds the installments not confirmed yet to the statement they will fall in, even
+ * when that statement has no confirmed charge yet; those get their due date from `dueDay` when known. They are kept in
+ * `scheduledCents`, apart from the confirmed total.
  */
 export function buildStatementBars(
   statements: readonly Statement[],
   installmentsByClosing: ReadonlyMap<IsoDate, Cents>,
+  scheduled: readonly ScheduledStatement[] = [],
+  dueDay: number | null = null,
 ): StatementBar[] {
   const next = nextStatement(statements)
-  if (!next?.closingOn) return []
-  const from = next.closingOn
-  return statements
-    .filter(
-      (s): s is Statement & { closingOn: IsoDate } =>
-        s.isStatement && s.closingOn !== null && s.closingOn >= from,
-    )
-    .sort((a, b) => a.closingOn.localeCompare(b.closingOn))
-    .slice(0, STATEMENT_BARS)
-    .map((s) => {
-      const total = Math.max(0, s.chargedCents - s.paidCents)
-      const installments = Math.min(total, installmentsByClosing.get(s.closingOn) ?? 0)
-      return {
-        closingOn: s.closingOn,
-        dueOn: s.dueOn,
-        totalCents: total,
-        installmentsCents: installments,
-        otherCents: total - installments,
-      }
+  const firstScheduled = scheduled.map((s) => s.closingOn).sort()[0]
+  const from = next?.closingOn ?? firstScheduled
+  if (!from) return []
+  const scheduledByClosing = new Map(scheduled.map((s) => [s.closingOn, s.amountCents] as const))
+  const real = statements.filter(
+    (s): s is Statement & { closingOn: IsoDate } =>
+      s.isStatement && s.closingOn !== null && s.closingOn >= from,
+  )
+  const known = new Set(real.map((s) => s.closingOn))
+  const onlyScheduled = scheduled
+    .filter((s) => s.closingOn >= from && !known.has(s.closingOn))
+    .map((s) => s.closingOn)
+  const bars = real.map((s): StatementBar => {
+    const total = Math.max(0, s.chargedCents - s.paidCents)
+    const installments = Math.min(total, installmentsByClosing.get(s.closingOn) ?? 0)
+    return {
+      closingOn: s.closingOn,
+      dueOn: s.dueOn,
+      totalCents: total,
+      installmentsCents: installments,
+      otherCents: total - installments,
+      scheduledCents: scheduledByClosing.get(s.closingOn) ?? 0,
+    }
+  })
+  for (const closingOn of onlyScheduled) {
+    bars.push({
+      closingOn,
+      dueOn: dueDay === null ? null : dueFor(closingOn, dueDay),
+      totalCents: 0,
+      installmentsCents: 0,
+      otherCents: 0,
+      scheduledCents: scheduledByClosing.get(closingOn) ?? 0,
     })
+  }
+  return bars.sort((a, b) => a.closingOn.localeCompare(b.closingOn)).slice(0, STATEMENT_BARS)
 }
 
 export interface PurchaseTip {

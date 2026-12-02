@@ -6,6 +6,11 @@ import { MovementSheetContext } from '@/features/transactions/ui/movementSheetCo
 import type { PersonalTrip } from '../domain/trip'
 import { PersonalTripPage } from './PersonalTripPage'
 
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const state = vi.hoisted(() => ({
   trips: { data: [], isLoading: false, isError: false, error: null } as Record<string, unknown>,
   expenses: { data: [], isLoading: false } as Record<string, unknown>,

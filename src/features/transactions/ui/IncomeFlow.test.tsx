@@ -138,7 +138,7 @@ async function saveIncome(
   if (from === 'expense') await user.click(screen.getByRole('button', { name: 'Ingreso' }))
   await user.selectOptions(screen.getByLabelText('Cuenta'), accountName)
   await user.type(screen.getByLabelText('Monto'), amount)
-  await user.type(screen.getByLabelText('Nota'), note)
+  await user.type(screen.getByLabelText('Nombre'), note)
   await user.click(screen.getByRole('button', { name: 'Sueldo' }))
   await user.click(screen.getByRole('button', { name: /^Guardar/ }))
   await waitFor(() => expect(onClose).toHaveBeenCalled())

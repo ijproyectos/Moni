@@ -1,9 +1,10 @@
-import { ChevronLeft, Pencil, Trash2 } from 'lucide-react'
+import { Check, ChevronLeft, Pencil, Trash2 } from 'lucide-react'
 import mascotAnalyst from '@/assets/mascot/expresion_analista.svg'
 import type { Category } from '@/features/categories/domain/category'
 import { formatDayMonth, formatLongDay, formatRelativeDay } from '@/shared/lib/dates'
 import type { IsoDate } from '@/shared/lib/month'
-import { todayIso } from '@/shared/lib/month'
+import { argentinaTodayIso, todayIso } from '@/shared/lib/month'
+import { formatArs } from '@/shared/lib/money'
 import { AmountDisplay } from '@/shared/ui/AmountDisplay'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
@@ -13,7 +14,10 @@ import { categoryWeekInsight } from '../domain/movementInsight'
 import {
   addsToBalance,
   isAdjustment,
+  isConfirmable,
   isOpening,
+  isScheduled,
+  isSavingsFunded,
   type Transaction,
 } from '../domain/transaction'
 
@@ -26,6 +30,8 @@ interface MovementDetailProps {
   history: readonly Transaction[]
   onClose: () => void
   onEdit: () => void
+  /** Confirms a due scheduled installment; absent when the screen cannot confirm. */
+  onConfirm?: () => void
   onDelete: () => void
 }
 
@@ -63,6 +69,7 @@ export function MovementDetail({
   history,
   onClose,
   onEdit,
+  onConfirm,
   onDelete,
 }: MovementDetailProps) {
   const today = todayIso()
@@ -79,6 +86,8 @@ export function MovementDetail({
   const editable =
     (transaction.kind === 'expense' || transaction.kind === 'income') &&
     transaction.installmentPlanId === null
+  const scheduled = isScheduled(transaction)
+  const confirmable = isConfirmable(transaction, argentinaTodayIso())
   const insight = categoryWeekInsight(transaction, history)
   const insightName = categoryName.toLowerCase()
   const installment =
@@ -92,6 +101,10 @@ export function MovementDetail({
   if (accountName) rows.push(['Medio de pago', accountName])
   rows.push(['Categoría', categoryName])
   if (installment) rows.push(['Cuota', installment])
+  if (scheduled)
+    rows.push(['Estado', confirmable ? 'Por confirmar: todavía no es parte de tu gasto' : 'Programada: todavía no es parte de tu gasto'])
+  if (transaction.plannedAmountCents != null && transaction.plannedAmountCents !== transaction.amountCents)
+    rows.push(['Monto registrado', formatArs(transaction.plannedAmountCents)])
   if (transaction.statementClosingOn)
     rows.push(['Entra en el resumen', `cierra el ${formatDayMonth(transaction.statementClosingOn)}`])
   if (!Number.isNaN(new Date(transaction.createdAt).getTime()))
@@ -111,7 +124,7 @@ export function MovementDetail({
           </div>
         </div>
         {editable ? (
-          <button type="button" onClick={onEdit} aria-label="Editar" className={HEADER_BUTTON}>
+          <button type="button" onClick={onEdit} aria-label={isSavingsFunded(transaction) ? 'Cambiar nombre' : 'Editar'} className={HEADER_BUTTON}>
             <Pencil aria-hidden="true" className="size-5" strokeWidth={2} />
           </button>
         ) : (
@@ -166,7 +179,20 @@ export function MovementDetail({
         )}
 
         {!isOpening(transaction.kind) && (
-          <div className="mt-auto pt-2">
+          <div className="mt-auto flex flex-col gap-2 pt-2">
+            {confirmable && onConfirm && (
+              <button
+                type="button"
+                onClick={onConfirm}
+                className={cn(
+                  'flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-forest text-[15px] font-semibold text-cream',
+                  FOCUS_RING,
+                )}
+              >
+                <Check aria-hidden="true" className="size-[18px]" strokeWidth={1.9} />
+                Confirmar cuota
+              </button>
+            )}
             <button
               type="button"
               onClick={onDelete}

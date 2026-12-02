@@ -175,3 +175,53 @@ describe('groupByCategory', () => {
     expect(groupByCategory([], categories)).toEqual([])
   })
 })
+
+describe('scheduled installments in the activity', () => {
+  const scheduled = makeTransaction({
+    id: 's1',
+    note: 'Heladera',
+    amountCents: 70_000_00,
+    occurredOn: '2026-10-25',
+    installmentPlanId: 'plan',
+    installmentNumber: 2,
+    installmentsTotal: 6,
+    status: 'scheduled',
+  })
+  const current = makeTransaction({
+    id: 'c1',
+    note: 'Heladera',
+    amountCents: 70_000_00,
+    occurredOn: '2999-01-01',
+    installmentPlanId: 'plan',
+    installmentNumber: 1,
+    installmentsTotal: 6,
+    status: 'posted',
+  })
+  const build = (list: ReturnType<typeof makeTransaction>[]) =>
+    buildActivity({
+      transactions: list,
+      transfers: [],
+      filters: { search: '', kind: 'all', categoryId: null, day: null },
+      categoriesById: categories,
+      accountNamesById: new Map(),
+    })
+
+  it('lists a scheduled installment but keeps it out of the day net', () => {
+    const [day] = build([scheduled])
+    expect(day?.entries).toHaveLength(1)
+    expect(day?.netCents).toBe(0)
+    expect(day?.scheduledCents).toBe(70_000_00)
+  })
+
+  it('counts the confirmed current installment as a normal expense, even dated in the future', () => {
+    const [day] = build([current])
+    expect(day?.netCents).toBe(-70_000_00)
+    expect(day?.scheduledCents).toBe(0)
+  })
+
+  it('does not add a scheduled installment to the total of its category group', () => {
+    const [group] = groupByCategory(build([scheduled, current]), categories)
+    expect(group?.count).toBe(2)
+    expect(group?.totalCents).toBe(70_000_00)
+  })
+})

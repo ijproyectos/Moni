@@ -2,7 +2,7 @@ import { expectedIncomeCents } from '@/features/dashboard/domain/dailyAllowance'
 import type { BudgetStatus } from '@/features/budgets/domain/budget'
 import type { Payment } from '@/features/fixedExpenses/domain/fixedExpense'
 import type { SubscriptionCharge } from '@/features/subscriptions/domain/subscription'
-import type { Transaction } from '@/features/transactions/domain/transaction'
+import type { PlanInstallmentRow } from '@/features/cards/domain/plans'
 import type { Cents } from '@/shared/lib/money'
 import { type IsoDate } from '@/shared/lib/month'
 import type { HealthMonthInput } from './healthScore'
@@ -17,8 +17,12 @@ export interface HealthSources {
   months: readonly IsoDate[]
   /** Income and expenses per month, same order; undefined while a month has not loaded. */
   summaries: readonly (MonthFigures | undefined)[]
-  /** Posted movements of the whole window (only the installment ones are used). */
-  transactions: readonly Pick<Transaction, 'kind' | 'status' | 'amountCents' | 'occurredOn' | 'installmentPlanId'>[]
+  /**
+   * Installments of the person's active purchases (never voided), confirmed AND scheduled, whatever their date. The
+   * "Cuotas / ingresos" factor measures what the person has committed to pay in a month, so an installment counts in the
+   * month of its statement closing whether or not it has been confirmed yet.
+   */
+  installments: readonly Pick<PlanInstallmentRow, 'status' | 'amountCents' | 'closingOn'>[]
   fixedPayments: readonly Pick<Payment, 'status' | 'amountCents' | 'paidOn' | 'voidedElsewhere'>[]
   subscriptionCharges: readonly Pick<SubscriptionCharge, 'status' | 'amountCents' | 'dueOn' | 'voidedElsewhere'>[]
   /** True when the person has at least one fixed expense or subscription (even if nothing was paid in a month). */
@@ -39,16 +43,15 @@ export function budgetCompliance(budgets: readonly Pick<BudgetStatus, 'state'>[]
  * Turns what the app already knows into one HealthMonthInput per month:
  *  - income: the month's income; for the current month the expected income (larger of what came in and the average of the
  *    previous months), so a month that has not received its salary yet is not scored as if it had none;
- *  - installments: sum of the installment movements of the month, or null when the window has none;
+ *  - installments: COMMITMENT of the month: sum of the installments (posted or scheduled, not voided) whose statement
+ *    closes in the month, or null when the window has none;
  *  - fixed: fixed-expense payments + subscription charges posted in the month, or null when the person has none;
  *  - budget: share of budgets within their limit.
  * A month whose summary has not loaded yields no input.
  */
 export function buildHealthInputs(src: HealthSources): HealthMonthInput[] {
-  const installmentTx = src.transactions.filter(
-    (t) => t.status === 'posted' && t.kind === 'expense' && t.installmentPlanId !== null,
-  )
-  const hasInstallments = installmentTx.length > 0
+  const installmentRows = src.installments.filter((r) => r.status === 'posted' || r.status === 'scheduled')
+  const hasInstallments = installmentRows.some((r) => src.months.some((m) => inMonth(r.closingOn, m)))
   const out: HealthMonthInput[] = []
   src.months.forEach((month, i) => {
     const figures = src.summaries[i]
@@ -75,7 +78,7 @@ export function buildHealthInputs(src: HealthSources): HealthMonthInput[] {
       incomeCents: income,
       expenseCents: figures.expenseCents,
       installmentsCents: hasInstallments
-        ? installmentTx.filter((t) => inMonth(t.occurredOn, month)).reduce((s, t) => s + t.amountCents, 0)
+        ? installmentRows.filter((r) => inMonth(r.closingOn, month)).reduce((s, r) => s + r.amountCents, 0)
         : null,
       fixedCents: fixed,
       budgetCompliance: budgetCompliance(src.budgets[i]),

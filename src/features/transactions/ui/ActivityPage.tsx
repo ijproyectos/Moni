@@ -5,6 +5,7 @@ import { useAccounts } from '@/features/accounts/api/useAccounts'
 import { useMyGroups } from '@/features/groups/api/useGroups'
 import { useTrips } from '@/features/trips/api/useTrips'
 import { useVoidInstallmentPlan } from '@/features/cards/api/useCards'
+import { ConfirmInstallment, type InstallmentToConfirm } from '@/features/cards/ui/ConfirmInstallment'
 import { useCategories } from '@/features/categories/api/useCategories'
 import { indexCategories } from '@/features/categories/domain/category'
 import { toUserMessage } from '@/shared/lib/errors'
@@ -22,7 +23,7 @@ import {
 import { buildActivity, groupByCategory, type ActivityEntry } from '../domain/activity'
 import type { ActivityPeriod } from '../domain/activityPeriod'
 import { loadActivityView, saveActivityView, type ActivityView } from '../domain/activityView'
-import type { EntryKind } from '../domain/transaction'
+import type { EntryKind, Transaction } from '../domain/transaction'
 import { compareMonths } from '../domain/monthComparison'
 import { calendarDayTotals } from '../domain/transactionQueries'
 import { ActivityScreen } from './ActivityScreen'
@@ -46,8 +47,10 @@ export function ActivityPage() {
   const [categoryId, setCategoryId] = useState<string | null>(null)
   const [selectedDay, setSelectedDay] = useState<IsoDate | null>(null)
   const [view, setView] = useState<ActivityView>(loadActivityView)
+  const [confirming, setConfirming] = useState<InstallmentToConfirm | null>(null)
 
-  const transactions = useTransactions()
+  // Scheduled installments are listed (so they can be confirmed) but never counted: see `buildActivity`.
+  const transactions = useTransactions({ includeScheduled: true })
   const transfers = useTransfers()
   const categories = useCategories(undefined, { includeArchived: true })
   const accounts = useAccounts({ includeArchived: true })
@@ -106,8 +109,8 @@ export function ActivityPage() {
   )
   const groups = useMemo(() => groupByCategory(days, categoriesById), [days, categoriesById])
   const calendarDays = useMemo(
-    () => calendarDayTotals(transactions.data ?? [], month),
-    [transactions.data, month],
+    () => calendarDayTotals(transactions.data ?? [], month, categoryId),
+    [transactions.data, month, categoryId],
   )
   // Spending (or income, when that filter is on) of the month against the previous one up to the same day.
   const comparison = useMemo(
@@ -117,8 +120,9 @@ export function ActivityPage() {
         kind === 'income' ? 'income' : 'expense',
         monthScoped ? month : latestMonth,
         todayIso(),
+        categoryId,
       ),
-    [transactions.data, kind, monthScoped, month, latestMonth],
+    [transactions.data, kind, monthScoped, month, latestMonth, categoryId],
   )
 
   function changeView(next: ActivityView) {
@@ -182,42 +186,57 @@ export function ActivityPage() {
     )
   }
 
+  function startConfirm(tx: Transaction) {
+    if (!tx.installmentNumber) return
+    setConfirming({
+      transactionId: tx.id,
+      description: tx.note?.trim() || 'Compra en cuotas',
+      number: tx.installmentNumber,
+      count: tx.installmentsTotal,
+      amountCents: tx.amountCents,
+    })
+  }
+
   return (
-    <ActivityScreen
-      month={month}
-      monthScoped={monthScoped}
-      period={period}
-      onPeriodChange={(next) => {
-        setPeriod(next)
-        setSelectedDay(null)
-      }}
-      canGoNext={month < latestMonth}
-      onPrevMonth={() => changeMonth(-1)}
-      onNextMonth={() => changeMonth(1)}
-      search={search}
-      onSearchChange={setSearch}
-      kind={kind}
-      onKindChange={setKind}
-      categories={(categories.data ?? []).filter((c) => c.archivedAt === null)}
-      categoriesById={categoriesById}
-      accountNamesById={accountNamesById}
-      groupNamesById={groupNamesById}
-      tripNamesById={tripNamesById}
-      openTransactionId={params.get('mov')}
-      categoryId={categoryId}
-      onCategoryChange={setCategoryId}
-      selectedDay={selectedDay}
-      onSelectDay={setSelectedDay}
-      calendarDays={calendarDays}
-      comparison={comparison}
-      transactions={transactions.data ?? []}
-      days={days}
-      groups={groups}
-      view={view}
-      onViewChange={changeView}
-      noMovements={(transactions.data ?? []).length === 0 && (transfers.data ?? []).length === 0}
-      onEdit={openEdit}
-      onVoid={handleVoid}
-    />
+    <>
+      <ActivityScreen
+        month={month}
+        monthScoped={monthScoped}
+        period={period}
+        onPeriodChange={(next) => {
+          setPeriod(next)
+          setSelectedDay(null)
+        }}
+        canGoNext={month < latestMonth}
+        onPrevMonth={() => changeMonth(-1)}
+        onNextMonth={() => changeMonth(1)}
+        search={search}
+        onSearchChange={setSearch}
+        kind={kind}
+        onKindChange={setKind}
+        categories={(categories.data ?? []).filter((c) => c.archivedAt === null)}
+        categoriesById={categoriesById}
+        accountNamesById={accountNamesById}
+        groupNamesById={groupNamesById}
+        tripNamesById={tripNamesById}
+        openTransactionId={params.get('mov')}
+        categoryId={categoryId}
+        onCategoryChange={setCategoryId}
+        selectedDay={selectedDay}
+        onSelectDay={setSelectedDay}
+        calendarDays={calendarDays}
+        comparison={comparison}
+        transactions={transactions.data ?? []}
+        days={days}
+        groups={groups}
+        view={view}
+        onViewChange={changeView}
+        noMovements={(transactions.data ?? []).length === 0 && (transfers.data ?? []).length === 0}
+        onEdit={openEdit}
+        onConfirmInstallment={startConfirm}
+        onVoid={handleVoid}
+      />
+    {confirming && <ConfirmInstallment target={confirming} onClose={() => setConfirming(null)} />}
+    </>
   )
 }

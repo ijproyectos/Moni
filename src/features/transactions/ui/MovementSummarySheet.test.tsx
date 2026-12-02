@@ -67,6 +67,13 @@ describe('MovementSummarySheet', () => {
     expect(onDelete).toHaveBeenCalled()
   })
 
+  it('a movement paid from savings offers to change the name instead of editing', async () => {
+    const { onEdit, user } = setup(tx({ accountId: null, funding: 'savings' }))
+    expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Cambiar nombre' }))
+    expect(onEdit).toHaveBeenCalled()
+  })
+
   it('a group expense shows the group, who took part and what each one owes; it is managed from the group', () => {
     setup(tx({ kind: 'shared_payment', groupId: 'g1', sharedExpenseId: 'se1', note: 'Asado' }), { groupName: 'IJ Society' })
     expect(screen.getByText('IJ Society')).toBeInTheDocument()

@@ -58,4 +58,57 @@ describe('compareMonths', () => {
     expect(result.previousCents).toBe(50_000)
     expect(result.deltaPct).toBe(100)
   })
+
+  describe('with a category', () => {
+    const FOOD = 'cat-food'
+    const RENT = 'cat-rent'
+    const rows = [
+      tx('2026-11-03', 100_000, { categoryId: FOOD }),
+      tx('2026-11-04', 700_000, { categoryId: RENT }),
+      tx('2026-10-05', 200_000, { categoryId: FOOD }),
+      tx('2026-10-06', 900_000, { categoryId: RENT }),
+      tx('2026-11-05', 40_000, { kind: 'income', categoryId: FOOD }),
+      tx('2026-10-05', 80_000, { kind: 'income', categoryId: FOOD }),
+    ]
+
+    it('sums both months for that category only', () => {
+      const result = compareMonths(rows, 'expense', '2026-11-01', today, FOOD)
+      expect(result.currentCents).toBe(100_000)
+      expect(result.previousCents).toBe(200_000)
+      expect(result.deltaPct).toBe(-50)
+    })
+
+    it('matches the unfiltered result when no category is given', () => {
+      const all = compareMonths(rows, 'expense', '2026-11-01', today)
+      expect(all.currentCents).toBe(800_000)
+      expect(all.previousCents).toBe(1_100_000)
+      expect(compareMonths(rows, 'expense', '2026-11-01', today, null)).toEqual(all)
+    })
+
+    it('is zero in both months for a category without movements, with no percentage', () => {
+      const result = compareMonths(rows, 'expense', '2026-11-01', today, 'cat-empty')
+      expect(result.currentCents).toBe(0)
+      expect(result.previousCents).toBe(0)
+      expect(result.deltaPct).toBeNull()
+    })
+
+    it('respects the kind: income of the same category is separate from its expenses', () => {
+      const income = compareMonths(rows, 'income', '2026-11-01', today, FOOD)
+      expect(income.currentCents).toBe(40_000)
+      expect(income.previousCents).toBe(80_000)
+      expect(income.deltaPct).toBe(-50)
+    })
+
+    it('keeps the day cut for the month in progress', () => {
+      const result = compareMonths(
+        [tx('2026-11-25', 5_000, { categoryId: FOOD }), tx('2026-10-25', 9_000, { categoryId: FOOD })],
+        'expense',
+        '2026-11-01',
+        today,
+        FOOD,
+      )
+      expect(result.currentCents).toBe(0)
+      expect(result.previousCents).toBe(0)
+    })
+  })
 })

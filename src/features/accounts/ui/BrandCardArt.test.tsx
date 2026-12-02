@@ -27,21 +27,23 @@ describe('BrandBadge', () => {
   })
 
   it('otherwise shows the emblem of the entity in the colors of its card', () => {
-    const brand = BANK_CATALOG.find((b) => b.id === 'bbva')
-    const skin = skinForBrandId('bbva')
+    const brand = BANK_CATALOG.find((b) => b.id === 'banco-nacion')
+    const skin = skinForBrandId('banco-nacion')
     if (!brand || !skin) throw new Error('missing fixtures')
     render(<BrandBadge brand={brand} skin={skin} />)
     const badge = screen.getByTestId('brand-badge')
-    expect(badge).toHaveTextContent('BBVA')
+    expect(badge).toHaveTextContent('BNA')
     expect(badge).toHaveStyle({ color: skin.ink })
   })
 
-  it('uses a drawn glyph where the identity has one (Santander, Lemon, ICBC, Naranja X)', () => {
+  it('falls back to a drawn glyph (Santander, Lemon, ICBC, Naranja X) when the logo file is missing', () => {
     for (const id of ['santander', 'lemon', 'icbc', 'naranja-x']) {
       const brand = BANK_CATALOG.find((b) => b.id === id)
       const skin = skinForBrandId(id)
       if (!brand || !skin) throw new Error('missing fixtures')
-      const { container, unmount } = render(<BrandBadge brand={brand} skin={skin} />)
+      const { container, unmount } = render(
+        <BrandBadge brand={{ ...brand, logo: undefined }} skin={skin} />,
+      )
       expect(container.querySelector('[data-testid="brand-badge"] svg')).not.toBeNull()
       unmount()
     }

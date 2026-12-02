@@ -1,27 +1,35 @@
-import { CreditCard, ShoppingBag, Trash2 } from 'lucide-react'
+import { CreditCard, Pencil, ShoppingBag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
 import { formatMonthShortYear, monthNameOf } from '@/shared/lib/dates'
 import { toUserMessage } from '@/shared/lib/errors'
 import { useFormatMoney } from '@/shared/ui/useFormatMoney'
+import { Button } from '@/shared/ui/Button'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import { IconTile, MoniGlyph, OptionRow, Panel, ProgressBar } from '@/shared/ui/kit'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { useToast } from '@/shared/ui/toastContext'
-import { useVoidInstallmentPlan } from '../api/useCards'
+import { useConfirmDueInstallments, useVoidInstallmentPlan } from '../api/useCards'
 import { useInstallmentViews } from '../api/useInstallmentViews'
 import type { InstallmentPlanView } from '../domain/plans'
+import { ConfirmInstallment, type InstallmentToConfirm } from './ConfirmInstallment'
+import { RenameInstallmentPlanSheet } from './RenameInstallmentPlanSheet'
 
 /** Screen 076 — installment purchases of the person's credit cards, from the database. */
 export function InstallmentsPanel() {
   const formatMoney = useFormatMoney()
   const accounts = useAccounts()
   const voidPlan = useVoidInstallmentPlan()
+  const confirmAll = useConfirmDueInstallments()
   const toast = useToast()
   const [voiding, setVoiding] = useState<InstallmentPlanView | null>(null)
   const [voidError, setVoidError] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<InstallmentPlanView | null>(null)
+  const [confirming, setConfirming] = useState<InstallmentToConfirm | null>(null)
+  const [confirmingAll, setConfirmingAll] = useState(false)
+  const [confirmAllError, setConfirmAllError] = useState<string | null>(null)
 
-  const { views, monthlyCents: monthly, isLoading, isError } = useInstallmentViews()
+  const { views, monthlyCents: monthly, dueCount, dueCents, isLoading, isError } = useInstallmentViews()
   const cardNames = new Map((accounts.data ?? []).map((a) => [a.id, a.name]))
 
   const left = views.reduce((sum, v) => sum + v.remainingCents, 0)
@@ -48,6 +56,17 @@ export function InstallmentsPanel() {
     }
   }
 
+  async function confirmAllDue() {
+    try {
+      const count = await confirmAll.mutateAsync(null)
+      toast.show(count === 1 ? 'Cuota confirmada' : `${count} cuotas confirmadas`)
+      setConfirmingAll(false)
+      setConfirmAllError(null)
+    } catch (e) {
+      setConfirmAllError(toUserMessage(e))
+    }
+  }
+
   return (
     <>
       <section className="rounded-[28px] bg-forest p-5 text-cream">
@@ -64,6 +83,26 @@ export function InstallmentsPanel() {
           En total te quedan {formatMoney(left)} por pagar
         </p>
       </section>
+
+      {dueCount > 0 && (
+        <Panel className="flex flex-col gap-2">
+          <p className="text-[16px] leading-6">
+            <strong className="font-extrabold">
+              {dueCount === 1 ? 'Tenés 1 cuota para confirmar' : `Tenés ${dueCount} cuotas para confirmar`}
+            </strong>{' '}
+            ({formatMoney(dueCents)}). Todavía no son parte de tu deuda ni de tu gasto: se suman cuando las
+            confirmás.
+          </p>
+          <Button
+            onClick={() => {
+              setConfirmAllError(null)
+              setConfirmingAll(true)
+            }}
+          >
+            Confirmar todas ({dueCount})
+          </Button>
+        </Panel>
+      )}
 
       {views.length === 0 && (
         <p className="py-4 text-center text-[16px] text-text-muted">
@@ -90,22 +129,61 @@ export function InstallmentsPanel() {
             </span>
           </div>
           <ProgressBar value={c.paid / c.count} className="mt-3" />
+          {(c.dueCount > 0 || c.scheduledCount > 0) && (
+            <p className="mt-2 text-[14px] text-text-muted">
+              {c.dueCount > 0 && (
+                <span className="font-extrabold text-ink">{c.dueCount} por confirmar</span>
+              )}
+              {c.dueCount > 0 && c.scheduledCount > 0 && ' · '}
+              {c.scheduledCount > 0 &&
+                `${c.scheduledCount} ${c.scheduledCount === 1 ? 'programada' : 'programadas'}`}
+            </p>
+          )}
+          {c.nextDue && (
+            <Button
+              variant="secondary"
+              className="mt-2"
+              aria-label={`Confirmar cuota ${c.nextDue.number} de ${c.description}`}
+              onClick={() => {
+                if (!c.nextDue) return
+                setConfirming({
+                  transactionId: c.nextDue.transactionId,
+                  description: c.description,
+                  number: c.nextDue.number,
+                  count: c.count,
+                  amountCents: c.nextDue.amountCents,
+                })
+              }}
+            >
+              Confirmar
+            </Button>
+          )}
           <div className="mt-2 flex items-center justify-between gap-2 text-[15px] font-extrabold">
             <span>
               Cuota {c.paid} de {c.count}
             </span>
             <span>Faltan {formatMoney(c.remainingCents)}</span>
-            <button
-              type="button"
-              aria-label={`Anular ${c.description}`}
-              onClick={() => {
-                setVoidError(null)
-                setVoiding(c)
-              }}
-              className="flex size-11 items-center justify-center rounded-full text-expense"
-            >
-              <Trash2 aria-hidden="true" className="size-5" />
-            </button>
+            <span className="flex items-center">
+              <button
+                type="button"
+                aria-label={`Cambiar nombre de ${c.description}`}
+                onClick={() => setRenaming(c)}
+                className="flex size-11 items-center justify-center rounded-full text-ink"
+              >
+                <Pencil aria-hidden="true" className="size-5" />
+              </button>
+              <button
+                type="button"
+                aria-label={`Anular ${c.description}`}
+                onClick={() => {
+                  setVoidError(null)
+                  setVoiding(c)
+                }}
+                className="flex size-11 items-center justify-center rounded-full text-expense"
+              >
+                <Trash2 aria-hidden="true" className="size-5" />
+              </button>
+            </span>
           </div>
         </Panel>
       ))}
@@ -131,6 +209,27 @@ export function InstallmentsPanel() {
         title="¿Vas a comprar algo en cuotas?"
         subtitle="Compará si te conviene"
       />
+
+      {confirming && <ConfirmInstallment target={confirming} onClose={() => setConfirming(null)} />}
+
+      {confirmingAll && (
+        <ConfirmDialog
+          title={`¿Confirmar ${dueCount === 1 ? '1 cuota' : `${dueCount} cuotas`}?`}
+          message={
+            confirmAllError ??
+            `Se suman a tu deuda y a tu gasto con el monto que cargaste (${formatMoney(dueCents)} en total). Si el banco te cobró otro monto, confirmalas de a una y corregilo.`
+          }
+          confirmLabel="Confirmar"
+          isBusy={confirmAll.isPending}
+          onConfirm={() => void confirmAllDue()}
+          onCancel={() => {
+            setConfirmingAll(false)
+            setConfirmAllError(null)
+          }}
+        />
+      )}
+
+      {renaming && <RenameInstallmentPlanSheet plan={renaming} onClose={() => setRenaming(null)} />}
 
       {voiding && (
         <ConfirmDialog

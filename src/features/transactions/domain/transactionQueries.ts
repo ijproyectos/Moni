@@ -73,10 +73,11 @@ export interface CalendarDayTotal {
   incomeCents: Cents
 }
 
-/** One entry per day of the month (including empty days), for the activity calendar. */
+/** One entry per day of the month (including empty days), for the activity calendar. Optionally one category only. */
 export function calendarDayTotals(
   transactions: readonly Transaction[],
   month: IsoDate,
+  categoryId: string | null = null,
 ): CalendarDayTotal[] {
   const start = monthStart(month)
   const prefix = start.slice(0, 7)
@@ -88,6 +89,7 @@ export function calendarDayTotals(
 
   for (const tx of transactions) {
     if (!countsInStatistics(tx) || !tx.occurredOn.startsWith(prefix)) continue
+    if (categoryId !== null && tx.categoryId !== categoryId) continue
     const day = days[Number(tx.occurredOn.slice(8, 10)) - 1]
     if (!day) continue
     if (tx.kind === 'expense') day.expenseCents += tx.amountCents

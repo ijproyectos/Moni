@@ -210,6 +210,15 @@ describe('available credit', () => {
     )
     expect(availableCredit({ creditLimitCents: 10_000_00, balanceCents: 3_000_00 })).toBe(10_000_00)
   })
+  it('also subtracts the installments still waiting for confirmation', () => {
+    const card = { creditLimitCents: 500_000_00, balanceCents: -110_000_00 }
+    expect(availableCredit(card, 70_000_00)).toBe(320_000_00)
+    expect(availableCredit(card, 0)).toBe(390_000_00)
+    expect(availableCredit({ creditLimitCents: null, balanceCents: 0 }, 70_000_00)).toBeNull()
+    // Scheduled alone (no debt yet) already uses the limit; a negative input is ignored.
+    expect(availableCredit({ creditLimitCents: 100_000_00, balanceCents: 0 }, 60_000_00)).toBe(40_000_00)
+    expect(availableCredit({ creditLimitCents: 100_000_00, balanceCents: 0 }, -5)).toBe(100_000_00)
+  })
 })
 
 describe('transfer data', () => {

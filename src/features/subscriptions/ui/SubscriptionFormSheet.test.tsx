@@ -25,6 +25,11 @@ const update = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const CAT_SUBS = '33333333-3333-4333-8333-333333333333'
 const CAT_FOOD = '44444444-4444-4444-8444-444444444444'
 
+const defaultState = vi.hoisted(() => ({ id: null as string | null }))
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: defaultState.id, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
 vi.mock('@/features/accounts/api/useAccounts', () => ({
   useAccounts: () => ({
     data: [
@@ -74,6 +79,7 @@ describe('SubscriptionFormSheet', () => {
   beforeEach(() => {
     create.mockClear()
     update.mockClear()
+    defaultState.id = null
     rateState.value = { data: undefined, isError: false, fetchStatus: 'idle' }
     pricesState.value = { data: undefined }
   })
@@ -323,6 +329,41 @@ describe('SubscriptionFormSheet', () => {
       await user.type(amount, '20000')
       await user.click(screen.getByRole('button', { name: 'Estándar' }))
       expect(screen.getByLabelText('Monto en pesos')).toHaveValue('20.000')
+    })
+  })
+
+  describe('default account', () => {
+    it('a new subscription starts on the profile default when the form offers it', () => {
+      defaultState.id = 'visa'
+      renderSheet({ kind: 'custom', name: 'Mi club' })
+      expect(screen.getByLabelText('Cuenta o tarjeta')).toHaveValue('visa')
+    })
+
+    it('ignores a default that is archived or not offered, keeping the first account', () => {
+      defaultState.id = 'archived-account'
+      renderSheet({ kind: 'custom', name: 'Mi club' })
+      expect(screen.getByLabelText('Cuenta o tarjeta')).toHaveValue('galicia')
+    })
+
+    it('editing keeps the saved account whatever the default is', () => {
+      defaultState.id = 'visa'
+      const subscription: Subscription = {
+        id: 's1',
+        serviceId: 'netflix',
+        name: 'Netflix',
+        plan: 'Premium',
+        amountCents: 18_000_00,
+        period: 'monthly',
+        nextChargeOn: '2999-01-18',
+        accountId: 'galicia',
+        accountName: 'Galicia',
+        accountKind: 'bank',
+        categoryId: CAT_SUBS,
+        remind: false,
+        status: 'active',
+      }
+      renderSheet({ kind: 'edit', subscription })
+      expect(screen.getByLabelText('Cuenta o tarjeta')).toHaveValue('galicia')
     })
   })
 })

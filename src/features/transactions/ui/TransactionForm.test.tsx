@@ -37,6 +37,12 @@ function setup() {
 }
 
 describe('TransactionForm', () => {
+  it('calls the free text field "Nombre", not "Nota"', () => {
+    setup()
+    expect(screen.getByLabelText('Nombre')).toHaveAttribute('placeholder', 'Ej: Supermercado, alquiler')
+    expect(screen.queryByLabelText('Nota')).toBeNull()
+  })
+
   it('requires an amount and a category', async () => {
     const { onSubmit, user } = setup()
     await user.click(screen.getByRole('button', { name: 'Guardar gasto' }))
@@ -48,7 +54,7 @@ describe('TransactionForm', () => {
   it('submits integer cents with the chosen category and account', async () => {
     const { onSubmit, user } = setup()
     await user.type(screen.getByLabelText('Monto'), '12.500,50')
-    await user.type(screen.getByLabelText('Nota'), 'Almuerzo con el equipo')
+    await user.type(screen.getByLabelText('Nombre'), 'Almuerzo con el equipo')
     await user.click(screen.getByRole('button', { name: 'Comida' }))
     await user.click(screen.getByRole('button', { name: 'Guardar gasto' }))
 
@@ -111,7 +117,7 @@ describe('TransactionForm: phone keyboard', () => {
   it('hides the on-screen keypad while the note (native keyboard) has focus and brings it back after', async () => {
     const { user } = setup()
     expect(screen.getByRole('button', { name: '7' })).toBeInTheDocument()
-    await user.click(screen.getByPlaceholderText(/nota|detalle|Agregar/i))
+    await user.click(screen.getByPlaceholderText(/nombre|ej:|Agregar/i))
     expect(screen.queryByRole('button', { name: '7' })).toBeNull()
     await user.click(screen.getByLabelText('Monto'))
     expect(screen.getByRole('button', { name: '7' })).toBeInTheDocument()
@@ -121,7 +127,65 @@ describe('TransactionForm: phone keyboard', () => {
     const { user } = setup()
     const footer = screen.getByRole('button', { name: 'Guardar gasto' }).parentElement
     expect(footer).toHaveClass('mt-auto')
-    await user.click(screen.getByPlaceholderText(/nota|detalle|Agregar/i))
+    await user.click(screen.getByPlaceholderText(/nombre|ej:|Agregar/i))
     expect(footer).not.toHaveClass('mt-auto')
+  })
+})
+
+const OLD_ID = '33333333-3333-4333-8333-333333333333'
+const VISA_ID = '44444444-4444-4444-8444-444444444444'
+const ARCH_ID = '55555555-5555-4555-8555-555555555555'
+
+describe('TransactionForm: account preselection', () => {
+  const OLD = makeAccount({ id: OLD_ID, name: 'Efectivo' })
+  const VISA = makeAccount({ id: VISA_ID, name: 'Visa', kind: 'credit_card' })
+  const ARCHIVED = makeAccount({ id: ARCH_ID, name: 'Vieja', archivedAt: '2026-01-01T00:00:00Z' })
+
+  function renderWith(props: Partial<Parameters<typeof TransactionForm>[0]>) {
+    const onSubmit = vi.fn()
+    render(
+      <TransactionForm
+        kind="expense"
+        accounts={[OLD, VISA]}
+        categories={categories}
+        isSubmitting={false}
+        submitError={null}
+        onSubmit={onSubmit}
+        onCreateCategory={vi.fn()}
+        {...props}
+      />,
+    )
+    return onSubmit
+  }
+
+  async function submittedAccount(onSubmit: ReturnType<typeof vi.fn>) {
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Monto'), '100')
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    await user.click(screen.getByRole('button', { name: 'Guardar gasto' }))
+    return (onSubmit.mock.calls[0]?.[0] as { accountId: string }).accountId
+  }
+
+  it('starts on the default account instead of the oldest one', async () => {
+    const onSubmit = renderWith({ defaultAccountId: VISA_ID })
+    expect(await submittedAccount(onSubmit)).toBe(VISA_ID)
+  })
+
+  it('falls back to the oldest account without a default', async () => {
+    const onSubmit = renderWith({})
+    expect(await submittedAccount(onSubmit)).toBe(OLD_ID)
+  })
+
+  it('ignores an archived default', async () => {
+    const onSubmit = renderWith({ accounts: [ARCHIVED, OLD, VISA], defaultAccountId: ARCH_ID })
+    expect(await submittedAccount(onSubmit)).toBe(OLD_ID)
+  })
+
+  it('keeps the draft account over the default', async () => {
+    const onSubmit = renderWith({
+      defaultAccountId: VISA_ID,
+      draft: { amount: '', note: '', categoryId: '', accountId: OLD_ID, occurredOn: '2026-12-01' },
+    })
+    expect(await submittedAccount(onSubmit)).toBe(OLD_ID)
   })
 })

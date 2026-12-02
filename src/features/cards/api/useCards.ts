@@ -5,11 +5,14 @@ import { dashboardKeys } from '@/features/dashboard/api/queryKeys'
 import { transactionKeys } from '@/features/transactions/api/queryKeys'
 import type { IsoDate } from '@/shared/lib/month'
 import {
+  confirmDueInstallments,
+  confirmInstallment,
   createInstallmentPurchase,
   getCardOverview,
   listInstallmentPlanRows,
   listStatementItems,
   listUnstatementedItems,
+  renameInstallmentPlan,
   voidInstallmentPlan,
   type InstallmentPurchaseInput,
 } from './cardsRepository'
@@ -51,7 +54,12 @@ export function useInstallmentPlanRows() {
   })
 }
 
-// A plan changes debt, balances, month reports and the movement list: all of it goes stale.
+/**
+ * A plan (or the confirmation of one of its installments) changes debt, balances, month reports and the movement list: all
+ * of it goes stale. The three prefixes cover everything that reads money: `accountKeys.all` (balances, card overviews,
+ * statements, plan views, card commitments, notification inputs), `dashboardKeys.all` (month/period summaries, budgets,
+ * daily allowance, health inputs) and `transactionKeys.all` (every movement list).
+ */
 function useInvalidateMoney() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
@@ -75,6 +83,34 @@ export function useVoidInstallmentPlan() {
   const invalidate = useInvalidateMoney()
   return useMutation({
     mutationFn: (planId: string) => voidInstallmentPlan(planId),
+    onSuccess: invalidate,
+  })
+}
+
+export function useRenameInstallmentPlan() {
+  const invalidate = useInvalidateMoney()
+  return useMutation({
+    mutationFn: ({ planId, name }: { planId: string; name: string }) =>
+      renameInstallmentPlan(planId, name),
+    onSuccess: invalidate,
+  })
+}
+
+/** Confirms one due installment, optionally with a corrected amount (cents; null keeps the registered one). */
+export function useConfirmInstallment() {
+  const invalidate = useInvalidateMoney()
+  return useMutation({
+    mutationFn: ({ transactionId, amountCents }: { transactionId: string; amountCents: number | null }) =>
+      confirmInstallment(transactionId, amountCents),
+    onSuccess: invalidate,
+  })
+}
+
+/** Confirms every due installment with its registered amount (of one plan when `planId` is given). Resolves the count. */
+export function useConfirmDueInstallments() {
+  const invalidate = useInvalidateMoney()
+  return useMutation({
+    mutationFn: (planId: string | null = null) => confirmDueInstallments(planId),
     onSuccess: invalidate,
   })
 }

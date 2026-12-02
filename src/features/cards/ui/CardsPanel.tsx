@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import mascotAssistant from '@/assets/mascot/personaje_asistente.svg'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useCardCommitments } from '@/features/accounts/api/useCardCommitments'
+import { commitmentOf } from '@/features/accounts/domain/cardCommitments'
 import {
   availableCredit,
   cardDebtOf,
@@ -63,11 +65,17 @@ function Bars({ card, onEdit }: { card: Account; onEdit: () => void }) {
   const overview = useCardOverview(card.id)
   const income = useExpectedIncome()
   const statements = overview.data?.statements ?? []
-  const { bars } = useStatementBars(card.id, statements)
+  const { bars } = useStatementBars(
+    card.id,
+    statements,
+    overview.data?.scheduledByStatement,
+    card.dueDay ?? overview.data?.dueDay ?? null,
+  )
   const next = nextStatement(statements)
   const ceiling = cardCeilingCents(income.incomeCents)
   const first = bars[0]
-  const max = Math.max(1, ceiling ?? 0, ...bars.map((b) => b.totalCents))
+  const max = Math.max(1, ceiling ?? 0, ...bars.map((b) => b.totalCents + b.scheduledCents))
+  const hasScheduledBars = bars.some((b) => b.scheduledCents > 0)
   const over = ceiling !== null && first ? first.totalCents - ceiling : 0
   const tip = purchaseTip(card.closingDay ?? overview.data?.closingDay ?? null, card.dueDay ?? overview.data?.dueDay ?? null, todayIso())
   const hasClosingDay = (card.closingDay ?? overview.data?.closingDay ?? null) !== null
@@ -86,17 +94,22 @@ function Bars({ card, onEdit }: { card: Account; onEdit: () => void }) {
               Cargar el día de cierre
             </Button>
           </div>
-        ) : next && first ? (
+        ) : first ? (
           <>
             <div>
               <Kicker className="font-medium">
-                Próximo resumen{next.dueOn ? ` · vence ${formatDayMonth(next.dueOn)}` : ''}
+                Próximo resumen{(next?.dueOn ?? first.dueOn) ? ` · vence ${formatDayMonth((next?.dueOn ?? first.dueOn) as string)}` : ''}
               </Kicker>
               <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <AmountDisplay
                   cents={first.totalCents}
                   className="text-[34px] font-semibold leading-[1.05] tracking-[-0.035em]"
                 />
+                {first.scheduledCents > 0 && (
+                  <span className="whitespace-nowrap rounded-full bg-gold/60 px-[9px] py-[3px] text-[12px] font-semibold text-[#2F3A24]">
+                    + <AmountDisplay cents={first.scheduledCents} /> por confirmar
+                  </span>
+                )}
                 {over > 0 && (
                   <span className="whitespace-nowrap rounded-full bg-warn-bg px-[9px] py-[3px] text-[12px] font-semibold text-warn-ink">
                     +<AmountDisplay cents={over} /> sobre la referencia
@@ -107,7 +120,10 @@ function Bars({ card, onEdit }: { card: Account; onEdit: () => void }) {
             <div
               role="img"
               aria-label={`Próximos ${bars.length} resúmenes: ${bars
-                .map((b) => `${monthLabel(b)} ${formatMoney(b.totalCents)}`)
+                .map(
+                  (b) =>
+                    `${monthLabel(b)} ${formatMoney(b.totalCents)}${b.scheduledCents > 0 ? `, más ${formatMoney(b.scheduledCents)} por confirmar` : ''}`,
+                )
                 .join(', ')}`}
               className="relative grid h-24 items-end gap-3.5 px-1.5"
               style={{ gridTemplateColumns: `repeat(${Math.max(bars.length, 1)}, minmax(0, 1fr))` }}
@@ -121,7 +137,7 @@ function Bars({ card, onEdit }: { card: Account; onEdit: () => void }) {
                 />
               )}
               {bars.map((b) => {
-                const height = Math.max(4, Math.round((b.totalCents / max) * BAR_AREA))
+                const height = Math.max(4, Math.round(((b.totalCents + b.scheduledCents) / max) * BAR_AREA))
                 return (
                   <div
                     key={b.closingOn}
@@ -131,6 +147,13 @@ function Bars({ card, onEdit }: { card: Account; onEdit: () => void }) {
                   >
                     <span className="bg-[#8FD6AE] dark:bg-mint-ink/50" style={{ flex: `${b.otherCents} 1 0` }} />
                     <span className="bg-mint" style={{ flex: `${b.installmentsCents} 1 0` }} />
+                    {b.scheduledCents > 0 && (
+                      <span
+                        data-testid="scheduled-segment"
+                        className="border-2 border-dashed border-mint bg-transparent"
+                        style={{ flex: `${b.scheduledCents} 1 0` }}
+                      />
+                    )}
                   </div>
                 )
               })}
@@ -155,6 +178,12 @@ function Bars({ card, onEdit }: { card: Account; onEdit: () => void }) {
                 <span aria-hidden="true" className="size-[9px] rounded-[3px] bg-[#8FD6AE] dark:bg-mint-ink/50" />
                 Consumos y fijos
               </span>
+              {hasScheduledBars && (
+                <span className="flex items-center gap-[5px]">
+                  <span aria-hidden="true" className="size-[9px] rounded-[3px] border-[1.5px] border-dashed border-mint" />
+                  Por confirmar (no es deuda todavía)
+                </span>
+              )}
               {ceiling !== null && (
                 <span className="flex items-center gap-[5px]">
                   <span aria-hidden="true" className="w-3 border-t-[1.5px] border-dashed border-bad-ink" />
@@ -187,6 +216,33 @@ function Bars({ card, onEdit }: { card: Account; onEdit: () => void }) {
   )
 }
 
+/** Top of the card detail: installments whose statement closed and wait for the person's confirmation. */
+function DuePrompt({ accountId }: { accountId: string }) {
+  const overview = useCardOverview(accountId)
+  const formatMoney = useFormatMoney()
+  const count = overview.data?.scheduledDueCount ?? 0
+  if (count === 0) return null
+  return (
+    <section
+      aria-label="Cuotas para confirmar"
+      className="flex items-center justify-between gap-3 rounded-[22px] bg-gold px-4 py-3 text-[#2F3A24]"
+    >
+      <p className="text-[14.5px] font-medium leading-5">
+        <strong className="font-extrabold">
+          {count === 1 ? 'Tenés 1 cuota para confirmar' : `Tenés ${count} cuotas para confirmar`}
+        </strong>{' '}
+        ({formatMoney(overview.data?.scheduledDueTotalCents ?? 0)}). Todavía no son parte de tu deuda.
+      </p>
+      <Link
+        to="/cuentas?tab=cuotas"
+        className={cn('shrink-0 text-[14px] font-extrabold underline', FOCUS_RING)}
+      >
+        Confirmarlas
+      </Link>
+    </section>
+  )
+}
+
 function ActiveInstallments() {
   const accounts = useAccounts()
   const { views } = useInstallmentViews()
@@ -208,6 +264,7 @@ function ActiveInstallments() {
               <div className="text-[12px] text-text-muted">
                 {names.get(v.accountId) ?? 'Tarjeta'} · cuota {v.paid}/{v.count} · termina{' '}
                 {formatMonthShortYear(v.endsOn).split(' de ')[0]}
+                {v.dueCount > 0 && ` · ${v.dueCount} por confirmar`}
               </div>
             </div>
             <AmountDisplay cents={v.installmentCents} className="text-[15px] font-medium" />
@@ -233,6 +290,7 @@ export function CardsPanel({
   const formatMoney = useFormatMoney()
   const accounts = useAccounts()
   const { openNew } = useMovementSheet()
+  const commitments = useCardCommitments()
   const cards = (accounts.data ?? []).filter(isCreditCard)
   const [selected, setSelected] = useState<string | null>(null)
 
@@ -260,7 +318,7 @@ export function CardsPanel({
 
   const card = cards.find((c) => c.id === selected) ?? cards[0]
   if (!card) return null
-  const credit = availableCredit(card)
+  const credit = availableCredit(card, commitmentOf(commitments.byAccount, card.id).scheduledCents)
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -276,6 +334,8 @@ export function CardsPanel({
           <CardTab key={c.id} card={c} active={c.id === card.id} onSelect={() => setSelected(c.id)} />
         ))}
       </div>
+
+      <DuePrompt accountId={card.id} />
 
       <Bars card={card} onEdit={() => onEdit(card)} />
 

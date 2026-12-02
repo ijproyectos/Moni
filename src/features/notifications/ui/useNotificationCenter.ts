@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 import { usePlanAccess } from '@/features/plus/api/usePlanAccess'
+import { useCardCommitments } from '@/features/accounts/api/useCardCommitments'
 import { useAuth } from '@/features/auth/api/authContext'
 import { useBudgetStatus } from '@/features/budgets/api/useBudgets'
 import { debtKeys } from '@/features/debts/api/queryKeys'
@@ -59,6 +60,7 @@ export function useNotificationCenter() {
   const notices = useNotices()
   const subscriptions = useSubscriptions()
   const budgets = useBudgetStatus(today)
+  const commitments = useCardCommitments()
   const { prefs } = useCenterPrefs()
   const reads = useQuery({ queryKey: centerKeys.reads(user?.id), enabled: Boolean(user), queryFn: listCenterReads, retry: false })
   const [local, setLocal] = useState(() => loadLocal(user?.id))
@@ -69,6 +71,15 @@ export function useNotificationCenter() {
   const effective = prefs ?? DEFAULT_CENTER_PREFS
   const smart = usePlanAccess().canUse('smart_notices')
 
+  // Installments waiting for confirmation, over every card: not Plus-gated (it asks the person to act on their money).
+  const installmentsToConfirm = useMemo(() => {
+    const cards = [...commitments.byAccount.values()]
+    return {
+      count: cards.reduce((sum, c) => sum + c.dueCount, 0),
+      totalCents: cards.reduce((sum, c) => sum + c.dueCents, 0),
+    }
+  }, [commitments.byAccount])
+
   const items = useMemo<CenterItem[]>(
     () =>
       buildCenterItems({
@@ -77,14 +88,17 @@ export function useNotificationCenter() {
         subscriptions: subscriptions.data?.subscriptions ?? [],
         charges: subscriptions.data?.charges ?? [],
         budgets: budgets.data ?? [],
+        installmentsToConfirm,
         show: {
           // Smart notices (upcoming payments, price rises, category limits) are Moni Plus; Free keeps the notices of groups.
           paymentsDue: smart && effective.paymentsDue,
           priceChanges: smart && effective.priceChanges,
           budgets: smart && effective.budgets,
+          // Reuses the "próximos pagos" preference: a new key would need a migration.
+          installmentsDue: effective.paymentsDue,
         },
       }).filter((i) => !hidden.has(i.key)),
-    [today, notices.data, subscriptions.data, budgets.data, smart, effective.paymentsDue, effective.priceChanges, effective.budgets, hidden],
+    [today, notices.data, subscriptions.data, budgets.data, smart, effective.paymentsDue, effective.priceChanges, effective.budgets, installmentsToConfirm, hidden],
   )
 
   const refresh = useCallback(

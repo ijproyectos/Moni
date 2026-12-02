@@ -34,6 +34,20 @@ const rawOverviewSchema = z.object({
       status: z.enum(['paid', 'billed', 'open', 'future']),
     }),
   ),
+  // Added by migration 20261226000000. Optional so an older function version (without them) still parses: zero defaults.
+  scheduled_total: cents.optional(),
+  scheduled_due_total: cents.optional(),
+  scheduled_due_count: z.number().optional(),
+  scheduled_by_statement: z
+    .array(
+      z.object({
+        closing_on: z.string(),
+        amount: cents,
+        count: z.number(),
+        due: z.boolean(),
+      }),
+    )
+    .optional(),
 })
 
 /** Where a statement stands: paid, billed (closed and unpaid), the one in progress, or still to come. */
@@ -55,6 +69,15 @@ export interface Statement {
   status: StatementStatus
 }
 
+/** Installments of one statement that are still waiting for the person's confirmation. */
+export interface ScheduledStatement {
+  closingOn: IsoDate
+  amountCents: Cents
+  count: number
+  /** The closing date has arrived: they can be confirmed now. */
+  due: boolean
+}
+
 export interface CardOverview {
   accountId: string
   configured: boolean
@@ -71,8 +94,18 @@ export interface CardOverview {
   debtTotalCents: Cents
   /** Credit beyond the whole debt. */
   inFavorCents: Cents
-  /** Limit minus total debt; null without a limit, negative when over it. */
+  /** Limit minus total debt minus scheduled installments; null without a limit, negative when over it. */
   availableCents: Cents | null
+  /**
+   * Installments not confirmed yet ("por confirmar"): NOT part of `debtTotalCents`, statements or spending, but they do
+   * reduce `availableCents` because the purchase already uses the limit. 0 when none (or on an older database function).
+   */
+  scheduledTotalCents: Cents
+  /** The part of them whose statement already closed: ready to confirm. */
+  scheduledDueTotalCents: Cents
+  scheduledDueCount: number
+  /** Scheduled amount by statement closing date, ascending. */
+  scheduledByStatement: ScheduledStatement[]
   nextClosingOn: IsoDate | null
   nextDueOn: IsoDate | null
   statements: Statement[]
@@ -93,6 +126,15 @@ export function parseCardOverview(payload: unknown): CardOverview | null {
     debtTotalCents: raw.debt_total,
     inFavorCents: raw.in_favor,
     availableCents: raw.available,
+    scheduledTotalCents: raw.scheduled_total ?? 0,
+    scheduledDueTotalCents: raw.scheduled_due_total ?? 0,
+    scheduledDueCount: raw.scheduled_due_count ?? 0,
+    scheduledByStatement: (raw.scheduled_by_statement ?? []).map((s) => ({
+      closingOn: s.closing_on,
+      amountCents: s.amount,
+      count: s.count,
+      due: s.due,
+    })),
     nextClosingOn: raw.next_closing_on,
     nextDueOn: raw.next_due_on,
     statements: raw.statements.map((s) => ({

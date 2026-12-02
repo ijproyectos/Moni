@@ -14,6 +14,8 @@ export type TransactionKind =
   | 'adjustment_out'
   | 'opening_in'
 export type RowStatus = 'posted' | 'voided'
+/** Transactions also have 'scheduled': a later installment of a card plan, waiting to be confirmed (migration 20261226000000). */
+export type TransactionStatus = RowStatus | 'scheduled'
 /** 'casa' is the old name of 'hogar': the database no longer stores it, but old data and caches may still carry it. */
 export type GroupKind = 'casa' | 'hogar' | 'viaje' | 'pareja' | 'amigos'
 export type GroupRole = 'owner' | 'member'
@@ -35,6 +37,8 @@ export interface Database {
           notifications_opt_in?: boolean | null
           /** Migration 20261206000000: whether the guided tour was completed or skipped (null = not seen). */
           guide_status?: 'completed' | 'skipped' | null
+          /** Migration 20261225000000: account new movements start on. Read-only for the client; written through set_default_account. */
+          default_account_id?: string | null
           created_at: string
           updated_at: string
         }
@@ -146,7 +150,7 @@ export interface Database {
           amount: number
           occurred_on: string
           note: string | null
-          status: RowStatus
+          status: TransactionStatus
           voided_at: string | null
           shared_expense_id: string | null
           settlement_id: string | null
@@ -161,6 +165,8 @@ export interface Database {
           installment_plan_id?: string | null
           installment_number?: number | null
           installments_total?: number | null
+          /** Amount originally registered for a plan installment, kept when the person corrects it while confirming (migration 20261226000000). */
+          planned_amount?: number | null
           /** Personal trip this expense belongs to (migration 20261109000000). */
           trip_id?: string | null
           /** Amount as typed when loaded in a foreign currency; `amount` holds the ARS equivalent (migration 20261121000000). */
@@ -202,7 +208,7 @@ export interface Database {
           amount?: number
           occurred_on?: string
           note?: string | null
-          status?: RowStatus
+          status?: TransactionStatus
           trip_id?: string | null
           trip_category?: string | null
           booking_id?: string | null
@@ -843,6 +849,17 @@ export interface Database {
         }
         Relationships: []
       }
+      /** Migration 20261226000000: one row per credit card of the caller. */
+      card_scheduled_commitments: {
+        Row: {
+          account_id: string
+          scheduled_total: number
+          scheduled_count: number
+          due_total: number
+          due_count: number
+        }
+        Relationships: []
+      }
     }
     Functions: {
       complete_onboarding: {
@@ -992,6 +1009,10 @@ export interface Database {
         Args: { p_keys: string[] }
         Returns: undefined
       }
+      set_default_account: {
+        Args: { p_account_id: string | null }
+        Returns: undefined
+      }
       set_guide_status: {
         Args: { p_status: string }
         Returns: undefined
@@ -1128,8 +1149,22 @@ export interface Database {
         }
         Returns: string
       }
+      rename_installment_plan: {
+        Args: { p_plan_id: string; p_description: string }
+        Returns: string
+      }
       void_installment_plan: {
         Args: { p_plan: string }
+        Returns: number
+      }
+      /** Migration 20261226000000. Returns { id, amount, status, planned_amount }. */
+      confirm_installment: {
+        Args: { p_transaction_id: string; p_amount?: number | null }
+        Returns: Json
+      }
+      /** Migration 20261226000000. Returns how many installments were confirmed. */
+      confirm_due_installments: {
+        Args: { p_plan_id?: string | null }
         Returns: number
       }
       get_card_overview: {

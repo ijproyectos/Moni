@@ -36,23 +36,23 @@ const b = (
 
 /** Order of the chips in "Agregar rápido". Static: nothing here comes from the person or the database. */
 export const BANK_CATALOG: readonly BankBrand[] = [
-  b('uala', 'Ualá', 'wallet', '#3D3BF3', 'UA'),
-  b('cuenta-dni', 'Cuenta DNI', 'wallet', '#00A650', 'DNI'),
-  b('brubank', 'Brubank', 'wallet', '#6C2DF2', 'BR'),
-  b('lemon', 'Lemon', 'wallet', '#00C853', 'LE'),
-  b('naranja-x', 'Naranja X', 'wallet', '#FF6200', 'NX'),
-  b('bbva', 'BBVA', 'bank', '#004481', 'BB'),
+  b('uala', 'Ualá', 'wallet', '#3D3BF3', 'UA', 'uala'),
+  b('cuenta-dni', 'Cuenta DNI', 'wallet', '#00A650', 'DNI', 'cuentadni'),
+  b('brubank', 'Brubank', 'wallet', '#6C2DF2', 'BR', 'brubank'),
+  b('lemon', 'Lemon', 'wallet', '#00C853', 'LE', 'lemon'),
+  b('naranja-x', 'Naranja X', 'wallet', '#FF6200', 'NX', 'naranjax'),
+  b('bbva', 'BBVA', 'bank', '#004481', 'BB', 'bbva'),
   b('banco-nacion', 'Banco Nación', 'bank', '#00529B', 'BN'),
   b('macro', 'Macro', 'bank', '#1B3F94', 'MA'),
-  b('icbc', 'ICBC', 'bank', '#C4161C', 'IC'),
+  b('icbc', 'ICBC', 'bank', '#C4161C', 'IC', 'icbc'),
   b('hsbc', 'HSBC', 'bank', '#DB0011', 'HS', 'hsbc'),
   b('banco-provincia', 'Banco Provincia', 'bank', '#00863D', 'BP'),
   b('visa', 'Visa', 'credit_card', '#1A1F71', 'VI', 'visa'),
   b('mastercard', 'Mastercard', 'credit_card', '#EB001B', 'MC', 'mastercard'),
   b('amex', 'Amex', 'credit_card', '#2E77BC', 'AX', 'americanexpress'),
   b('mercado-pago', 'Mercado Pago', 'wallet', '#00B1EA', 'MP', 'mercadopago'),
-  b('galicia', 'Galicia', 'bank', '#F36F21', 'GA'),
-  b('santander', 'Santander', 'bank', '#EC0000', 'SA'),
+  b('galicia', 'Galicia', 'bank', '#F36F21', 'GA', 'galicia'),
+  b('santander', 'Santander', 'bank', '#EC0000', 'SA', 'santander'),
 ]
 
 /** The brands offered in "Agregar rápido": banks and wallets (no credit cards), in the owner order. */

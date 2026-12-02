@@ -7,6 +7,11 @@ import type { Category } from '@/features/categories/domain/category'
 import { MovementSheetContext } from './movementSheetContext'
 import { QuickAdd } from './QuickAdd'
 
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const ACCOUNT_ID = '11111111-1111-4111-8111-111111111111'
 const FOOD_ID = '22222222-2222-4222-8222-222222222222'
 

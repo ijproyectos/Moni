@@ -55,6 +55,10 @@ describe('installmentPlanToAmortizableDebt', () => {
       remainingBalancePesos: 90_000,
       nextDueOn: '2026-12-10',
       nextInstallmentAmountPesos: 30_000,
+      nextInstallmentConfirmed: true,
+      confirmedRemainingPesos: 90_000,
+      unconfirmedRemainingPesos: 0,
+      unconfirmedInstallments: 0,
       monthlyInterestCostPesos: null,
     }
     expect(installmentPlanToAmortizableDebt(plan)).toEqual({
@@ -75,6 +79,10 @@ describe('installmentPlanToAmortizableDebt', () => {
       remainingBalancePesos: 0,
       nextDueOn: null,
       nextInstallmentAmountPesos: null,
+      nextInstallmentConfirmed: null,
+      confirmedRemainingPesos: 0,
+      unconfirmedRemainingPesos: 0,
+      unconfirmedInstallments: 0,
       monthlyInterestCostPesos: null,
     }
     expect(installmentPlanToAmortizableDebt(plan)).toBeNull()

@@ -1,5 +1,8 @@
 import {
   addsToBalance,
+  countsInStatistics,
+  isConfirmable,
+  isScheduled,
   signedAmount,
   transactionFormSchema,
   transferFormSchema,
@@ -75,5 +78,33 @@ describe('addsToBalance', () => {
     for (const kind of ['expense', 'shared_payment', 'settlement_out', 'adjustment_out']) {
       expect(addsToBalance(kind)).toBe(false)
     }
+  })
+})
+
+describe('scheduled installments', () => {
+  const plan = { installmentPlanId: 'plan', installmentNumber: 2, installmentsTotal: 6 }
+
+  it('is scheduled by status only, never by date', () => {
+    expect(isScheduled(makeTransaction({ ...plan, status: 'scheduled', occurredOn: '2999-01-01' }))).toBe(true)
+    expect(isScheduled(makeTransaction({ ...plan, status: 'scheduled', occurredOn: '2020-01-01' }))).toBe(true)
+    // The current installment is posted and dated in the future: a real, confirmed charge.
+    expect(isScheduled(makeTransaction({ ...plan, status: 'posted', occurredOn: '2999-01-01' }))).toBe(false)
+    expect(isScheduled(makeTransaction({ status: 'voided' }))).toBe(false)
+  })
+
+  it('a posted future installment counts as usual; a scheduled one never counts', () => {
+    const posted = makeTransaction({ ...plan, status: 'posted', occurredOn: '2999-01-01', amountCents: 7_000 })
+    const scheduled = makeTransaction({ ...plan, status: 'scheduled', amountCents: 7_000 })
+    expect(countsInStatistics(posted)).toBe(true)
+    expect(signedAmount(posted)).toBe(-7_000)
+    expect(countsInStatistics(scheduled)).toBe(false)
+    expect(signedAmount(scheduled)).toBe(0)
+  })
+
+  it('can be confirmed once its statement closing date has arrived', () => {
+    const row = makeTransaction({ ...plan, status: 'scheduled', statementClosingOn: '2026-11-15', occurredOn: '2026-11-15' })
+    expect(isConfirmable(row, '2026-11-14')).toBe(false)
+    expect(isConfirmable(row, '2026-11-15')).toBe(true)
+    expect(isConfirmable({ ...row, status: 'posted' }, '2026-12-01')).toBe(false)
   })
 })

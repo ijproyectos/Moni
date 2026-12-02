@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   CalendarDays,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -15,7 +16,7 @@ import type { Category } from '@/features/categories/domain/category'
 import { formatLongDay, formatMonthYear, formatRelativeDay, monthNameOf } from '@/shared/lib/dates'
 import { convertArsCents } from '@/shared/lib/exchangeRates'
 import { formatMoney } from '@/shared/lib/money'
-import { monthStart, todayIso, type IsoDate } from '@/shared/lib/month'
+import { argentinaTodayIso, monthStart, todayIso, type IsoDate } from '@/shared/lib/month'
 import { AmountDisplay } from '@/shared/ui/AmountDisplay'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
@@ -40,6 +41,8 @@ import {
   groupKindLabel,
   isAdjustment,
   isOpening,
+  isSavingsFunded,
+  isConfirmable,
   isScheduled,
   type EntryKind,
   type Transaction,
@@ -89,6 +92,8 @@ interface ActivityScreenProps {
   /** True when there are no movements at all (distinct from "filters match nothing"). */
   noMovements: boolean
   onEdit: (transaction: Transaction) => void
+  /** Opens the confirmation of a due scheduled installment. Without it the rows offer no "Confirmar". */
+  onConfirmInstallment?: (transaction: Transaction) => void
   /** Voids a movement or transfer; rejects with a user-safe message on failure. */
   onVoid: (entry: ActivityEntry) => Promise<void>
 }
@@ -118,10 +123,7 @@ const ROUND_BUTTON = cn(
   'flex size-11 items-center justify-center rounded-full bg-card text-ink',
   FOCUS_RING,
 )
-const SMALL_PILL = cn(
-  'rounded-full px-3 py-1 text-[12px] font-medium',
-  FOCUS_RING,
-)
+const SMALL_PILL = cn('rounded-full px-3 py-1 text-[12px] font-medium', FOCUS_RING)
 
 /** "−13% · gastás menos": tone and words follow the kind (spending less is good, earning less is not). */
 function changeChip(c: MonthComparison): { text: string; className: string } | null {
@@ -129,27 +131,47 @@ function changeChip(c: MonthComparison): { text: string; className: string } | n
   const sign = c.deltaPct > 0 ? '+' : c.deltaPct < 0 ? '−' : ''
   const pct = `${sign}${Math.abs(c.deltaPct)}%`
   const expense = c.kind === 'expense'
-  if (c.deltaPct === 0) return { text: '0% · igual que el mes pasado', className: 'bg-ok-bg text-ok-ink' }
+  if (c.deltaPct === 0)
+    return { text: '0% · igual que el mes pasado', className: 'bg-ok-bg text-ok-ink' }
   const more = c.deltaPct > 0
   const good = expense ? !more : more
-  const words = expense ? (more ? 'gastás más' : 'gastás menos') : more ? 'ingresás más' : 'ingresás menos'
-  return { text: `${pct} · ${words}`, className: good ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink' }
+  const words = expense
+    ? more
+      ? 'gastás más'
+      : 'gastás menos'
+    : more
+      ? 'ingresás más'
+      : 'ingresás menos'
+  return {
+    text: `${pct} · ${words}`,
+    className: good ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink',
+  }
 }
 
-function ComparisonCard({ comparison }: { comparison: MonthComparison }) {
+function ComparisonCard({
+  comparison,
+  categoryName,
+}: {
+  comparison: MonthComparison
+  /** Set when a category filter is on: the card then compares only that category. */
+  categoryName?: string
+}) {
   const chip = changeChip(comparison)
   const largest = Math.max(comparison.currentCents, comparison.previousCents, 1)
   const inProgress = comparison.currentMonth === monthStart(todayIso())
   const label = comparison.kind === 'income' ? 'Ingresos' : 'Gastos'
+  const emptyCategory =
+    categoryName !== undefined && comparison.currentCents === 0 && comparison.previousCents === 0
+  const title = categoryName ? `${label} · ${categoryName}` : label
   const widthOf = (cents: number) => `${(cents / largest) * 87}%`
   return (
     <section
-      aria-label={`${label}: ${shortMonth(comparison.currentMonth)} contra ${shortMonth(comparison.previousMonth)}`}
+      aria-label={`${title}: ${shortMonth(comparison.currentMonth)} contra ${shortMonth(comparison.previousMonth)}`}
       className="flex flex-col gap-2.5 rounded-[26px] bg-card px-4 py-3.5"
     >
       <div className="flex items-center justify-between gap-2">
         <Kicker as="h2" className="font-medium">
-          {`${label} · ${shortMonth(comparison.currentMonth)} vs ${shortMonth(comparison.previousMonth)}`}
+          {`${title} · ${shortMonth(comparison.currentMonth)} vs ${shortMonth(comparison.previousMonth)}`}
         </Kicker>
         {chip && (
           <span
@@ -162,29 +184,43 @@ function ComparisonCard({ comparison }: { comparison: MonthComparison }) {
           </span>
         )}
       </div>
-      <div className="grid grid-cols-[34px_1fr_auto] items-center gap-x-2.5 gap-y-2.5 text-[13px]">
-        <span className="text-text-muted">{capitalized(shortMonth(comparison.currentMonth))}</span>
-        <div className="h-3 overflow-hidden rounded-full bg-line">
-          <span
-            aria-hidden="true"
-            className="block h-full rounded-full bg-mint"
-            style={{ width: widthOf(comparison.currentCents) }}
-          />
+      {emptyCategory ? (
+        <p className="text-[13px] text-text-muted">
+          {comparison.kind === 'income'
+            ? 'Sin ingresos en esta categoría'
+            : 'Sin gastos en esta categoría'}
+        </p>
+      ) : (
+        <div className="grid grid-cols-[34px_1fr_auto] items-center gap-x-2.5 gap-y-2.5 text-[13px]">
+          <span className="text-text-muted">
+            {capitalized(shortMonth(comparison.currentMonth))}
+          </span>
+          <div className="h-3 overflow-hidden rounded-full bg-line">
+            <span
+              aria-hidden="true"
+              className="block h-full rounded-full bg-mint"
+              style={{ width: widthOf(comparison.currentCents) }}
+            />
+          </div>
+          <AmountDisplay cents={comparison.currentCents} className="font-semibold" />
+          <span className="text-text-muted">
+            {capitalized(shortMonth(comparison.previousMonth))}
+          </span>
+          <div className="h-3 overflow-hidden rounded-full bg-line">
+            <span
+              aria-hidden="true"
+              className="block h-full rounded-full bg-mint-soft"
+              style={{ width: widthOf(comparison.previousCents) }}
+            />
+          </div>
+          <AmountDisplay cents={comparison.previousCents} className="font-medium text-text-muted" />
         </div>
-        <AmountDisplay cents={comparison.currentCents} className="font-semibold" />
-        <span className="text-text-muted">{capitalized(shortMonth(comparison.previousMonth))}</span>
-        <div className="h-3 overflow-hidden rounded-full bg-line">
-          <span
-            aria-hidden="true"
-            className="block h-full rounded-full bg-mint-soft"
-            style={{ width: widthOf(comparison.previousCents) }}
-          />
-        </div>
-        <AmountDisplay cents={comparison.previousCents} className="font-medium text-text-muted" />
-      </div>
-      <p className="text-[12px] text-text-muted">
-        {inProgress ? 'Comparado al mismo día del mes' : 'Comparado con el mes completo anterior'}
-      </p>
+      )}
+      {!emptyCategory && (
+        <p className="text-[12px] text-text-muted">
+          {inProgress ? 'Comparado al mismo día del mes' : 'Comparado con el mes completo anterior'}
+        </p>
+      )}
     </section>
   )
 }
@@ -254,13 +290,26 @@ export function ActivityScreen(props: ActivityScreenProps) {
                 ? categoriesById.get(entry.transaction.categoryId)
                 : undefined
             }
-            accountName={entry.transaction.accountId ? accountNamesById.get(entry.transaction.accountId) : undefined}
+            accountName={
+              entry.transaction.accountId
+                ? accountNamesById.get(entry.transaction.accountId)
+                : undefined
+            }
             groupName={groupNameOf(entry.transaction, props.groupNamesById)}
-            tripName={entry.transaction.tripId ? (props.tripNamesById?.get(entry.transaction.tripId) ?? null) : null}
+            tripName={
+              entry.transaction.tripId
+                ? (props.tripNamesById?.get(entry.transaction.tripId) ?? null)
+                : null
+            }
             today={today}
             withDay={withDay}
             onOpen={() => setDetail(entry.transaction)}
             onEdit={() => props.onEdit(entry.transaction)}
+            onConfirm={
+              props.onConfirmInstallment
+                ? () => props.onConfirmInstallment?.(entry.transaction)
+                : undefined
+            }
             onDelete={() => setPendingVoid(entry)}
           />
         ) : (
@@ -313,7 +362,10 @@ export function ActivityScreen(props: ActivityScreenProps) {
                 type="button"
                 onClick={props.onPrevMonth}
                 aria-label="Mes anterior"
-                className={cn('flex size-6 items-center justify-center rounded-full text-text-muted', FOCUS_RING)}
+                className={cn(
+                  'flex size-6 items-center justify-center rounded-full text-text-muted',
+                  FOCUS_RING,
+                )}
               >
                 <ChevronLeft aria-hidden="true" className="size-4" strokeWidth={2} />
               </button>
@@ -349,7 +401,7 @@ export function ActivityScreen(props: ActivityScreenProps) {
 
       {searching && (
         <label className="relative block">
-          <span className="sr-only">Buscar por nota o categoría</span>
+          <span className="sr-only">Buscar por nombre o categoría</span>
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-text-muted"
@@ -359,7 +411,7 @@ export function ActivityScreen(props: ActivityScreenProps) {
             type="search"
             value={props.search}
             onChange={(e) => props.onSearchChange(e.target.value)}
-            placeholder="Buscar por nota o categoría…"
+            placeholder="Buscar por nombre o categoría…"
             className={cn(
               'h-12 w-full rounded-full border border-line bg-card pl-12 pr-4 text-[16px] text-ink placeholder:text-placeholder',
               FOCUS_RING,
@@ -376,7 +428,12 @@ export function ActivityScreen(props: ActivityScreenProps) {
         onChange={changeKind}
       />
 
-      <ComparisonCard comparison={props.comparison} />
+      <ComparisonCard
+        comparison={props.comparison}
+        categoryName={
+          props.categoryId ? props.categoriesById.get(props.categoryId)?.name : undefined
+        }
+      />
 
       {chipCategories.length > 0 && (
         <div
@@ -384,7 +441,10 @@ export function ActivityScreen(props: ActivityScreenProps) {
           aria-label="Filtrar por categoría"
           className="no-scrollbar -mr-[18px] flex shrink-0 gap-2 overflow-x-auto pr-[18px]"
         >
-          <FilterChip selected={props.categoryId === null} onClick={() => props.onCategoryChange(null)}>
+          <FilterChip
+            selected={props.categoryId === null}
+            onClick={() => props.onCategoryChange(null)}
+          >
             Todas
           </FilterChip>
           {chipCategories.map((c) => (
@@ -433,7 +493,10 @@ export function ActivityScreen(props: ActivityScreenProps) {
         >
           <ChevronDown
             aria-hidden="true"
-            className={cn('size-4 transition-transform motion-reduce:transition-none', expanded && 'rotate-180')}
+            className={cn(
+              'size-4 transition-transform motion-reduce:transition-none',
+              expanded && 'rotate-180',
+            )}
             strokeWidth={3}
           />
           {expanded ? 'Ocultar el calendario' : 'Ver el mes completo'}
@@ -512,7 +575,7 @@ export function ActivityScreen(props: ActivityScreenProps) {
                         ? formatRelativeDay(day.date, today)
                         : formatLongDay(day.date)}
                     </h2>
-                    {day.scheduledCents > 0 && !day.entries.some((e) => isExecuted(e, today)) && (
+                    {day.scheduledCents > 0 && !day.entries.some((e) => isExecuted(e)) && (
                       <span className="text-[12px] font-semibold text-text-muted">
                         Programado{' '}
                         {(() => {
@@ -520,7 +583,10 @@ export function ActivityScreen(props: ActivityScreenProps) {
                             displayCurrency !== 'ARS' && rates
                               ? convertArsCents(-day.scheduledCents, displayCurrency, rates)
                               : null
-                          return formatMoney(converted ?? -day.scheduledCents, converted !== null ? displayCurrency : 'ARS')
+                          return formatMoney(
+                            converted ?? -day.scheduledCents,
+                            converted !== null ? displayCurrency : 'ARS',
+                          )
                         })()}
                       </span>
                     )}
@@ -551,7 +617,23 @@ export function ActivityScreen(props: ActivityScreenProps) {
             setDetail(null)
             props.onEdit(target)
           }}
-          onDelete={() => setPendingVoid({ type: 'transaction', id: detail.id, occurredOn: detail.occurredOn, transaction: detail })}
+          onConfirm={
+            props.onConfirmInstallment
+              ? () => {
+                  const target = detail
+                  setDetail(null)
+                  props.onConfirmInstallment?.(target)
+                }
+              : undefined
+          }
+          onDelete={() =>
+            setPendingVoid({
+              type: 'transaction',
+              id: detail.id,
+              occurredOn: detail.occurredOn,
+              transaction: detail,
+            })
+          }
         />
       )}
 
@@ -656,6 +738,7 @@ function TransactionRow({
   withDay,
   onOpen,
   onEdit,
+  onConfirm,
   onDelete,
 }: {
   transaction: Transaction
@@ -668,6 +751,8 @@ function TransactionRow({
   withDay: boolean
   onOpen: () => void
   onEdit: () => void
+  /** Confirms a due scheduled installment; absent when the screen cannot confirm. */
+  onConfirm?: () => void
   onDelete: () => void
 }) {
   const isIncome = addsToBalance(transaction.kind)
@@ -683,9 +768,12 @@ function TransactionRow({
   const editable =
     (transaction.kind === 'expense' || transaction.kind === 'income') &&
     transaction.installmentPlanId === null &&
-    // Paid straight from savings: it has no account to edit; it is removed (and the savings come back) instead.
-    transaction.accountId !== null
-  const scheduled = isScheduled(transaction, today)
+    // Paid straight from savings: it has no account to edit, so only its name can change (or it is removed and the savings come back).
+    (transaction.accountId !== null || isSavingsFunded(transaction))
+  const savingsFunded = isSavingsFunded(transaction)
+  const scheduled = isScheduled(transaction)
+  // "Due" is decided by the server with Argentina's date, not the device's.
+  const confirmable = isConfirmable(transaction, argentinaTodayIso())
   const installment =
     transaction.installmentNumber !== null && transaction.installmentsTotal !== null
       ? `cuota ${transaction.installmentNumber}/${transaction.installmentsTotal}`
@@ -708,8 +796,9 @@ function TransactionRow({
     )
       .filter(Boolean)
       .join(' · ') || day
+  // A scheduled installment is not spent yet: "por confirmar" once its statement closed, "programada" before that.
   const subtitle = scheduled
-    ? `Programada · cierra el ${day} · ${categoryName}`
+    ? `${installment ? `${capitalized(installment)} · ` : ''}${confirmable ? 'por confirmar' : 'programada'} · cierra el ${day} · ${categoryName}`
     : withDay && place !== day
       ? `${day} · ${place}`
       : place
@@ -721,25 +810,49 @@ function TransactionRow({
       // Swiping right edits; swiping left deletes (always after a confirmation). Both are real buttons too.
       // The starting balance is fixed history: a wrong balance is fixed with "Ajustar saldo".
       leadingAction={
-        editable
-          ? { label: 'Editar', tone: 'primary', icon: <Pencil className="size-5" strokeWidth={2.2} />, ariaLabel: `Editar ${name}`, onPress: onEdit }
+        confirmable && onConfirm
+          ? {
+              label: 'Confirmar',
+              tone: 'primary',
+              icon: <Check className="size-5" strokeWidth={2.2} />,
+              ariaLabel: `Confirmar ${name}${installment ? ` ${installment}` : ''}`,
+              onPress: onConfirm,
+            }
+          : editable
+          ? {
+              label: savingsFunded ? 'Nombre' : 'Editar',
+              tone: 'primary',
+              icon: <Pencil className="size-5" strokeWidth={2.2} />,
+              ariaLabel: savingsFunded ? `Cambiar nombre de ${name}` : `Editar ${name}`,
+              onPress: onEdit,
+            }
           : undefined
       }
       actions={
         opening
           ? []
-          : [{ label: 'Eliminar', tone: 'danger', icon: <Trash2 className="size-5" strokeWidth={2.2} />, ariaLabel: `Eliminar ${name}`, onPress: onDelete }]
+          : [
+              {
+                label: 'Eliminar',
+                tone: 'danger',
+                icon: <Trash2 className="size-5" strokeWidth={2.2} />,
+                ariaLabel: `Eliminar ${name}`,
+                onPress: onDelete,
+              },
+            ]
       }
     >
       <RowFace
         icon={<Icon aria-hidden="true" className="size-[17px]" strokeWidth={1.9} />}
-        title={installment ? `${name} · ${installment}` : name}
+        title={installment && !scheduled ? `${name} · ${installment}` : name}
         subtitle={subtitle}
         amount={
           <AmountDisplay
             cents={isIncome ? transaction.amountCents : -transaction.amountCents}
             signed
-            className={cn(scheduled ? 'text-text-muted' : isIncome && !adjustment ? 'text-income' : 'text-ink')}
+            className={cn(
+              scheduled ? 'text-text-muted' : isIncome && !adjustment ? 'text-income' : 'text-ink',
+            )}
           />
         }
       />
@@ -747,6 +860,6 @@ function TransactionRow({
   )
 }
 
-function isExecuted(entry: ActivityEntry, today: IsoDate): boolean {
-  return entry.type === 'transfer' || !isScheduled(entry.transaction, today)
+function isExecuted(entry: ActivityEntry): boolean {
+  return entry.type === 'transfer' || !isScheduled(entry.transaction)
 }

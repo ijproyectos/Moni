@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
 import { ACCOUNT_KIND_LABELS } from '@/features/accounts/domain/account'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { useAhorros } from '@/features/ahorros/api/useAhorros'
 import { balanceOf, formatSaving } from '@/features/ahorros/domain/ahorros'
 import { SegmentedControl } from '@/shared/ui/SegmentedControl'
@@ -36,6 +38,7 @@ export function FundingPicker({
   idPrefix?: string
 }) {
   const accounts = useAccounts()
+  const { defaultAccountId } = useDefaultAccountId()
   const ahorros = useAhorros()
   const list = useMemo(() => accounts.data ?? [], [accounts.data])
   const entries = useMemo(() => ahorros.data ?? [], [ahorros.data])
@@ -52,7 +55,7 @@ export function FundingPicker({
   const reservedAccounts = list.filter((a) => (reserved.get(a.id) ?? 0) > 0)
 
   function setSource(source: FundSource) {
-    if (source === 'balance') onChange({ source, accountId: value.accountId ?? list[0]?.id ?? null, ahorroCurrency: null })
+    if (source === 'balance') onChange({ source, accountId: pickDefaultAccountId({ explicit: value.accountId, defaultAccountId, accounts: list }) || null, ahorroCurrency: null })
     else if (source === 'savings') {
       onChange({ source, accountId: currency === 'ARS' ? (reservedAccounts[0]?.id ?? null) : null, ahorroCurrency: currency })
     } else onChange({ source, accountId: null, ahorroCurrency: null })

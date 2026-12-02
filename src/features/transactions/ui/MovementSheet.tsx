@@ -5,6 +5,9 @@ import { Link, useNavigate } from 'react-router'
 import mascotHappy from '@/assets/mascot/expresion_feliz.svg'
 import mascotMoney from '@/assets/mascot/personaje_carga-de-dinero.svg'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useCardCommitments } from '@/features/accounts/api/useCardCommitments'
+import { commitmentOf } from '@/features/accounts/domain/cardCommitments'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
 import { isCreditCard } from '@/features/accounts/domain/account'
 import { checkOverdraft, type OverdraftWarning } from '@/features/accounts/domain/overdraft'
 import { OverdraftSheet } from '@/features/accounts/ui/OverdraftSheet'
@@ -42,6 +45,7 @@ import type {
 import type { MovementPrefill, SheetMode } from './movementSheetContext'
 import { ExpenseSaved, type SavedExpense } from './ExpenseSaved'
 import { ShareRow } from './FormRows'
+import { RenameMovementSheet } from './RenameMovementSheet'
 import { TransactionForm, type TransactionDraft } from './TransactionForm'
 import { TransferForm } from './TransferForm'
 
@@ -133,7 +137,9 @@ export function MovementSheet({
   const toast = useToast()
 
   const accountsQuery = useAccounts({ includeArchived: isEdit })
+  const cardCommitments = useCardCommitments()
   const categoriesQuery = useCategories(undefined, { includeArchived: isEdit })
+  const defaultAccount = useDefaultAccountId()
   const createTransaction = useCreateTransaction()
   const updateTransaction = useUpdateTransaction()
   const createTransfer = useCreateTransfer()
@@ -156,7 +162,8 @@ export function MovementSheet({
 
   // Any new expense can be shared; so can an existing individual one, unless it belongs to a trip or is an installment.
   const canShare = !isEdit || (!transaction?.tripId && !transaction?.installmentPlanId)
-  const isLoading = accountsQuery.isLoading || categoriesQuery.isLoading
+  const isLoading =
+    accountsQuery.isLoading || categoriesQuery.isLoading || defaultAccount.isLoading
   const loadFailed = accountsQuery.isError || categoriesQuery.isError
 
   // Every way of adding a movement (+ button, Inicio, Cuentas, Actividad) opens this sheet, so the
@@ -209,6 +216,7 @@ export function MovementSheet({
         const limitWarning = checkCreditLimit({
           limitCents: account.creditLimitCents,
           balanceCents: account.balanceCents,
+          scheduledCents: commitmentOf(cardCommitments.byAccount, account.id).scheduledCents,
           amountCents: values.amount,
           releasedCents: released,
         })
@@ -359,6 +367,11 @@ export function MovementSheet({
     )
   }
 
+  // Paid from savings: amount and account are locked, so only the name can change.
+  if (transaction?.funding === 'savings') {
+    return <RenameMovementSheet transaction={transaction} onClose={onClose} />
+  }
+
   // A new expense in the category "Ahorro": the person is offered to register it in Ahorros instead (it is not consumption).
   const savingCategory =
     !isEdit && mode === 'expense'
@@ -464,6 +477,7 @@ export function MovementSheet({
             draft={draft}
             onDraftChange={setDraft}
             accounts={accounts}
+            defaultAccountId={defaultAccount.defaultAccountId}
             categories={categories}
             initial={transaction}
             isSubmitting={createTransaction.isPending || updateTransaction.isPending}

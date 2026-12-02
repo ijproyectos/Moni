@@ -3,6 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { AssistantConversation } from './AssistantConversation'
 
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const send = vi.hoisted(() => vi.fn(() => true))
 vi.mock('@/features/plus/api/usePlus', () => ({
   usePlus: () => ({ isLoading: false, isPlus: true, isFree: false, expiresAt: null }),

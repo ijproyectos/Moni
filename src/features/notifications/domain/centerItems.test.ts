@@ -84,3 +84,50 @@ describe('buildCenterItems: preferences', () => {
     expect(items.find((i) => i.kind === 'group')?.hasTime).toBe(true)
   })
 })
+
+describe('buildCenterItems: installments to confirm', () => {
+  const base = { today: TODAY, notices: [], subscriptions: [], charges: [], budgets: [] }
+
+  it('adds one notice that links to the cuotas screen when some are waiting', () => {
+    const [item] = buildCenterItems({ ...base, installmentsToConfirm: { count: 3, totalCents: 210_000_00 } })
+    expect(item).toMatchObject({
+      key: 'installments_due:3:21000000',
+      kind: 'installments_due',
+      text: 'Tenés 3 cuotas para confirmar.',
+      to: '/cuentas?tab=cuotas',
+      source: 'derived',
+    })
+  })
+
+  it('confirming one of two installments gives a different key even if the count later matches again', () => {
+    const key = (count: number, totalCents: number) =>
+      buildCenterItems({ ...base, installmentsToConfirm: { count, totalCents } })[0]?.key
+    const twoDue = key(2, 140_000_00)
+    const afterConfirmingOne = key(1, 70_000_00)
+    // Later another installment becomes due: two again, but not the same two.
+    const twoAgain = key(2, 150_000_00)
+    expect(afterConfirmingOne).not.toBe(twoDue)
+    expect(twoAgain).not.toBe(twoDue)
+    expect(key(2, 140_000_00)).toBe(twoDue)
+  })
+
+  it('speaks in singular and changes its key when the count changes (read state starts over)', () => {
+    const one = buildCenterItems({ ...base, installmentsToConfirm: { count: 1, totalCents: 70_000_00 } })
+    expect(one[0]?.text).toBe('Tenés 1 cuota para confirmar.')
+    expect(one[0]?.key).not.toBe(
+      buildCenterItems({ ...base, installmentsToConfirm: { count: 2, totalCents: 70_000_00 } })[0]?.key,
+    )
+  })
+
+  it('shows nothing without installments to confirm, or when the person turned it off', () => {
+    expect(buildCenterItems({ ...base, installmentsToConfirm: { count: 0, totalCents: 0 } })).toEqual([])
+    expect(buildCenterItems(base)).toEqual([])
+    expect(
+      buildCenterItems({
+        ...base,
+        installmentsToConfirm: { count: 2, totalCents: 1 },
+        show: { paymentsDue: true, priceChanges: true, budgets: true, installmentsDue: false },
+      }),
+    ).toEqual([])
+  })
+})

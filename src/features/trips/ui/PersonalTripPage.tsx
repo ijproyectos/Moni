@@ -7,7 +7,7 @@ import mascotUrl from '@/assets/mascot/personaje_carga-de-dinero.svg'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
 import { useAuth } from '@/features/auth/api/authContext'
 import { useTransactions, useVoidTransaction } from '@/features/transactions/api/useTransactions'
-import type { Transaction } from '@/features/transactions/domain/transaction'
+import { isSavingsFunded, type Transaction } from '@/features/transactions/domain/transaction'
 import { MovementSummarySheet } from '@/features/transactions/ui/MovementSummarySheet'
 import { toUserMessage } from '@/shared/lib/errors'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
@@ -271,8 +271,8 @@ export function PersonalTripPage() {
                   <SwipeRow
                     surfaceClassName="bg-card"
                     leadingAction={
-                      t && t.accountId !== null
-                        ? { label: 'Editar', tone: 'primary', icon: <Pencil className="size-5" strokeWidth={2.2} />, ariaLabel: `Editar ${name}`, onPress: () => openEdit(t) }
+                      t && (t.accountId !== null || isSavingsFunded(t))
+                        ? { label: isSavingsFunded(t) ? 'Nombre' : 'Editar', tone: 'primary', icon: <Pencil className="size-5" strokeWidth={2.2} />, ariaLabel: isSavingsFunded(t) ? `Cambiar nombre de ${name}` : `Editar ${name}`, onPress: () => openEdit(t) }
                         : undefined
                     }
                     actions={[

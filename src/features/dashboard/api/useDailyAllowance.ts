@@ -10,6 +10,7 @@ import {
   dailyAllowance,
   expectedIncomeCents,
   monthEnd,
+  pendingInstallmentsCents,
   sumDueThisMonth,
   type DailyAllowance,
 } from '../domain/dailyAllowance'
@@ -82,7 +83,8 @@ export function useDailyAllowance(now?: Date): DailyAllowanceView {
       expectedIncomeCents: expectedIncomeCents(current.incomeCents, previous),
       pendingFixedCents,
       pendingSubscriptionsCents,
-      pendingInstallmentsCents: installments.monthlyCents,
+      // Scheduled installments closing this month or earlier (unconfirmed): confirmed ones are already inside `spentCents`.
+      pendingInstallmentsCents: pendingInstallmentsCents(installments.installments, today),
       goalsCents,
       spentCents: current.expenseCents,
     })
@@ -92,5 +94,5 @@ export function useDailyAllowance(now?: Date): DailyAllowanceView {
       status: dayStatus(allowance),
       pace: allowance.kind === 'ok' ? monthPace(allowance) : null,
     }
-  }, [current, summaries, fixed.data, subscriptions.data, installments.monthlyCents, savings.data, plan.data, today, isLoading])
+  }, [current, summaries, fixed.data, subscriptions.data, installments.installments, savings.data, plan.data, today, isLoading])
 }

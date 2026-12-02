@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
 import { isCreditCard } from '@/features/accounts/domain/account'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { useCategories } from '@/features/categories/api/useCategories'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/amountInput'
 import { toUserMessage } from '@/shared/lib/errors'
@@ -46,6 +48,7 @@ export function FixedExpenseFormSheet({
 }) {
   const toast = useToast()
   const accounts = useAccounts()
+  const { defaultAccountId } = useDefaultAccountId()
   const categories = useCategories('expense')
   const create = useCreateFixedExpense()
   const update = useUpdateFixedExpense()
@@ -74,7 +77,12 @@ export function FixedExpenseFormSheet({
   const [remind, setRemind] = useState(editing?.remind ?? true)
   const [error, setError] = useState<string | null>(null)
 
-  const effectiveAccountId = accountId || accountList[0]?.id || ''
+  // Editing keeps the saved account (accountId starts as it); a new one starts on the profile default when offered.
+  const effectiveAccountId = pickDefaultAccountId({
+    explicit: accountId,
+    defaultAccountId,
+    accounts: accountList,
+  })
   const hinted = useMemo(() => {
     const hints = fixed?.categoryHints ?? ['servicios', 'hogar']
     return expenseCategories.find((c) => hints.includes(c.name.toLowerCase()))?.id

@@ -224,7 +224,8 @@ interface CardWithRevolving {
   accountId: string
   name: string
   balance: number
-  /** `balance` minus the remaining installments charged to that card (they are already inside the card balance). */
+  /** `balance` minus the remaining CONFIRMED installments charged to that card (only those are inside the card balance;
+   *  scheduled ones are not posted yet, so they are not in it). */
   revolving: number
 }
 
@@ -233,7 +234,7 @@ function cardsWithRevolving(debt: DebtInputs, snapshot: DebtSnapshot): CardWithR
   const installmentsByCard = new Map<string, number>()
   for (const plan of snapshot.installmentPlans) {
     const account = accountOfPlan.get(plan.planId)
-    if (account) installmentsByCard.set(account, (installmentsByCard.get(account) ?? 0) + plan.remainingBalancePesos)
+    if (account) installmentsByCard.set(account, (installmentsByCard.get(account) ?? 0) + plan.confirmedRemainingPesos)
   }
   return snapshot.creditCards.map((c) => ({
     accountId: c.accountId,
@@ -302,7 +303,7 @@ export function runDebtPayoff(args: ArgsOf<'simulate_debt_payoff'>, debt: DebtIn
       name: 'card_balance_excludes_installments',
       value: 'approximate',
       source:
-        'card installments are already inside the card balance, so each card is simulated with its balance minus its pending installments (listed separately as installment plans); the split is approximate',
+        'confirmed card installments are already inside the card balance, so each card is simulated with its balance minus its confirmed pending installments (listed separately as installment plans, together with the ones not confirmed yet, which are not in the balance); the split is approximate',
     })
   }
 
@@ -435,12 +436,18 @@ export function buildSnapshotResult(input: SnapshotInput) {
         remaining_balance: p.remainingBalancePesos,
         next_due_on: p.nextDueOn,
         next_installment_amount: p.nextInstallmentAmountPesos,
+        next_installment_confirmed: p.nextInstallmentConfirmed,
+        installments_to_confirm: p.unconfirmedInstallments,
+        unconfirmed_remaining: p.unconfirmedRemainingPesos,
       })),
       total_card_balance: snapshot.totalCardBalancePesos,
       total_installment_balance: snapshot.totalInstallmentBalancePesos,
+      total_unconfirmed_installments: snapshot.totalUnconfirmedInstallmentPesos,
+      // The one figure to quote as "everything owed or committed on cards": balances + unconfirmed, each peso once.
+      total_card_commitment: snapshot.totalDebtPesos,
       monthly_installments_total: money(snapshot.installmentPlans.reduce((s, p) => s + (p.nextInstallmentAmountPesos ?? 0), 0)),
       revolving_card_balance_estimate: money(cards.reduce((s, c) => s + c.revolving, 0)),
-      note: 'Card balances already include their pending installments: do not add the two totals. revolving_card_balance_estimate is the card balance minus pending installments (approximate). The interest cost is unknown: no rate is stored.',
+      note: 'Card balances already include the CONFIRMED pending installments: never add total_installment_balance to them (that would count the confirmed ones twice). Installments "por confirmar" (total_unconfirmed_installments) are committed but not in any card balance and not spent yet; they reduce the credit still available. total_card_commitment = total_card_balance + total_unconfirmed_installments is the figure to quote for everything owed or committed on cards. revolving_card_balance_estimate is the card balance minus its confirmed pending installments (approximate). The interest cost is unknown: no rate is stored.',
       ...(input.debt.truncated ? { truncated: true } : {}),
     }
   }

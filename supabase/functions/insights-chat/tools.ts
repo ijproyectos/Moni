@@ -92,7 +92,9 @@ function check(result: DbResult): unknown {
 }
 
 /**
- * Future installment rows (dated today or later, the app's "still to pay" rule), paged so totals are exact up to
+ * Installment rows still to pay: confirmed ones dated today or later (the app's "still to pay" rule) plus every scheduled
+ * one (not confirmed yet, whatever its date: they are committed and an unconfirmed one past its closing is still owed),
+ * paged so totals are exact up to
  * installmentPageSize * installmentMaxPages rows. PostgREST caps a response at its max_rows (1000 by default in
  * Supabase), hence the page size. Reaching the ceiling with a full last page reports `truncated`.
  */
@@ -106,10 +108,10 @@ async function fetchFutureInstallments(
     const data = check(
       await db
         .from('transactions')
-        .select('installment_plan_id, occurred_on, amount')
-        .eq('status', 'posted')
+        .select('installment_plan_id, occurred_on, amount, status')
+        .in('status', ['posted', 'scheduled'])
         .not('installment_plan_id', 'is', null)
-        .gte('occurred_on', today)
+        .or(`status.eq.scheduled,occurred_on.gte.${today}`)
         .order('occurred_on')
         .order('id')
         .range(page * size, page * size + size - 1),
@@ -217,11 +219,12 @@ function toDebtInputs(
       }
     }),
     installmentRows: inst.rows.map((row): InstallmentTransactionRow => {
-      const r = row as { installment_plan_id?: unknown; occurred_on?: unknown; amount?: unknown }
+      const r = row as { installment_plan_id?: unknown; occurred_on?: unknown; amount?: unknown; status?: unknown }
       return {
         installment_plan_id: String(r.installment_plan_id ?? ''),
         occurred_on: String(r.occurred_on ?? '').slice(0, 10),
         amount: money(r.amount),
+        status: r.status === 'scheduled' ? 'scheduled' : 'posted',
       }
     }),
     truncated: inst.truncated,
@@ -407,7 +410,7 @@ export async function executeTool(
       case 'get_upcoming_dues': {
         const horizon = addDays(ctx.today, args.days)
         const overdueFrom = addDays(ctx.today, -LIMITS.overdueWindowDays)
-        const [occurrences, fixed, subs, installments] = await Promise.all([
+        const [occurrences, fixed, subs, installments, unconfirmed] = await Promise.all([
           db
             .from('fixed_expense_occurrences')
             // !inner + parent filter: pausing a fixed expense keeps its pending occurrences, they are not due.
@@ -438,16 +441,28 @@ export async function executeTool(
             .limit(60),
           db
             .from('transactions')
-            .select('occurred_on, amount, installment_number, installments_total, installment_plan_id')
-            .eq('status', 'posted')
+            .select('occurred_on, amount, installment_number, installments_total, installment_plan_id, status')
+            .in('status', ['posted', 'scheduled'])
             .eq('kind', 'expense')
             .not('installment_plan_id', 'is', null)
             .gte('occurred_on', ctx.today) // dated today = not yet charged (same rule as the app)
             .lte('occurred_on', horizon)
             .order('occurred_on')
             .limit(60),
+          // Scheduled installments whose statement already closed and were never confirmed, REGARDLESS of age: they are in the
+          // debt totals, so they must be in the list too. Most recent first, bounded.
+          db
+            .from('transactions')
+            .select('occurred_on, amount, installment_number, installments_total, installment_plan_id, status')
+            .eq('status', 'scheduled')
+            .eq('kind', 'expense')
+            .not('installment_plan_id', 'is', null)
+            .lte('occurred_on', addDays(ctx.today, -1))
+            .order('occurred_on', { ascending: false })
+            .limit(60),
         ])
-        const installmentRows = check(installments)
+        const listOf = (data: unknown): unknown[] => (Array.isArray(data) ? data : [])
+        const installmentRows = [...listOf(check(installments)), ...listOf(check(unconfirmed))]
         const planIds = [
           ...new Set(
             (Array.isArray(installmentRows) ? installmentRows : [])
@@ -471,6 +486,7 @@ export async function executeTool(
           planNames,
           horizon,
           overdueFrom,
+          today: ctx.today,
         })
         return serializeToolResult(buildDues(items, ctx.today, args.days))
       }

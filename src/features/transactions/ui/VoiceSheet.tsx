@@ -2,6 +2,7 @@ import { Check, Mic, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import mascotHappy from '@/assets/mascot/expresion_feliz.svg'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
 import { useParseMovements } from '@/features/ai/api/useParseMovements'
 import { warningsNotice, type DraftMovement } from '@/features/ai/domain/draft'
 import {
@@ -100,6 +101,7 @@ function VoiceCapture({ onClose, startWith = 'promo' }: VoiceSheetProps) {
 
   const accountsQuery = useAccounts()
   const categoriesQuery = useCategories()
+  const { defaultAccountId } = useDefaultAccountId()
   const parse = useParseMovements()
   const speech = useSpeechRecognition({ onTranscript: setText, silenceMs: PAUSE_MS })
 
@@ -191,7 +193,7 @@ function VoiceCapture({ onClose, startWith = 'promo' }: VoiceSheetProps) {
     setParseError(null)
     parse.mutate(trimmed, {
       onSuccess: (response) => {
-        const next = prepareDrafts(response, accounts, categories)
+        const next = prepareDrafts(response, accounts, categories, defaultAccountId)
         if (next.length === 0) {
           setParseError(
             'No encontré gastos ni ingresos en lo que dijiste. Probá de nuevo o cargalo a mano.',

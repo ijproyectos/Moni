@@ -2,6 +2,7 @@ import {
   adjustAccountBalance,
   classifyOpeningBalance,
   createAccount,
+  setDefaultAccount,
   updateAccount,
 } from './accountsRepository'
 
@@ -179,5 +180,18 @@ describe('accountsRepository', () => {
     await expect(adjustAccountBalance('x', 0)).rejects.toMatchObject({
       message: 'account_not_found',
     })
+  })
+
+  it('sets and clears the default account through the RPC', async () => {
+    rpc.mockResolvedValue({ data: null, error: null })
+    await setDefaultAccount('acc-1')
+    expect(rpc).toHaveBeenCalledWith('set_default_account', { p_account_id: 'acc-1' })
+    await setDefaultAccount(null)
+    expect(rpc).toHaveBeenLastCalledWith('set_default_account', { p_account_id: null })
+  })
+
+  it('throws when the RPC fails', async () => {
+    rpc.mockResolvedValue({ data: null, error: new Error('account_archived') })
+    await expect(setDefaultAccount('acc-1')).rejects.toThrow('account_archived')
   })
 })

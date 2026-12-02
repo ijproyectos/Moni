@@ -5,6 +5,11 @@ import { MonthReportPage } from '@/features/dashboard/ui/MonthReportPage'
 import { YearReportPage } from '@/features/dashboard/ui/YearReportPage'
 import { AssistantPage } from './AssistantPage'
 
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 vi.mock('@/features/auth/api/authContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
 vi.mock('@/features/plus/api/usePlus', () => ({
   usePlus: () => ({ isLoading: false, isPlus: true, isFree: false, expiresAt: null }),

@@ -24,6 +24,7 @@ describe('checkCreditLimit', () => {
     ).toEqual({
       limitCents: 500_000_00,
       debtCents: 450_000_00,
+      scheduledCents: 0,
       amountCents: 100_000_00,
       resultingAvailableCents: -50_000_00,
     })
@@ -61,5 +62,20 @@ describe('checkCreditLimit', () => {
         releasedCents: 30_000_00,
       })?.resultingAvailableCents,
     ).toBe(-5_000_00)
+  })
+
+  it('counts the installments still waiting for confirmation as already committed', () => {
+    // Debt 100.000 + 300.000 scheduled + a 150.000 purchase on a 500.000 limit leaves -50.000.
+    const warning = checkCreditLimit({
+      limitCents: 500_000_00,
+      balanceCents: -100_000_00,
+      scheduledCents: 300_000_00,
+      amountCents: 150_000_00,
+    })
+    expect(warning).toMatchObject({ scheduledCents: 300_000_00, resultingAvailableCents: -50_000_00 })
+    // Without them the same purchase fits.
+    expect(
+      checkCreditLimit({ limitCents: 500_000_00, balanceCents: -100_000_00, amountCents: 150_000_00 }),
+    ).toBeNull()
   })
 })

@@ -16,12 +16,12 @@ describe('BrandLogo', () => {
   })
 
   it('falls back to colored initials while the official logo is pending', () => {
-    const brand = findBrand('galicia')
-    if (!brand) throw new Error('galicia missing')
+    const brand = findBrand('banco-nacion')
+    if (!brand) throw new Error('banco-nacion missing')
     const { container } = render(<BrandLogo brand={brand} />)
     expect(container.querySelector('img')).toBeNull()
     const avatar = screen.getByTestId('brand-initials')
-    expect(avatar).toHaveTextContent('GA')
+    expect(avatar).toHaveTextContent('BN')
     expect(avatar).toHaveStyle({ backgroundColor: brand.brandColor })
   })
 })

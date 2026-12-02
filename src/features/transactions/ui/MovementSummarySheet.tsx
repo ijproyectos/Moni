@@ -8,7 +8,7 @@ import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
-import { addsToBalance, groupKindLabel, isAdjustment, isOpening, type Transaction } from '../domain/transaction'
+import { addsToBalance, groupKindLabel, isAdjustment, isOpening, isSavingsFunded, type Transaction } from '../domain/transaction'
 
 interface MovementSummarySheetProps {
   transaction: Transaction
@@ -47,7 +47,7 @@ export function MovementSummarySheet({ transaction, category, accountName, group
   const note = transaction.note?.trim() || null
   const title = note ?? groupLabel ?? categoryName ?? typeLabel(transaction.kind)
   const Icon = getCategoryIcon(adjustment ? null : category?.icon)
-  const editable = (transaction.kind === 'expense' || transaction.kind === 'income') && transaction.installmentPlanId === null && transaction.accountId !== null
+  const editable = (transaction.kind === 'expense' || transaction.kind === 'income') && transaction.installmentPlanId === null && (transaction.accountId !== null || isSavingsFunded(transaction))
   const deletable = !isOpening(transaction.kind) && !groupLabel
   const groupId = transaction.groupId ?? null
 
@@ -55,7 +55,6 @@ export function MovementSummarySheet({ transaction, category, accountName, group
   if (accountName) rows.push(['Medio de pago', accountName])
   if (transaction.funding === 'savings') rows.push(['Origen', 'Ahorros'])
   if (categoryName && !adjustment) rows.push(['Categoría', categoryName])
-  if (note && title !== note) rows.push(['Nota', note])
   if (groupName) rows.push(['Grupo', groupName])
   if (transaction.installmentNumber !== null && transaction.installmentsTotal !== null) {
     rows.push(['Cuota', `${transaction.installmentNumber} de ${transaction.installmentsTotal}`])
@@ -101,7 +100,7 @@ export function MovementSummarySheet({ transaction, category, accountName, group
           {editable && (
             <button type="button" onClick={onEdit} className={cn('flex h-12 items-center justify-center gap-2 rounded-full bg-forest text-[15px] font-extrabold text-cream', FOCUS_RING)}>
               <Pencil aria-hidden="true" className="size-[18px]" strokeWidth={2} />
-              Editar
+              {isSavingsFunded(transaction) ? 'Cambiar nombre' : 'Editar'}
             </button>
           )}
           {deletable && (

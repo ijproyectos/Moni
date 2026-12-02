@@ -27,6 +27,9 @@ import { SegmentedControl } from '@/shared/ui/SegmentedControl'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { useToast } from '@/shared/ui/toastContext'
 import { useAccounts, useArchiveAccount, useCreateAccount } from '../api/useAccounts'
+import { useCardCommitments } from '../api/useCardCommitments'
+import { useDefaultAccountId } from '../api/useDefaultAccount'
+import { commitmentOf, type CardCommitment } from '../domain/cardCommitments'
 import {
   ACCOUNT_KIND_LABELS,
   availableCredit,
@@ -82,15 +85,20 @@ function AccountCard({
   account,
   tone,
   reserve,
+  scheduledCents,
   front,
   first,
+  isDefault,
   onSelect,
 }: {
   account: Account
   tone: string
   reserve: { reservedCents: number; freeCents: number } | undefined
+  /** Installments of a card not confirmed yet: they are not debt but they use the limit. */
+  scheduledCents: number
   front: boolean
   first: boolean
+  isDefault: boolean
   onSelect: (card: HTMLElement | null) => void
 }) {
   const brand = brandForAccountName(account.name)
@@ -98,7 +106,7 @@ function AccountCard({
   const skin = skinForAccountName(account.name)
   const { icon: Icon } = KIND_ICONS[account.kind] ?? KIND_ICONS.bank
   const card = isCreditCard(account)
-  const credit = card ? availableCredit(account) : null
+  const credit = card ? availableCredit(account, scheduledCents) : null
   const reserved = !card ? (reserve?.reservedCents ?? 0) : 0
   const balance = describeBalance(account)
   return (
@@ -140,6 +148,7 @@ function AccountCard({
               <span className="block truncate text-[12px] opacity-80">
                 {KIND_SUBTITLES[account.kind] ?? ACCOUNT_KIND_LABELS[account.kind]}
               </span>
+              {isDefault && <span className={cn(SOLID_PILL, 'mt-0.5')}>Predeterminada</span>}
             </span>
             <span className="shrink-0 text-right">
               {card && <span className="block text-[11px] leading-3 opacity-80">{account.balanceCents > 0 ? 'A favor' : 'Deuda'}</span>}
@@ -193,12 +202,16 @@ function CardStack({
   items,
   list,
   reserve,
+  commitments,
+  defaultAccountId,
   onOpen,
 }: {
   title: string
   items: Account[]
   list: Account[]
   reserve: Map<string, { reservedCents: number; freeCents: number }>
+  commitments: ReadonlyMap<string, CardCommitment>
+  defaultAccountId: string | null
   onOpen: (account: Account, tone: string, card: HTMLElement | null) => void
 }) {
   const [frontId, setFrontId] = useState<string | null>(null)
@@ -217,8 +230,10 @@ function CardStack({
               account={account}
               tone={tone}
               reserve={reserve.get(account.id)}
+              scheduledCents={commitmentOf(commitments, account.id).scheduledCents}
               front={isFront}
               first={position === 0}
+              isDefault={account.id === defaultAccountId}
               onSelect={(card) => (isFront || items.length === 1 ? onOpen(account, tone, card) : setFrontId(account.id))}
             />
           )
@@ -250,6 +265,8 @@ export function AccountsPage() {
   // What the savings goals reserve in each account (virtual: the real balance is the one shown on the right).
   const reserve = new Map((useSavings().data?.accounts ?? []).map((a) => [a.id, a]))
   const archive = useArchiveAccount()
+  const { defaultAccountId } = useDefaultAccountId()
+  const commitments = useCardCommitments()
   const toast = useToast()
   const { openNew } = useMovementSheet()
   const [params, setParams] = useSearchParams()
@@ -372,6 +389,8 @@ export function AccountsPage() {
                     items={group.items}
                     list={list}
                     reserve={reserve}
+                    commitments={commitments.byAccount}
+                    defaultAccountId={defaultAccountId}
                     onOpen={openDetail}
                   />
                 ))}
@@ -410,9 +429,11 @@ export function AccountsPage() {
           tone={opened.tone}
           origin={opened.origin}
           reserve={isCreditCard(openedAccount) ? undefined : reserve.get(openedAccount.id)}
+          scheduledCents={commitmentOf(commitments.byAccount, openedAccount.id).scheduledCents}
           incomeCategories={incomeCategories}
           canDelete={list.length > 1}
           canPayCard={list.length >= 2}
+          canSetDefault={list.length >= 2}
           onClose={() => setOpened(null)}
           onDelete={() => setArchiving(openedAccount)}
           onPayCard={() => {

@@ -50,7 +50,14 @@ export function PurchaseVerdictCard({
   const card = cards.find((c) => lower.includes(c.name.toLowerCase())) ?? cards[0]
   const overview = useCardOverview(card?.id ?? '', Boolean(card))
   const statements = overview.data?.statements ?? []
-  const { bars } = useStatementBars(card?.id ?? '', statements)
+  const { bars: confirmedBars } = useStatementBars(
+    card?.id ?? '',
+    statements,
+    overview.data?.scheduledByStatement,
+    overview.data?.dueDay ?? null,
+  )
+  // What each statement will hold once the installments still to confirm are confirmed: the purchase lands on top of it.
+  const bars = confirmedBars.map((b) => ({ ...b, totalCents: b.totalCents + b.scheduledCents }))
   const { openNew } = useMovementSheet()
 
   if (isLoading || allowance.kind !== 'ok') return null

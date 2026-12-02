@@ -56,9 +56,24 @@ describe('BANK_CATALOG', () => {
     }
   })
 
-  it('only declares logos whose file is saved locally; the rest are pending', () => {
+  it('only declares logos whose file is saved locally; the rest (Banco Nación, Macro, Banco Provincia) are pending', () => {
     const withLogo = BANK_CATALOG.filter((b) => b.logo).map((b) => b.id)
-    expect(withLogo.sort()).toEqual(['amex', 'hsbc', 'mastercard', 'mercado-pago', 'visa'])
+    expect(withLogo.sort()).toEqual([
+      'amex',
+      'bbva',
+      'brubank',
+      'cuenta-dni',
+      'galicia',
+      'hsbc',
+      'icbc',
+      'lemon',
+      'mastercard',
+      'mercado-pago',
+      'naranja-x',
+      'santander',
+      'uala',
+      'visa',
+    ])
     for (const b of BANK_CATALOG) {
       if (b.logo) expect(logoUrl(b.logo)).toBeTruthy()
     }

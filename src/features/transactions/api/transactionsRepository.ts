@@ -37,6 +37,7 @@ export function toTransaction(
     installmentPlanId: row.installment_plan_id ?? null,
     installmentNumber: row.installment_number ?? null,
     installmentsTotal: row.installments_total ?? null,
+    plannedAmountCents: row.planned_amount == null ? null : toCents(row.planned_amount),
     tripId: row.trip_id ?? null,
     tripCategory: row.trip_category ?? null,
     bookingId: row.booking_id ?? null,
@@ -63,7 +64,10 @@ function toTransfer(row: TransferRow): Transfer {
   }
 }
 
-/** Posted movements, newest first. Voided rows are only returned when asked for. */
+/**
+ * Posted movements, newest first. Voided rows are only returned when asked for. Scheduled installments (not confirmed yet)
+ * are only returned with `filters.includeScheduled`: every money computation keeps the default and never sees them.
+ */
 export async function listTransactions(
   filters: TransactionQueryFilters,
   includeVoided = false,
@@ -74,7 +78,11 @@ export async function listTransactions(
     .order('occurred_on', { ascending: false })
     .order('created_at', { ascending: false })
 
-  if (!includeVoided) query = query.eq('status', 'posted')
+  if (!includeVoided) {
+    query = filters.includeScheduled
+      ? query.in('status', ['posted', 'scheduled'])
+      : query.eq('status', 'posted')
+  }
   if (filters.kind) query = query.eq('kind', filters.kind)
   if (filters.accountId) query = query.eq('account_id', filters.accountId)
   if (filters.categoryIds?.length) query = query.in('category_id', [...filters.categoryIds])
@@ -158,6 +166,15 @@ export async function updateTransaction(
       ...(tripId !== undefined ? { trip_id: tripId } : {}),
     })
     .eq('id', id)
+  if (error) throw error
+}
+
+/**
+ * Name-only edit (the name is the `note` column). It sends nothing else, so it is accepted for a movement paid from savings,
+ * where the amount and the account are locked by `sync_savings_funded`.
+ */
+export async function renameTransaction(id: string, note: string | null): Promise<void> {
+  const { error } = await getSupabase().from('transactions').update({ note }).eq('id', id)
   if (error) throw error
 }
 

@@ -136,11 +136,18 @@ export function cardDebtOf(account: Pick<Account, 'balanceCents'>): Cents {
   return Math.max(0, -account.balanceCents)
 }
 
-/** Credit left on a card: limit minus all the debt (installments included); null without a limit. */
+/**
+ * Credit left on a card: limit minus the confirmed debt minus the installments still waiting for confirmation
+ * (`scheduledCents`, from `card_scheduled_commitments`); null without a limit. The scheduled ones are not debt yet, but the
+ * purchase already uses the limit, so omitting them would overstate what the person can still spend.
+ */
 export function availableCredit(
   account: Pick<Account, 'creditLimitCents' | 'balanceCents'>,
+  scheduledCents: Cents = 0,
 ): Cents | null {
-  return account.creditLimitCents === null ? null : account.creditLimitCents - cardDebtOf(account)
+  return account.creditLimitCents === null
+    ? null
+    : account.creditLimitCents - cardDebtOf(account) - Math.max(0, scheduledCents)
 }
 
 /** What is owed on the active credit cards (a positive amount). */

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import mascotHappy from '@/assets/mascot/expresion_feliz.svg'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { toUserMessage } from '@/shared/lib/errors'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { Button } from '@/shared/ui/Button'
@@ -16,12 +18,13 @@ interface ReceiptSheetProps {
 /** "Registrar en una cuenta": the receiver of a settlement picks where the money landed. */
 export function ReceiptSheet({ settlementId, onClose }: ReceiptSheetProps) {
   const accounts = useAccounts()
+  const { defaultAccountId } = useDefaultAccountId()
   const record = useRecordSettlementReceipt()
   const toast = useToast()
   const [accountId, setAccountId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const list = accounts.data ?? []
-  const selected = accountId || list[0]?.id || ''
+  const selected = pickDefaultAccountId({ explicit: accountId, defaultAccountId, accounts: list })
 
   async function submit() {
     setError(null)

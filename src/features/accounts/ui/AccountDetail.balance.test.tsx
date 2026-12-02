@@ -6,6 +6,11 @@ import { makeAccount } from '../domain/testing'
 import type { Account } from '../domain/account'
 import { AccountDetail } from './AccountDetail'
 
+vi.mock('../api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 vi.mock('../api/useAccounts', () => ({
   useUpdateAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useAdjustAccountBalance: () => ({ mutateAsync: vi.fn(), isPending: false }),

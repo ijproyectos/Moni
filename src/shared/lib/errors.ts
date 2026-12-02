@@ -161,7 +161,7 @@ const MESSAGES: Record<string, string> = {
   invalid_parts: 'Revisá cuánto pagó y cuánto le toca a cada persona.',
   participant_left: 'No se puede anular: alguien que participó ya salió del grupo.',
   invalid_settlement_target: 'Elegí a otra persona del grupo para saldar.',
-  invalid_note: 'La nota puede tener hasta 200 caracteres.',
+  invalid_note: 'El nombre puede tener hasta 200 caracteres.',
   no_debt: 'Esa deuda ya no está pendiente. Actualizá la pantalla.',
   reminder_too_soon: 'Ya le recordaste este pago hoy. Probá de nuevo mañana.',
   report_already_open: 'Ya informaste este pago: esperá a que lo confirmen.',
@@ -220,6 +220,9 @@ const MESSAGES: Record<string, string> = {
   nothing_to_classify: 'Este medio no tiene un saldo inicial para clasificar.',
   category_required: 'Elegí una categoría para el ingreso.',
   plan_not_found: 'La compra en cuotas no existe o ya está anulada.',
+  plan_voided: 'Esta compra en cuotas está anulada, no se puede modificar.',
+  installment_not_found: 'No encontramos esa cuota. Actualizá la pantalla.',
+  installment_not_due: 'Esa cuota todavía no se puede confirmar: el resumen no cerró.',
   installment_managed_by_plan: 'Las cuotas se anulan desde la compra completa.',
   ai_quota_exceeded:
     'Llegaste al límite de cargas con Moni por hoy. Probá mañana o cargalo a mano.',

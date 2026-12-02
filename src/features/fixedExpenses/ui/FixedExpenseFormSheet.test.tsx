@@ -12,6 +12,11 @@ const update = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const CAT_SERV = '33333333-3333-4333-8333-333333333333'
 const CAT_FOOD = '44444444-4444-4444-8444-444444444444'
 
+const defaultState = vi.hoisted(() => ({ id: null as string | null }))
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: defaultState.id, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
 vi.mock('@/features/accounts/api/useAccounts', () => ({
   useAccounts: () => ({
     data: [
@@ -62,6 +67,7 @@ describe('FixedExpenseFormSheet', () => {
   beforeEach(() => {
     create.mockClear()
     update.mockClear()
+    defaultState.id = null
   })
 
   it('adds a fixed expense with name, estimate in pesos, frequency, due date, account and category', async () => {
@@ -161,6 +167,27 @@ describe('FixedExpenseFormSheet', () => {
     expect(update.mock.calls[0]?.[0]).toMatchObject({
       id: 'f1',
       input: { amountCents: 34_500_00, remind: false, accountId: 'galicia', categoryId: CAT_SERV },
+    })
+  })
+
+  describe('default account', () => {
+    it('a new expense starts on the profile default when the form offers it', () => {
+      defaultState.id = 'visa'
+      renderSheet({ kind: 'custom' })
+      expect(screen.getByLabelText('Se paga con')).toHaveValue('visa')
+    })
+
+    it('ignores a default that is archived or not offered, keeping the first account', () => {
+      defaultState.id = 'archived-account'
+      renderSheet({ kind: 'custom' })
+      expect(screen.getByLabelText('Se paga con')).toHaveValue('galicia')
+    })
+
+    it('editing keeps the saved account whatever the default is', () => {
+      defaultState.id = 'visa'
+      const expense = makeExpense({ nextDueOn: addDays(today, 20), categoryId: CAT_SERV })
+      renderSheet({ kind: 'edit', expense })
+      expect(screen.getByLabelText('Se paga con')).toHaveValue('galicia')
     })
   })
 })

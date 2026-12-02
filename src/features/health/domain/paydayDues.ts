@@ -1,3 +1,4 @@
+import { dueFor } from '@/features/cards/domain/cardCalendar'
 import type { CardOverview } from '@/features/cards/domain/overview'
 import {
   pendingBills,
@@ -19,6 +20,9 @@ import type { PaydayDue } from './paydayOutlook'
 // decided by the account it is charged to: only the cash, bank and wallet accounts the balance is built from count.
 // Installments are not listed on their own: they are charged to a card, so they weigh in the card statement. A statement
 // still open has an amount that keeps growing, so it is listed but marked as not counted (never guessed).
+// Installments whose statement closed but that the person has not confirmed yet are NOT part of any statement (they are
+// scheduled, not posted): they get their own line, labelled and not counted, because their amount can still change when
+// they are confirmed.
 
 export interface PaydayDuesSources {
   fixed: FixedExpenseOverview | null | undefined
@@ -81,6 +85,17 @@ export function buildPaydayDues(src: PaydayDuesSources): PaydayDue[] {
           cashFunded: false,
         })
       }
+    }
+    const unconfirmed = card?.scheduledDueTotalCents ?? 0
+    if (unconfirmed > 0) {
+      const firstClosing = (card?.scheduledByStatement ?? []).filter((s) => s.due).map((s) => s.closingOn).sort()[0]
+      out.push({
+        name: 'Cuotas por confirmar (todavía no están en el resumen)',
+        dueOn: firstClosing && card?.dueDay ? dueFor(firstClosing, card.dueDay) : null,
+        amountCents: unconfirmed,
+        source: 'tarjeta',
+        cashFunded: false,
+      })
     }
   }
   return out

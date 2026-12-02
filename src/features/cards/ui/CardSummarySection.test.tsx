@@ -15,6 +15,10 @@ const overview: CardOverview = {
   debtTotalCents: 90_000_00,
   inFavorCents: 0,
   availableCents: 410_000_00,
+  scheduledTotalCents: 0,
+  scheduledDueTotalCents: 0,
+  scheduledDueCount: 0,
+  scheduledByStatement: [],
   nextClosingOn: '2026-11-15',
   nextDueOn: '2026-11-25',
   statements: [
@@ -70,6 +74,41 @@ describe('CardSummarySection', () => {
     expect(figure('Cuotas futuras')).toHaveTextContent('$50.000')
     expect(figure('Deuda total')).toHaveTextContent('$90.000')
     expect(figure('Disponible')).toHaveTextContent('$410.000')
+  })
+
+  it('shows no scheduled rows and the old available hint when nothing is waiting', () => {
+    render(<CardSummarySection accountId="c1" onPay={vi.fn()} />)
+    expect(screen.queryByText('Cuotas por confirmar')).toBeNull()
+    expect(screen.getByText(/menos toda la deuda/)).toBeInTheDocument()
+  })
+
+  it('tells installments to confirm apart from the confirmed debt, and says they reduce what is available', () => {
+    state.value = {
+      data: {
+        ...overview,
+        availableCents: 330_000_00,
+        scheduledTotalCents: 80_000_00,
+        scheduledDueTotalCents: 20_000_00,
+        scheduledDueCount: 2,
+        scheduledByStatement: [
+          { closingOn: '2026-11-15', amountCents: 20_000_00, count: 2, due: true },
+          { closingOn: '2026-12-15', amountCents: 60_000_00, count: 6, due: false },
+        ],
+      },
+    }
+    render(<CardSummarySection accountId="c1" onPay={vi.fn()} />)
+    const figure = (label: string) => screen.getByText(label).closest('div') as HTMLElement
+    expect(figure('Deuda total')).toHaveTextContent('$90.000')
+    expect(figure('Deuda total')).toHaveTextContent('Solo lo confirmado')
+    expect(figure('Cuotas por confirmar')).toHaveTextContent('$20.000')
+    expect(figure('Cuotas por confirmar')).toHaveTextContent('2 cuotas con el resumen cerrado')
+    expect(figure('Cuotas programadas')).toHaveTextContent('$60.000')
+    expect(figure('Disponible')).toHaveTextContent('$330.000')
+    expect(figure('Disponible')).toHaveTextContent('menos la deuda y las cuotas por confirmar')
+    const list = screen.getByRole('list', { name: 'Cuotas por confirmar por resumen' })
+    expect(list).toHaveTextContent('2 cuotas por confirmar · ya se pueden confirmar')
+    expect(list).toHaveTextContent('6 cuotas por confirmar · programadas')
+    expect(screen.getByText(/todavía no son parte de tu deuda ni de tu gasto/)).toBeInTheDocument()
   })
 
   it('lists the statements with partial payments', () => {

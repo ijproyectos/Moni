@@ -2,6 +2,8 @@ import { CalendarDays, CreditCard } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useCardCommitments } from '@/features/accounts/api/useCardCommitments'
+import { commitmentOf } from '@/features/accounts/domain/cardCommitments'
 import { isCreditCard } from '@/features/accounts/domain/account'
 import { useCategories } from '@/features/categories/api/useCategories'
 import { parseAmountInput } from '@/shared/lib/amountInput'
@@ -45,6 +47,7 @@ export function NewInstallmentSheet({
   const accounts = useAccounts()
   const categories = useCategories('expense')
   const create = useCreateInstallmentPurchase()
+  const commitments = useCardCommitments()
   const requestKey = useRef(crypto.randomUUID())
   const saving = useRef(false)
 
@@ -92,12 +95,16 @@ export function NewInstallmentSheet({
   const committed = schedule.reduce((sum, r) => sum + r.amountCents, 0)
   const last = schedule[schedule.length - 1]
   const first = schedule[0]
+  // Only the current installment is applied now; the later ones wait for the person's confirmation.
+  const waiting = committed - (first?.amountCents ?? 0)
 
+  // The limit is used by the whole purchase from day one: confirmed debt + installments still to confirm + this plan.
   const limitWarning =
     card && committed > 0
       ? checkCreditLimit({
           limitCents: card.creditLimitCents,
           balanceCents: card.balanceCents,
+          scheduledCents: commitmentOf(commitments.byAccount, card.id).scheduledCents,
           amountCents: committed,
         })
       : null
@@ -233,8 +240,10 @@ export function NewInstallmentSheet({
             <p className="font-display text-[24px] font-extrabold">{formatMoney(per)} por mes</p>
             <p className="text-[15px] leading-5 text-text-muted-on-dark">
               Terminás de pagar en {formatMonthShortYear(last.dueOn).replace(' de ', ' ')}. Tus
-              cuotas pasan a {formatMoney(monthlyNow + per)} por mes. Se suman {formatMoney(committed)}{' '}
-              a tu deuda desde hoy, y cada cuota cuenta en el gasto de su mes.
+              cuotas pasan a {formatMoney(monthlyNow + per)} por mes. Hoy se suma la cuota {first?.number}{' '}
+              ({formatMoney(per)}) a tu deuda.
+              {waiting > 0 &&
+                ` Las otras ${schedule.length - 1} (${formatMoney(waiting)}) quedan por confirmar: no son deuda ni gasto hasta que las confirmes cuando cierre cada resumen, pero ya usan parte de tu límite.`}
             </p>
           </div>
         )}

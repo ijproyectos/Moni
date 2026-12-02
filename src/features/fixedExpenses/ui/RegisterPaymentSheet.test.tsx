@@ -18,6 +18,9 @@ const savingsData = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('@/features/accounts/api/useCardCommitments', () => ({
+  useCardCommitments: () => ({ byAccount: new Map(), isLoading: false }),
+}))
 vi.mock('@/features/accounts/api/useAccounts', () => ({
   useAccounts: () => ({ data: accountsData.current }),
 }))

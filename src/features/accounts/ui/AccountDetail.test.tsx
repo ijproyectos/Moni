@@ -6,6 +6,11 @@ import { makeAccount } from '../domain/testing'
 import type { Account } from '../domain/account'
 import { AccountDetail, type AccountDetailProps } from './AccountDetail'
 
+vi.mock('../api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const update = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const adjust = vi.hoisted(() => vi.fn().mockResolvedValue(0))
 const updateTransfer = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))

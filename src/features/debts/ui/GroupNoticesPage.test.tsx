@@ -5,6 +5,11 @@ import { ToastProvider } from '@/shared/ui/Toast'
 import type { Notice, PaymentReport } from '../domain/debts'
 import { GroupNoticesPage } from './GroupNoticesPage'
 
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const state = vi.hoisted(() => ({
   notices: { data: [] as unknown[], isLoading: false, isError: false },
   reports: { data: [] as unknown[] },

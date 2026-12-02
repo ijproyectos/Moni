@@ -3,11 +3,11 @@ import { useMemo } from 'react'
 import { useAuth } from '@/features/auth/api/authContext'
 import { fetchBudgetStatus } from '@/features/budgets/api/budgetsRepository'
 import { budgetKeys } from '@/features/budgets/api/queryKeys'
+import { useInstallmentViews } from '@/features/cards/api/useInstallmentViews'
 import { useMonthSummaries } from '@/features/dashboard/api/useMonthSummary'
 import { lastMonths } from '@/features/dashboard/domain/stats'
 import { useFixedExpenses } from '@/features/fixedExpenses/api/useFixedExpenses'
 import { useSubscriptions } from '@/features/subscriptions/api/useSubscriptions'
-import { useTransactions } from '@/features/transactions/api/useTransactions'
 import { monthStart, todayIso } from '@/shared/lib/month'
 import { buildHealthInputs } from '../domain/healthInputs'
 import {
@@ -41,7 +41,8 @@ export function useFinancialHealth(): FinancialHealth {
   const latest = monthStart(todayIso())
   const months = useMemo(() => lastMonths(latest, HEALTH_MONTHS), [latest])
   const summaries = useMonthSummaries(months)
-  const transactions = useTransactions({ from: months[0], to: todayIso() })
+  // Plan rows, confirmed and scheduled, whatever their date: the installments factor is a commitment, not a spend.
+  const installments = useInstallmentViews()
   const fixed = useFixedExpenses()
   const subscriptions = useSubscriptions()
   const budgets = useQueries({
@@ -54,7 +55,7 @@ export function useFinancialHealth(): FinancialHealth {
 
   const currentSummary = summaries[HEALTH_MONTHS - 1]
   const isLoading =
-    summaries.some((q) => q.isLoading) || transactions.isLoading || fixed.isLoading || subscriptions.isLoading
+    summaries.some((q) => q.isLoading) || installments.isLoading || fixed.isLoading || subscriptions.isLoading
 
   return useMemo(() => {
     const inputs = buildHealthInputs({
@@ -62,7 +63,7 @@ export function useFinancialHealth(): FinancialHealth {
       summaries: summaries.map((q) =>
         q.data ? { incomeCents: q.data.incomeCents, expenseCents: q.data.expenseCents } : undefined,
       ),
-      transactions: transactions.data ?? [],
+      installments: installments.installments,
       fixedPayments: fixed.data?.payments ?? [],
       subscriptionCharges: subscriptions.data?.charges ?? [],
       hasFixedOrSubscriptions:
@@ -82,5 +83,5 @@ export function useFinancialHealth(): FinancialHealth {
       delta: scoreDelta(series),
       suggestion: current ? suggestImprovement(current) : null,
     }
-  }, [months, summaries, transactions.data, fixed.data, subscriptions.data, budgets, currentSummary?.data, isLoading])
+  }, [months, summaries, installments.installments, fixed.data, subscriptions.data, budgets, currentSummary?.data, isLoading])
 }

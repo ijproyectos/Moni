@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, typ
 import { mergeDictation } from '@/features/ai/domain/dictation'
 import { useSpeechRecognition, type SpeechError } from '@/features/ai/ui/useSpeechRecognition'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
 import { useParseMovements } from '@/features/ai/api/useParseMovements'
 import { warningsNotice, type DraftMovement } from '@/features/ai/domain/draft'
 import { useCategories } from '@/features/categories/api/useCategories'
@@ -124,6 +125,7 @@ export function AssistantConversation({
   const isFree = plus.isFree
   const parse = useParseMovements()
   const accountsQuery = useAccounts()
+  const { defaultAccountId } = useDefaultAccountId()
   const categoriesQuery = useCategories()
   const online = useOnlineStatus()
   const saveDrafts = useSaveDrafts()
@@ -143,7 +145,12 @@ export function AssistantConversation({
       append('user', said)
       parse.mutate(said, {
         onSuccess: (response) => {
-          const drafts = prepareDrafts(response, accountsQuery.data ?? [], categoriesQuery.data ?? [])
+          const drafts = prepareDrafts(
+            response,
+            accountsQuery.data ?? [],
+            categoriesQuery.data ?? [],
+            defaultAccountId,
+          )
           if (drafts.length === 0) {
             append(
               'assistant',
@@ -166,7 +173,7 @@ export function AssistantConversation({
       })
       return true
     },
-    [accountsQuery.data, append, categoriesQuery.data, chat.isPending, parse, send],
+    [accountsQuery.data, append, categoriesQuery.data, defaultAccountId, chat.isPending, parse, send],
   )
 
   /** "Aceptar": saves the drafts as they are, through the same path as the confirmation sheet. */

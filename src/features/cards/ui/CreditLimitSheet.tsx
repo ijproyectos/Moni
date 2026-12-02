@@ -46,6 +46,9 @@ export function CreditLimitSheet({
       <dl className="mt-4 divide-y divide-line rounded-[20px] border border-line bg-card px-4 text-[16px]">
         <Row label="Límite" value={formatMoney(warning.limitCents)} />
         <Row label="Deuda actual" value={formatMoney(warning.debtCents)} />
+        {warning.scheduledCents > 0 && (
+          <Row label="Cuotas por confirmar" value={formatMoney(warning.scheduledCents)} />
+        )}
         <Row label="Esta compra" value={formatMoney(warning.amountCents)} />
         <Row
           label="Disponible resultante"

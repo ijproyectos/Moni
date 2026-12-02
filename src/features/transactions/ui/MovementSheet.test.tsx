@@ -7,6 +7,14 @@ import { makeAccount } from '@/features/accounts/domain/testing'
 import { makeTransaction } from '../domain/testing'
 import { MovementSheet } from './MovementSheet'
 
+vi.mock('@/features/accounts/api/useCardCommitments', () => ({
+  useCardCommitments: () => ({ byAccount: new Map(), isLoading: false }),
+}))
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const CASH = '11111111-1111-4111-8111-111111111111'
 const BANK = '44444444-4444-4444-8444-444444444444'
 const CARD = '55555555-5555-4555-8555-555555555555'
@@ -106,6 +114,7 @@ vi.mock('@/features/dashboard/api/useDailyAllowance', () => ({
     pace: null,
   }),
 }))
+const renameTx = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const voidTx = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const voidPlan = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 vi.mock('@/features/cards/api/useCards', () => ({
@@ -115,6 +124,7 @@ vi.mock('../api/useTransactions', () => ({
   useVoidTransaction: () => ({ mutateAsync: voidTx, isPending: false }),
   useCreateTransaction: () => ({ mutateAsync: createTx, isPending: false }),
   useUpdateTransaction: () => ({ mutateAsync: updateTx, isPending: false }),
+  useRenameTransaction: () => ({ mutateAsync: renameTx, isPending: false }),
   useCreateTransfer: () => ({ mutateAsync: createTr, isPending: false }),
 }))
 
@@ -294,7 +304,7 @@ describe('MovementSheet overdraft warning', () => {
 
     it('editing something else leaves the trip alone (nothing about trips is sent)', async () => {
       const { user } = renderSheet({ transaction: expense('trip-salta') })
-      await user.type(screen.getByLabelText('Nota'), ' extra')
+      await user.type(screen.getByLabelText('Nombre'), ' extra')
       await user.click(screen.getByRole('button', { name: /^Guardar/ }))
       await waitFor(() => expect(updateTx).toHaveBeenCalledTimes(1))
       expect(updateTx.mock.calls[0]?.[0]).not.toHaveProperty('tripId')
@@ -657,7 +667,7 @@ describe('MovementSheet: screen 19 (manual load)', () => {
       initialValues: { amountCents: 4_800_00, categoryId: FOOD, accountId: BANK, note: 'Café' },
     })
     expect(screen.getByLabelText('Monto')).toHaveValue('4.800')
-    expect(screen.getByLabelText('Nota')).toHaveValue('Café')
+    expect(screen.getByLabelText('Nombre')).toHaveValue('Café')
     expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByLabelText('Cuenta')).toHaveDisplayValue('Banco')
   })
@@ -671,5 +681,42 @@ describe('MovementSheet: category Ahorro', () => {
     await user.click(screen.getByRole('button', { name: 'Ahorro' }))
     await user.click(screen.getByRole('button', { name: /Registrar como ahorro/ }))
     expect(screen.getByRole('dialog', { name: 'Formulario de ahorro' })).toBeInTheDocument()
+  })
+})
+
+describe('MovementSheet: movement paid from savings', () => {
+  beforeEach(() => {
+    updateTx.mockClear()
+    renameTx.mockClear()
+    accountsData.current = [account(CASH, 'Efectivo', 10_000_00)]
+  })
+
+  const fromSavings = () =>
+    makeTransaction({ id: 's1', accountId: null, funding: 'savings', note: 'Pasaje', categoryId: FOOD })
+
+  it('only offers the name: no amount, account or category', () => {
+    renderSheet({ transaction: fromSavings() })
+    expect(screen.getByRole('dialog', { name: 'Cambiar nombre' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Nombre')).toHaveValue('Pasaje')
+    expect(screen.queryByLabelText('Monto')).toBeNull()
+    expect(screen.queryByLabelText('Cuenta')).toBeNull()
+  })
+
+  it('saves the name alone through the rename path, never the full update', async () => {
+    const { user, onClose } = renderSheet({ transaction: fromSavings() })
+    const field = screen.getByLabelText('Nombre')
+    await user.clear(field)
+    await user.type(field, 'Pasaje a Salta')
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(renameTx).toHaveBeenCalledWith({ id: 's1', note: 'Pasaje a Salta' }))
+    expect(updateTx).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('an empty name goes as null (the category becomes the title again)', async () => {
+    const { user } = renderSheet({ transaction: fromSavings() })
+    await user.clear(screen.getByLabelText('Nombre'))
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(renameTx).toHaveBeenCalledWith({ id: 's1', note: null }))
   })
 })

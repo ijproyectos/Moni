@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
 import { isCreditCard } from '@/features/accounts/domain/account'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { useCategories } from '@/features/categories/api/useCategories'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/amountInput'
 import { formatArs } from '@/shared/lib/money'
@@ -57,6 +59,7 @@ export function SubscriptionFormSheet({
 }) {
   const toast = useToast()
   const accounts = useAccounts()
+  const { defaultAccountId } = useDefaultAccountId()
   const categories = useCategories('expense')
   const create = useCreateSubscription()
   const update = useUpdateSubscription()
@@ -105,8 +108,12 @@ export function SubscriptionFormSheet({
   const showSuggestion = !amountTouched && suggestedCents !== null
   const amountText = showSuggestion && suggestedCents !== null ? formatAmountInput(suggestedCents) : text
 
-  // Defaults once the lists arrive: the first account, and a category that suits the kind of service.
-  const effectiveAccountId = accountId || accountList[0]?.id || ''
+  // Defaults once the lists arrive: the default (or first) account, and a category that suits the kind of service.
+  const effectiveAccountId = pickDefaultAccountId({
+    explicit: accountId,
+    defaultAccountId,
+    accounts: accountList,
+  })
   const hintedCategory = useMemo(() => {
     const hints = service ? CATEGORY_HINTS[service.category] : CATEGORY_HINTS.memberships
     return expenseCategories.find((c) => hints.includes(c.name.toLowerCase()))?.id

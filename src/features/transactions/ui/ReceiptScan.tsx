@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
 import type { useParseReceipt } from '@/features/ai/api/useParseReceipt'
 import { warningsNotice, type ParseResponse } from '@/features/ai/domain/draft'
 import { useCategories } from '@/features/categories/api/useCategories'
@@ -26,6 +27,7 @@ interface ReceiptScanProps {
  */
 export function ReceiptScan({ scan, file, onRetry, onClose }: ReceiptScanProps) {
   const accountsQuery = useAccounts()
+  const defaultAccount = useDefaultAccountId()
 
   function cancel() {
     scan.cancel()
@@ -54,7 +56,7 @@ export function ReceiptScan({ scan, file, onRetry, onClose }: ReceiptScanProps) 
     )
   }
 
-  if (scan.isSuccess && !accountsQuery.isLoading) {
+  if (scan.isSuccess && !accountsQuery.isLoading && !defaultAccount.isLoading) {
     return <ReceiptConfirmation response={scan.data} onClose={onClose} />
   }
 
@@ -82,8 +84,9 @@ function ReceiptConfirmation({
 }) {
   const accounts = useAccounts().data ?? []
   const categories = useCategories().data ?? []
+  const { defaultAccountId } = useDefaultAccountId()
   // Drafts are computed once: from then on the confirmation list owns (and edits) them.
-  const [drafts] = useState(() => prepareDrafts(response, accounts, categories))
+  const [drafts] = useState(() => prepareDrafts(response, accounts, categories, defaultAccountId))
   const [notice] = useState(() => warningsNotice(response.warnings))
   return <DraftConfirmation initialDrafts={drafts} notice={notice} allowGroupSplit onClose={onClose} />
 }

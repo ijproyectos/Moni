@@ -85,3 +85,14 @@ describe('plus_required', () => {
     expect(toUserMessage(new Error('promo_invalid'))).toMatch(/código no es válido/)
   })
 })
+
+describe('installment confirmation errors', () => {
+  it.each([
+    ['installment_not_due', 'Esa cuota todavía no se puede confirmar: el resumen no cerró.'],
+    ['plan_voided', 'Esta compra en cuotas está anulada, no se puede modificar.'],
+    ['installment_not_found', 'No encontramos esa cuota. Actualizá la pantalla.'],
+    ['invalid_amount', 'Ingresá un monto válido mayor a cero.'],
+  ])('%s has its own Spanish message', (code, text) => {
+    expect(toUserMessage({ message: code })).toBe(text)
+  })
+})

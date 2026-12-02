@@ -7,10 +7,9 @@ const base: HealthSources = {
     { incomeCents: 1_200_00, expenseCents: 1_000_00 },
     { incomeCents: 0, expenseCents: 300_00 },
   ],
-  transactions: [
-    { kind: 'expense', status: 'posted', amountCents: 100_00, occurredOn: '2026-10-23', installmentPlanId: 'p' },
-    { kind: 'expense', status: 'posted', amountCents: 50_00, occurredOn: '2026-10-05', installmentPlanId: null },
-    { kind: 'expense', status: 'voided', amountCents: 70_00, occurredOn: '2026-10-23', installmentPlanId: 'p' },
+  installments: [
+    { status: 'posted', amountCents: 100_00, closingOn: '2026-10-23' },
+    { status: 'posted', amountCents: 40_00, closingOn: '2027-03-23' },
   ],
   fixedPayments: [
     { status: 'posted', amountCents: 200_00, paidOn: '2026-10-10', voidedElsewhere: false },
@@ -35,6 +34,29 @@ describe('buildHealthInputs', () => {
     expect(nov?.budgetCompliance).toBeNull()
   })
 
+  it('counts scheduled installments in the month their statement closes (commitment), and ignores other months', () => {
+    const [sep, oct, nov] = buildHealthInputs({
+      ...base,
+      installments: [
+        { status: 'posted', amountCents: 100_00, closingOn: '2026-10-23' },
+        { status: 'scheduled', amountCents: 100_00, closingOn: '2026-11-23' },
+        { status: 'scheduled', amountCents: 100_00, closingOn: '2026-12-23' },
+        { status: 'scheduled', amountCents: 30_00, closingOn: '2026-10-23' },
+      ],
+    })
+    expect(sep?.installmentsCents).toBe(0)
+    expect(oct?.installmentsCents).toBe(130_00)
+    expect(nov?.installmentsCents).toBe(100_00)
+  })
+
+  it('is null when no installment falls inside the window', () => {
+    const [sep] = buildHealthInputs({
+      ...base,
+      installments: [{ status: 'scheduled', amountCents: 100_00, closingOn: '2027-06-23' }],
+    })
+    expect(sep?.installmentsCents).toBeNull()
+  })
+
   it('uses the expected income for the current month (average of the previous ones)', () => {
     const nov = buildHealthInputs(base)[2]
     expect(nov?.incomeCents).toBe(1_100_00)
@@ -43,7 +65,7 @@ describe('buildHealthInputs', () => {
   it('leaves out factors the person does not have', () => {
     const [sep] = buildHealthInputs({
       ...base,
-      transactions: [],
+      installments: [],
       hasFixedOrSubscriptions: false,
     })
     expect(sep?.installmentsCents).toBeNull()

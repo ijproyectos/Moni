@@ -112,4 +112,26 @@ describe('buildPaydayDues', () => {
       ['2026-12-18', 30_00, false],
     ])
   })
+
+  it('adds a labelled, not-counted line for due installments that are not confirmed yet', () => {
+    const card = {
+      dueDay: 18,
+      statements: [],
+      scheduledDueTotalCents: 140_00,
+      scheduledByStatement: [
+        { closingOn: '2026-11-05', amountCents: 140_00, count: 2, due: true },
+        { closingOn: '2026-12-05', amountCents: 70_00, count: 1, due: false },
+      ],
+    } as unknown as CardOverview
+    const dues = buildPaydayDues({ ...none, fixed: null, cards: [card] })
+    expect(dues).toEqual([
+      {
+        name: 'Cuotas por confirmar (todavía no están en el resumen)',
+        dueOn: '2026-11-18',
+        amountCents: 140_00,
+        source: 'tarjeta',
+        cashFunded: false,
+      },
+    ])
+  })
 })

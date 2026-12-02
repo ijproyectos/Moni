@@ -226,7 +226,39 @@ describe('summarizeCreditCardDebt / summarizeInstallmentPlansDebt / buildDebtSna
     )
     expect(snapshot.totalCardBalancePesos).toBe(250_000)
     expect(snapshot.totalInstallmentBalancePesos).toBe(180_000)
-    expect(snapshot.totalDebtPesos).toBe(430_000)
+    // The confirmed installments are already inside the card balance: they are not added again.
+    expect(snapshot.totalDebtPesos).toBe(250_000)
+    expect(snapshot.totalUnconfirmedInstallmentPesos).toBe(0)
+  })
+
+  it('tells confirmed installments (inside the card balance) from scheduled ones (not confirmed yet)', () => {
+    const plans = [{ id: 'p1', description: 'Heladera', installments_count: 4, purchase_on: '2026-10-01' }]
+    const rows = [
+      { installment_plan_id: 'p1', occurred_on: '2026-11-05', amount: 50_000, status: 'posted' as const },
+      { installment_plan_id: 'p1', occurred_on: '2026-12-05', amount: 50_000, status: 'scheduled' as const },
+      { installment_plan_id: 'p1', occurred_on: '2027-01-05', amount: 50_000, status: 'scheduled' as const },
+    ]
+    const [debt] = summarizeInstallmentPlansDebt(plans, rows)
+    expect(debt).toMatchObject({
+      remainingBalancePesos: 150_000,
+      confirmedRemainingPesos: 50_000,
+      unconfirmedRemainingPesos: 100_000,
+      unconfirmedInstallments: 2,
+      nextInstallmentConfirmed: true,
+    })
+    const snapshot = buildDebtSnapshot([], plans, rows)
+    expect(snapshot.totalUnconfirmedInstallmentPesos).toBe(100_000)
+    // Card balance (it contains the one confirmed installment) + the two not confirmed yet, each peso once.
+    const withCard = buildDebtSnapshot(
+      [{ account_id: 'card-1', account_name: 'Visa', debt_total: 250_000, credit_limit: null, next_due_on: null }],
+      plans,
+      rows,
+    )
+    expect(withCard.totalDebtPesos).toBe(350_000)
+    // Rows without a status are confirmed ones.
+    expect(
+      summarizeInstallmentPlansDebt(plans, [{ installment_plan_id: 'p1', occurred_on: '2026-11-05', amount: 1 }])[0],
+    ).toMatchObject({ unconfirmedInstallments: 0, nextInstallmentConfirmed: true })
   })
 })
 

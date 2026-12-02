@@ -36,6 +36,7 @@ import { AdjustBalanceSection } from './AdjustBalanceSection'
 import { BrandBadge, BrandCardArt } from './BrandCardArt'
 import { BrandLogo } from './BrandLogo'
 import { ClassifyOpeningSection } from './ClassifyOpeningSection'
+import { DefaultAccountSection } from './DefaultAccountSection'
 import { TransferDataSection } from './TransferDataSection'
 
 const KIND_ICONS: Record<AccountKind, LucideIcon> = {
@@ -71,10 +72,14 @@ export interface AccountDetailProps {
   origin: { top: number; height: number }
   /** What the savings goals reserve in this account (virtual), when there is something. */
   reserve?: { reservedCents: number; freeCents: number }
+  /** Installments of this card not confirmed yet (0 when none): they reduce the credit still available. */
+  scheduledCents?: number
   incomeCategories: readonly Category[]
   /** Deleting is only offered when it is not the last payment method. */
   canDelete: boolean
   canPayCard: boolean
+  /** Choosing a default only makes sense with more than one payment method. */
+  canSetDefault?: boolean
   onClose: () => void
   onDelete: () => void
   onPayCard: () => void
@@ -91,9 +96,11 @@ export function AccountDetail({
   tone,
   origin,
   reserve,
+  scheduledCents = 0,
   incomeCategories,
   canDelete,
   canPayCard,
+  canSetDefault = true,
   onClose,
   onDelete,
   onPayCard,
@@ -111,7 +118,7 @@ export function AccountDetail({
   // The identity of the entity, if it is one of the catalog; otherwise Moni's own colors (`tone`).
   const skin = skinForAccountName(account.name)
   const Icon = KIND_ICONS[account.kind]
-  const credit = availableCredit(account)
+  const credit = availableCredit(account, scheduledCents)
   const balance = describeBalance(account)
 
   // Open: the card starts where it was in the list and settles into place; the rest of the detail rises in after it.
@@ -334,6 +341,8 @@ export function AccountDetail({
               </div>
             )}
           </section>
+
+          {canSetDefault && <DefaultAccountSection account={account} />}
 
           {canHoldTransferData(account) && (
             <TransferDataSection

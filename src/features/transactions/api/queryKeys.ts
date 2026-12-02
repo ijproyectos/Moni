@@ -1,7 +1,10 @@
 import type { TransactionFilters } from '../domain/transactionQueries'
 
 /** Server-side filters only; free-text search runs client-side over the fetched rows. */
-export type TransactionQueryFilters = Omit<TransactionFilters, 'search'>
+export type TransactionQueryFilters = Omit<TransactionFilters, 'search'> & {
+  /** Also return installments waiting for confirmation (status 'scheduled'). Only Actividad asks for them. */
+  includeScheduled?: boolean
+}
 
 export const transactionKeys = {
   all: (userId: string | undefined) => ['transactions', userId] as const,

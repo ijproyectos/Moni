@@ -3,6 +3,11 @@ import userEvent from '@testing-library/user-event'
 import type { TripBooking } from '../domain/bookings'
 import { GroupTripPanel } from './GroupTripPanel'
 
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const data = vi.hoisted(() => ({ bookings: [] as unknown[], paid: new Map<string, number>(), funding: null as unknown }))
 vi.mock('../api/useArsPerUsd', () => ({ useArsPerUsd: () => null }))
 vi.mock('@/features/accounts/api/useAccounts', () => ({ useAccounts: () => ({ data: [{ id: 'a1', name: 'Banco', kind: 'bank' }] }) }))

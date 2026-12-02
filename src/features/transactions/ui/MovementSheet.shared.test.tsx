@@ -6,6 +6,14 @@ import { makeTransaction } from '../domain/testing'
 import type { Transaction } from '../domain/transaction'
 import { MovementSheet } from './MovementSheet'
 
+vi.mock('@/features/accounts/api/useCardCommitments', () => ({
+  useCardCommitments: () => ({ byAccount: new Map(), isLoading: false }),
+}))
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const ME = '00000000-0000-4000-8000-00000000000a'
 const BETO = '00000000-0000-4000-8000-00000000000b'
 const FOOD = '22222222-2222-4222-8222-222222222222'
@@ -166,7 +174,7 @@ describe('MovementSheet shared switch', () => {
   it('on + group selected saves through the shared path with what was typed', async () => {
     const { user, onClose } = setup()
     await user.type(screen.getByLabelText('Monto'), '4000')
-    await user.type(screen.getByLabelText('Nota'), 'Cena')
+    await user.type(screen.getByLabelText('Nombre'), 'Cena')
     await user.click(screen.getByRole('button', { name: 'Comida' }))
     await user.click(screen.getByRole('switch', { name: 'Dividir con un grupo' }))
     await user.click(screen.getByRole('button', { name: /Depto/ }))
@@ -314,7 +322,7 @@ describe('MovementSheet: editing an individual expense can become shared', () =>
   it('creating a brand-new shared expense is unchanged (no replacement)', async () => {
     const { user } = setup()
     await user.type(screen.getByLabelText('Monto'), '4000')
-    await user.type(screen.getByLabelText('Nota'), 'Cena')
+    await user.type(screen.getByLabelText('Nombre'), 'Cena')
     await user.click(screen.getByRole('button', { name: 'Comida' }))
     await user.click(screen.getByRole('switch', { name: 'Dividir con un grupo' }))
     await user.click(screen.getByRole('button', { name: /Depto/ }))

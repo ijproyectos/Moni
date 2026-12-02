@@ -6,6 +6,11 @@ import { ToastProvider } from '@/shared/ui/Toast'
 import { makeGoal, makeSavings, makeSavingsAccount } from '../domain/testing'
 import { GoalsPage } from './GoalsPage'
 
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const state = vi.hoisted(() => ({
   data: null as unknown,
   loading: false,

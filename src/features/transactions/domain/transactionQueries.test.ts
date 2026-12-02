@@ -90,6 +90,17 @@ describe('calendarDayTotals', () => {
     expect(days[0]).toEqual({ date: '2026-10-01', expenseCents: 0, incomeCents: 50000 })
     expect(days[10]?.expenseCents).toBe(0)
   })
+
+  it('narrows every day to one category when given', () => {
+    const food = calendarDayTotals(list, '2026-10-15', comida.id)
+    expect(food[9]).toEqual({ date: '2026-10-10', expenseCents: 3500, incomeCents: 0 })
+    expect(food[0]).toEqual({ date: '2026-10-01', expenseCents: 0, incomeCents: 0 })
+    const salary = calendarDayTotals(list, '2026-10-15', sueldo.id)
+    expect(salary[0]).toEqual({ date: '2026-10-01', expenseCents: 0, incomeCents: 50000 })
+    expect(salary[9]?.expenseCents).toBe(0)
+    const none = calendarDayTotals(list, '2026-10-15', 'nope')
+    expect(none.every((d) => d.expenseCents === 0 && d.incomeCents === 0)).toBe(true)
+  })
 })
 
 describe('totalsOf', () => {

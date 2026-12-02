@@ -8,9 +8,27 @@ const CARD = '55555555-5555-4555-8555-555555555555'
 const FOOD = '22222222-2222-4222-8222-222222222222'
 const create = vi.hoisted(() => vi.fn().mockResolvedValue('plan-1'))
 const accountsData = vi.hoisted(() => ({ current: [] as ReturnType<typeof makeAccount>[] }))
+const scheduled = vi.hoisted(() => ({ cents: 0 }))
 
 vi.mock('@/features/accounts/api/useAccounts', () => ({
   useAccounts: () => ({ data: accountsData.current, isLoading: false }),
+}))
+vi.mock('@/features/accounts/api/useCardCommitments', () => ({
+  useCardCommitments: () => ({
+    byAccount: new Map([
+      [
+        '55555555-5555-4555-8555-555555555555',
+        {
+          accountId: '55555555-5555-4555-8555-555555555555',
+          scheduledCents: scheduled.cents,
+          scheduledCount: 1,
+          dueCents: 0,
+          dueCount: 0,
+        },
+      ],
+    ]),
+    isLoading: false,
+  }),
 }))
 vi.mock('@/features/categories/api/useCategories', () => ({
   useCategories: () => ({
@@ -62,6 +80,7 @@ describe('NewInstallmentSheet', () => {
   beforeEach(() => {
     create.mockClear()
     accountsData.current = [card()]
+    scheduled.cents = 0
   })
 
   it('previews the monthly amount, the end month and the new monthly load', async () => {
@@ -69,7 +88,22 @@ describe('NewInstallmentSheet', () => {
     await fill(user)
     expect(await screen.findByText(/\$70\.000 por mes/)).toBeInTheDocument()
     expect(screen.getByText(/Tus cuotas pasan a \$112\.000 por mes/)).toBeInTheDocument()
-    expect(screen.getByText(/Se suman \$840\.000 a tu deuda desde hoy/)).toBeInTheDocument()
+    // Only the current installment is debt today; the other 11 wait for confirmation but use the limit.
+    expect(screen.getByText(/Hoy se suma la cuota 1 \(\$70\.000\) a tu deuda/)).toBeInTheDocument()
+    expect(screen.getByText(/Las otras 11 \(\$770\.000\) quedan por confirmar/)).toBeInTheDocument()
+  })
+
+  it('counts the installments of other purchases still to confirm against the limit', async () => {
+    // Limit 900.000, debt 0: the 840.000 purchase fits alone, but not with 100.000 already scheduled.
+    accountsData.current = [card({ creditLimitCents: 900_000_00, balanceCents: 0 })]
+    scheduled.cents = 100_000_00
+    const { user } = setup()
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Cuotas por confirmar')
+    expect(dialog).toHaveTextContent('-$40.000')
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('saves the whole purchase once, with the statement shown and the installment you are on', async () => {

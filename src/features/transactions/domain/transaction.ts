@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { parseAmountInput } from '@/shared/lib/amountInput'
-import type { RowStatus, TransactionKind } from '@/shared/lib/database.types'
+import type { RowStatus, TransactionKind, TransactionStatus } from '@/shared/lib/database.types'
 import type { Cents } from '@/shared/lib/money'
 import { isIsoDate, type IsoDate } from '@/shared/lib/month'
 
@@ -16,7 +16,7 @@ export interface Transaction {
   amountCents: Cents
   occurredOn: IsoDate
   note: string | null
-  status: RowStatus
+  status: TransactionStatus
   voidedAt: string | null
   sharedExpenseId: string | null
   /** Group the movement belongs to (shared expense paid, or settlement in/out); null for personal movements. */
@@ -29,6 +29,8 @@ export interface Transaction {
   installmentPlanId: string | null
   installmentNumber: number | null
   installmentsTotal: number | null
+  /** Amount originally registered for an installment whose amount was corrected when it was confirmed; null otherwise. */
+  plannedAmountCents?: Cents | null
   /** Personal trip this expense belongs to (null for anything else). */
   tripId?: string | null
   /** Category inside the trip (predefined key or custom category id) and the booking this expense is a payment of. */
@@ -71,9 +73,14 @@ const dateField = z.string().refine(isIsoDate, 'Elegí una fecha válida.')
 const noteField = z
   .string()
   .trim()
-  .max(200, 'La nota puede tener hasta 200 caracteres.')
+  .max(200, 'El nombre puede tener hasta 200 caracteres.')
   .optional()
   .transform((value) => (value ? value : null))
+
+/** Paid straight from savings: it has no account, and its amount is tied to the withdrawal, so only its name can change. */
+export function isSavingsFunded(tx: Pick<Transaction, 'funding'>): boolean {
+  return tx.funding === 'savings'
+}
 
 export const transactionFormSchema = z.object({
   kind: z.enum(['expense', 'income']),
@@ -136,14 +143,20 @@ export function isOpening(kind: string): boolean {
 }
 
 /**
- * A card installment whose statement has not closed yet: part of the debt and of its month's report,
- * but not an expense that already happened.
+ * A later installment of a card plan that has not been confirmed yet (status 'scheduled'). It is not spent, not debt and
+ * not part of any month total until it is confirmed. It is decided by the status only: a POSTED plan row dated in the
+ * future (the current installment) is a real, confirmed charge and is NOT scheduled.
  */
-export function isScheduled(
-  tx: Pick<Transaction, 'installmentPlanId' | 'occurredOn' | 'status'>,
+export function isScheduled(tx: Pick<Transaction, 'status'>): boolean {
+  return tx.status === 'scheduled'
+}
+
+/** A scheduled installment whose statement closing date has arrived: it can be confirmed now. */
+export function isConfirmable(
+  tx: Pick<Transaction, 'status' | 'statementClosingOn' | 'occurredOn'>,
   today: IsoDate,
 ): boolean {
-  return tx.installmentPlanId !== null && tx.status === 'posted' && tx.occurredOn > today
+  return isScheduled(tx) && (tx.statementClosingOn ?? tx.occurredOn) <= today
 }
 
 /** What a group movement is, in words: the three kinds are told apart in Movimientos and Inicio. */

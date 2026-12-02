@@ -3,6 +3,11 @@ import userEvent from '@testing-library/user-event'
 import type { TripBooking } from '../domain/bookings'
 import { TripExpenseSheet } from './TripExpenseSheet'
 
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const add = vi.hoisted(() => vi.fn())
 const rate = vi.hoisted(() => ({ value: null as number | null }))
 vi.mock('../api/useTrips', () => ({

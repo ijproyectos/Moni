@@ -48,6 +48,7 @@ vi.mock('../api/useTransactions', () => ({
         installmentPlanId: 'plan-1',
         installmentNumber: 2,
         installmentsTotal: 12,
+        status: 'scheduled',
       }),
     ],
   }),
@@ -56,6 +57,7 @@ vi.mock('../api/useTransactions', () => ({
   useVoidTransfer: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock('@/features/cards/api/useCards', () => ({
+  useConfirmInstallment: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useVoidInstallmentPlan: () => ({ mutateAsync: voidPlan, isPending: false }),
 }))
 vi.mock('@/features/categories/api/useCategories', () => ({ useCategories: () => ({ data: [] }) }))
@@ -88,8 +90,9 @@ describe('Activity: adjustments and incoming settlements', () => {
   })
 
   it('shows a future installment as scheduled, not as an executed expense', () => {
-    expect(screen.getByText('Heladera · cuota 2/12')).toBeInTheDocument()
-    expect(screen.getByText(/^Programada · cierra el/)).toBeInTheDocument()
+    expect(screen.getByText(/^Cuota 2\/12 · programada · cierra el/)).toBeInTheDocument()
+    // Not due yet (its statement is in 2999): nothing to confirm.
+    expect(screen.queryByRole('button', { name: /Confirmar/ })).toBeNull()
     // The day it falls on has only scheduled installments: it is labeled, not summed as spending.
     expect(screen.getByText('Programado -$70.000')).toBeInTheDocument()
   })

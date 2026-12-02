@@ -78,6 +78,29 @@ export function CardSummarySection({
           Cargá el día de vencimiento para ver cuándo vence cada resumen.
         </p>
       )}
+      {data.scheduledByStatement.length > 0 && (
+        <ul
+          aria-label="Cuotas por confirmar por resumen"
+          className="divide-y divide-line rounded-[20px] border border-dashed border-line bg-card"
+        >
+          {data.scheduledByStatement.map((item) => (
+            <li key={item.closingOn} className="flex items-center gap-3 px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-extrabold">
+                  Resumen del {formatCompactDate(item.closingOn)}
+                </span>
+                <span className="block text-[13px] text-text-muted">
+                  {item.count} {item.count === 1 ? 'cuota' : 'cuotas'} por confirmar ·{' '}
+                  {item.due ? 'ya se pueden confirmar' : 'programadas'}
+                </span>
+              </span>
+              <span className="text-[16px] font-extrabold text-text-muted">
+                {formatMoney(item.amountCents)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {unstatemented && <UnstatementedRow accountId={accountId} group={unstatemented} />}
       {statements.length > 0 && (
         <ul
@@ -93,6 +116,12 @@ export function CardSummarySection({
           ))}
         </ul>
       )}
+      {data.scheduledTotalCents > 0 && (
+        <p className="text-[13px] leading-5 text-text-muted">
+          Las cuotas por confirmar y las programadas todavía no son parte de tu deuda ni de tu gasto,
+          pero ya reducen lo que te queda disponible.
+        </p>
+      )}
       <p className="text-[13px] leading-5 text-text-muted">
         Cada pago cubre primero el resumen más antiguo. Un pago parcial baja la deuda y no cuenta
         como gasto.
@@ -103,6 +132,7 @@ export function CardSummarySection({
 
 function Figures({ data }: { data: CardOverview }) {
   const formatMoney = useFormatMoney()
+  const hasScheduled = data.scheduledTotalCents > 0
   const rows: { label: string; hint?: string; cents: number; strong?: boolean; tone?: 'danger' }[] =
     [
       {
@@ -120,11 +150,34 @@ function Figures({ data }: { data: CardOverview }) {
         hint: 'Resúmenes que todavía no llegaron',
         cents: data.futureCents,
       },
-      { label: 'Deuda total', cents: data.debtTotalCents, strong: true },
+      {
+        label: 'Deuda total',
+        hint: hasScheduled ? 'Solo lo confirmado' : undefined,
+        cents: data.debtTotalCents,
+        strong: true,
+      },
     ]
+  // Installments not confirmed yet: told apart from the debt, because they are not owed or spent until confirmed.
+  const scheduledRows: typeof rows = hasScheduled
+    ? [
+        {
+          label: 'Cuotas por confirmar',
+          hint:
+            data.scheduledDueCount === 0
+              ? 'Ninguna todavía: se confirman cuando cierra su resumen'
+              : `${data.scheduledDueCount} ${data.scheduledDueCount === 1 ? 'cuota' : 'cuotas'} con el resumen cerrado`,
+          cents: data.scheduledDueTotalCents,
+        },
+        {
+          label: 'Cuotas programadas',
+          hint: 'Resúmenes que todavía no cerraron',
+          cents: data.scheduledTotalCents - data.scheduledDueTotalCents,
+        },
+      ]
+    : []
   return (
     <dl className="divide-y divide-line rounded-[20px] border border-line bg-card px-4 text-[16px]">
-      {rows.map((row) => (
+      {[...rows, ...scheduledRows].map((row) => (
         <div key={row.label} className="flex items-center justify-between gap-3 py-3">
           <dt className={cn(row.strong ? 'font-extrabold' : 'text-text-muted')}>
             {row.label}
@@ -147,7 +200,9 @@ function Figures({ data }: { data: CardOverview }) {
           <span className="block text-[13px] font-normal text-text-muted">
             {data.creditLimitCents === null
               ? 'Cargá un límite para verlo'
-              : `Límite ${formatMoney(data.creditLimitCents)} menos toda la deuda`}
+              : hasScheduled
+                ? `Límite ${formatMoney(data.creditLimitCents)} menos la deuda y las cuotas por confirmar`
+                : `Límite ${formatMoney(data.creditLimitCents)} menos toda la deuda`}
           </span>
         </dt>
         <dd

@@ -7,11 +7,11 @@ import type { IsoDate } from '@/shared/lib/month'
 // not store a rate.
 
 export interface InstallmentDebtSummary {
-  /** Sum of the installments still to come. */
+  /** Sum of the installments still to come, scheduled (not yet confirmed) ones included: they are already committed. */
   remainingCents: Cents
   /** Number of purchases still running. */
   plans: number
-  /** Month ("YYYY-MM-01") in which the last installment is due. */
+  /** Month ("YYYY-MM-01") in which the last installment (scheduled ones included) is due. */
   endsInMonth: IsoDate
 }
 

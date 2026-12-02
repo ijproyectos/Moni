@@ -1,4 +1,5 @@
 import type { Account } from '@/features/accounts/domain/account'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { toDrafts, type DraftMovement, type ParseResponse } from '@/features/ai/domain/draft'
 import type { Category } from '@/features/categories/domain/category'
 
@@ -11,16 +12,18 @@ export function fallbackCategory(
 }
 
 /**
- * Drafts for the confirmation cards. The account is never guessed: with a single account there is nothing to choose,
- * otherwise (none named by the AI) the person picks it. Without a category the draft gets "Otros" when it exists.
+ * Drafts for the confirmation cards. When the AI names no account: the person's default account if it is still valid, the only
+ * account if there is just one, otherwise it stays empty and the person picks it (never guessed among several). The card shows the
+ * account either way, so nothing is saved to a surprising account. Without a category the draft gets "Otros" when it exists.
  */
 export function prepareDrafts(
   response: ParseResponse,
   accounts: readonly Account[],
   categories: readonly Category[],
+  defaultAccountId: string | null = null,
 ): DraftMovement[] {
-  const onlyAccount = accounts.length === 1 ? (accounts[0]?.id ?? '') : ''
-  return toDrafts(response, onlyAccount).map((d) => ({
+  const fallbackAccount = pickDefaultAccountId({ defaultAccountId, accounts, fallback: 'single' })
+  return toDrafts(response, fallbackAccount).map((d) => ({
     ...d,
     categoryId: d.categoryId || fallbackCategory(categories, d.kind),
   }))

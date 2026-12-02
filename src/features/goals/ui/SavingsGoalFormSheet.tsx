@@ -1,6 +1,8 @@
 import { CalendarDays, CreditCard } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/amountInput'
 import { formatCompactDate } from '@/shared/lib/dates'
 import { toUserMessage } from '@/shared/lib/errors'
@@ -67,6 +69,7 @@ export function SavingsGoalFormSheet({
   const navigate = useNavigate()
   const toast = useToast()
   const savings = useSavings()
+  const { defaultAccountId } = useDefaultAccountId()
   const create = useCreateSavingsGoal()
   const update = useUpdateSavingsGoal()
   const requestKey = useRef(crypto.randomUUID())
@@ -116,7 +119,12 @@ export function SavingsGoalFormSheet({
     if (isIsoDate(next)) setDayText(String(Number(next.slice(8, 10))))
   }
 
-  const effectiveAccountId = accountId || accounts[0]?.id || ''
+  // Editing keeps the saved account (accountId starts as it); a new goal starts on the profile default when it is offered here.
+  const effectiveAccountId = pickDefaultAccountId({
+    explicit: accountId,
+    defaultAccountId,
+    accounts: accounts.map((a) => ({ id: a.id, archivedAt: null })),
+  })
   const account = accounts.find((a) => a.id === effectiveAccountId)
   const target = parseAmountInput(targetText) ?? 0
   const initial = parseAmountInput(initialText) ?? 0

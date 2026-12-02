@@ -4,6 +4,7 @@ import { fromCents, toCents } from '@/shared/lib/money'
 import type { Account, AccountFormValues, TransferData } from '../domain/account'
 import { toOpeningRequest, type OpeningOrigin } from '../domain/openingOrigin'
 import type { Cents } from '@/shared/lib/money'
+import { parseCardCommitments, type CardCommitment } from '../domain/cardCommitments'
 
 function toAccount(row: AccountRow, balance: number): Account {
   return {
@@ -166,4 +167,17 @@ export async function adjustAccountBalance(
   })
   if (error) throw error
   return toCents(data ?? 0)
+}
+
+/** Marks the account as the one new movements start on (null clears it). Goes through the RPC: the column is not writable directly. */
+export async function setDefaultAccount(accountId: string | null): Promise<void> {
+  const { error } = await getSupabase().rpc('set_default_account', { p_account_id: accountId })
+  if (error) throw error
+}
+
+/** Installments waiting for confirmation of each credit card of the caller (the `card_scheduled_commitments` view). */
+export async function listCardCommitments(): Promise<CardCommitment[]> {
+  const { data, error } = await getSupabase().from('card_scheduled_commitments').select('*')
+  if (error) throw error
+  return parseCardCommitments(data)
 }

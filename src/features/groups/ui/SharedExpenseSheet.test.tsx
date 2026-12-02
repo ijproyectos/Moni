@@ -7,6 +7,11 @@ import type { GroupMember } from '../domain/group'
 import type { LedgerExpense } from '../domain/ledger'
 import { SharedExpenseSheet } from './SharedExpenseSheet'
 
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const ME = '00000000-0000-4000-8000-00000000000a'
 const BETO = '00000000-0000-4000-8000-00000000000b'
 const ACCOUNT = '11111111-1111-4111-8111-111111111111'

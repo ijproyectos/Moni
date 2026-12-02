@@ -7,6 +7,7 @@ import { ActivityPage } from './ActivityPage'
 
 const FOOD = '22222222-2222-4222-8222-222222222222'
 const SALARY = '33333333-3333-4333-8333-333333333333'
+const HEALTH = '44444444-4444-4444-8444-444444444444'
 const voidTx = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const voidPlan = vi.hoisted(() => vi.fn().mockResolvedValue(1))
 const today = todayIso()
@@ -70,6 +71,14 @@ vi.mock('@/features/categories/api/useCategories', () => ({
         color: '#0E8A6D',
         archivedAt: null,
       },
+      {
+        id: HEALTH,
+        kind: 'expense',
+        name: 'Salud',
+        icon: 'Heart',
+        color: '#C23B6B',
+        archivedAt: null,
+      },
     ],
   }),
 }))
@@ -96,7 +105,7 @@ describe('ActivityPage', () => {
     const user = setup()
     expect(screen.getByText('3 movimientos')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Buscar' }))
-    await user.type(screen.getByLabelText('Buscar por nota o categoría'), 'cena')
+    await user.type(screen.getByLabelText('Buscar por nombre o categoría'), 'cena')
     expect(screen.getByText('1 movimiento')).toBeInTheDocument()
     expect(screen.queryByText('Sueldo octubre')).not.toBeInTheDocument()
   })
@@ -169,6 +178,25 @@ describe('ActivityPage', () => {
     expect(screen.getByRole('region', { name: /^Ingresos: .* contra/ })).toHaveTextContent('$97.000')
   })
 
+  it('the category filter also narrows the month comparison and says which category it is', async () => {
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    const card = screen.getByRole('region', { name: /^Gastos · Comida: .* contra/ })
+    expect(card).toHaveTextContent(/^Gastos · Comida · \w+ vs \w+/)
+    expect(card).toHaveTextContent('$22.000')
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    expect(screen.getByRole('region', { name: /^Gastos: .* contra/ })).toBeInTheDocument()
+  })
+
+  it('says so, with no percentage, when the selected category has no spending in either month', async () => {
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: 'Salud' }))
+    const card = screen.getByRole('region', { name: /^Gastos · Salud: .* contra/ })
+    expect(card).toHaveTextContent('Sin gastos en esta categoría')
+    expect(card).not.toHaveTextContent('%')
+    expect(card).not.toHaveTextContent('$0')
+  })
+
   it('opens the detail of a movement with its real data and edits or deletes from there', async () => {
     const user = setup()
     await user.click(screen.getByRole('button', { name: 'Ver detalle de Cena' }))
@@ -184,7 +212,7 @@ describe('ActivityPage', () => {
 
   it('every movement has a real button for what the swipe does (right voids, left edits)', async () => {
     const user = setup()
-    expect(screen.getByRole('button', { name: 'Editar Cena' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cambiar nombre de Cena' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Eliminar Cena' }))
     expect(screen.getByRole('dialog', { name: '¿Eliminar este movimiento?' })).toBeInTheDocument()
   })
@@ -265,7 +293,7 @@ describe('ActivityPage', () => {
       const user = setup()
       await user.click(groupByCategory())
       await user.click(screen.getByRole('button', { name: 'Buscar' }))
-      await user.type(screen.getByLabelText('Buscar por nota o categoría'), 'cena')
+      await user.type(screen.getByLabelText('Buscar por nombre o categoría'), 'cena')
       expect(screen.getByRole('region', { name: 'Comida' })).toBeInTheDocument()
       expect(screen.queryByRole('region', { name: 'Sueldo' })).not.toBeInTheDocument()
     })

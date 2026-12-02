@@ -3,6 +3,7 @@ import {
   dailyAllowance,
   expectedIncomeCents,
   monthEnd,
+  pendingInstallmentsCents,
   sumDueThisMonth,
   type DailyAllowanceData,
   type DailyAllowanceInput,
@@ -122,5 +123,74 @@ describe('sumDueThisMonth', () => {
   })
   it('monthEnd handles leap years', () => {
     expect(monthEnd('2028-02-10')).toBe('2028-02-29')
+  })
+})
+
+describe('pendingInstallmentsCents (an installment is never counted twice)', () => {
+  const today = '2026-11-10'
+  // Installment 1 is confirmed (posted, closes 25 Nov): the month summary already counts it in `spentCents`.
+  const confirmed = { status: 'posted' as const, amountCents: 70_000_00, closingOn: '2026-11-25' }
+  const thisMonth = { status: 'scheduled' as const, amountCents: 70_000_00, closingOn: '2026-11-25' }
+  const overdue = { status: 'scheduled' as const, amountCents: 5_000_00, closingOn: '2026-10-25' }
+  const nextMonth = { status: 'scheduled' as const, amountCents: 70_000_00, closingOn: '2026-12-25' }
+
+  it('only counts scheduled installments closing by the end of the month, overdue ones included', () => {
+    expect(pendingInstallmentsCents([confirmed, thisMonth, overdue, nextMonth], today)).toBe(75_000_00)
+    expect(pendingInstallmentsCents([confirmed, nextMonth], today)).toBe(0)
+  })
+
+  it('moves an installment from pending to spent when it is confirmed: the allowance does not change', () => {
+    const base = { today, expectedIncomeCents: 500_000_00, pendingFixedCents: 0, pendingSubscriptionsCents: 0, goalsCents: 0 }
+    const before = dailyAllowance({
+      ...base,
+      pendingInstallmentsCents: pendingInstallmentsCents([thisMonth], today),
+      spentCents: 20_000_00,
+    }) as DailyAllowanceData
+    // After confirming, the same 70.000 is posted: the month summary now includes it, and nothing is pending.
+    const after = dailyAllowance({
+      ...base,
+      pendingInstallmentsCents: pendingInstallmentsCents([{ ...thisMonth, status: 'posted' }], today),
+      spentCents: 20_000_00 + 70_000_00,
+    }) as DailyAllowanceData
+    expect(before.committedCents).toBe(70_000_00)
+    expect(after.committedCents).toBe(0)
+    expect(after.remainingCents).toBe(before.remainingCents)
+    expect(after.dailyCents).toBe(before.dailyCents)
+  })
+
+  it('a posted installment is counted once: in spent, not in pending', () => {
+    const a = dailyAllowance({
+      today,
+      expectedIncomeCents: 500_000_00,
+      pendingFixedCents: 0,
+      pendingSubscriptionsCents: 0,
+      goalsCents: 0,
+      pendingInstallmentsCents: pendingInstallmentsCents([confirmed], today),
+      spentCents: 70_000_00,
+    }) as DailyAllowanceData
+    expect(a.remainingCents).toBe(500_000_00 - 70_000_00)
+  })
+
+  it('an overdue unconfirmed installment (closing in a past month) is pending, and confirming it changes nothing', () => {
+    const base = { today, expectedIncomeCents: 500_000_00, pendingFixedCents: 0, pendingSubscriptionsCents: 0, goalsCents: 0 }
+    // Closed on 25 Oct, still unconfirmed on 10 Nov.
+    const before = dailyAllowance({
+      ...base,
+      pendingInstallmentsCents: pendingInstallmentsCents([overdue], today),
+      spentCents: 20_000_00,
+    }) as DailyAllowanceData
+    expect(before.committedCents).toBe(5_000_00)
+    // Confirmed today: the database dates it today (statement closing kept), so the month summary now includes it.
+    const confirmedToday = { status: 'posted' as const, amountCents: overdue.amountCents, closingOn: overdue.closingOn }
+    const after = dailyAllowance({
+      ...base,
+      pendingInstallmentsCents: pendingInstallmentsCents([confirmedToday], today),
+      spentCents: 20_000_00 + overdue.amountCents,
+    }) as DailyAllowanceData
+    expect(after.committedCents).toBe(0)
+    expect(after.spentCents).toBe(25_000_00)
+    expect(after.remainingCents).toBe(before.remainingCents)
+    expect(after.dailyCents).toBe(before.dailyCents)
+    expect(after.overCents).toBe(before.overCents)
   })
 })

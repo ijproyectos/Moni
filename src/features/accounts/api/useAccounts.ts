@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/api/authContext'
+import { profileQueryKey } from '@/features/auth/api/useProfile'
 import { dashboardKeys } from '@/features/dashboard/api/queryKeys'
 import { transactionKeys } from '@/features/transactions/api/queryKeys'
 import type { Cents } from '@/shared/lib/money'
@@ -95,12 +96,19 @@ export function useUpdateTransferData() {
   })
 }
 
+/** Archiving also clears the default account in the database, so the profile refreshes too. */
 export function useArchiveAccount() {
   const invalidate = useInvalidateAccounts()
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
   return useMutation({
     mutationFn: ({ id, archived = true }: { id: string; archived?: boolean }) =>
       setAccountArchived(id, archived),
-    onSuccess: invalidate,
+    onSuccess: () =>
+      Promise.all([
+        invalidate(),
+        queryClient.invalidateQueries({ queryKey: profileQueryKey(user?.id) }),
+      ]),
   })
 }
 

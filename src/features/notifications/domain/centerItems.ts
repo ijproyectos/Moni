@@ -6,10 +6,16 @@ import {
   type Subscription,
   type SubscriptionCharge,
 } from '@/features/subscriptions/domain/subscription'
-import { formatArs } from '@/shared/lib/money'
+import { formatArs, type Cents } from '@/shared/lib/money'
 import { addDays, type IsoDate } from '@/shared/lib/month'
 
-export type CenterKind = 'group' | 'payment_due' | 'payment_charged' | 'price_increase' | 'budget'
+export type CenterKind =
+  | 'group'
+  | 'payment_due'
+  | 'payment_charged'
+  | 'price_increase'
+  | 'budget'
+  | 'installments_due'
 
 export interface CenterItem {
   /** Stable key: the same event never shows twice, and it is what "read" is remembered by. */
@@ -37,7 +43,8 @@ const PRICE_WINDOW_DAYS = 7
 /**
  * The general notices of Moni Plus, built ONLY from real data: the notices of groups, the subscription charges that are about to
  * happen, a subscription whose charge went up (its last two registered charges), and categories that are close to or over their
- * monthly limit. Nothing is invented: without data the list is empty.
+ * monthly limit, and card installments whose statement closed and wait for the person's confirmation. Nothing is invented:
+ * without data the list is empty.
  */
 export function buildCenterItems(input: {
   today: IsoDate
@@ -45,8 +52,10 @@ export function buildCenterItems(input: {
   subscriptions: readonly Subscription[]
   charges: readonly SubscriptionCharge[]
   budgets: readonly BudgetStatus[]
-  /** What the person chose to see; everything shows until they turn it off. */
-  show?: { paymentsDue: boolean; priceChanges: boolean; budgets: boolean }
+  /** Installments (all cards) whose statement closed and are not confirmed yet; absent or 0 means none. */
+  installmentsToConfirm?: { count: number; totalCents: Cents }
+  /** What the person chose to see; everything shows until they turn it off. `installmentsDue` shows unless set to false. */
+  show?: { paymentsDue: boolean; priceChanges: boolean; budgets: boolean; installmentsDue?: boolean }
 }): CenterItem[] {
   const { today, notices, subscriptions, charges, budgets } = input
   const show = input.show ?? { paymentsDue: true, priceChanges: true, budgets: true }
@@ -121,6 +130,24 @@ export function buildCenterItems(input: {
           ? `Superaste el límite de ${b.name} de este mes.`
           : `Estás cerca del límite de ${b.name} de este mes (${Math.round(b.percent)} %).`,
       to: '/categorias',
+      at: `${today}T00:00:00Z`,
+      source: 'derived',
+      hasTime: false,
+    })
+  }
+
+  const toConfirm = input.installmentsToConfirm
+  if ((show.installmentsDue ?? true) && toConfirm && toConfirm.count > 0) {
+    items.push({
+      // The key identifies the STATE (how many and how much). Confirming one of two, or another one becoming due, gives a new
+      // key, so a previously read notice of the same count never hides a different situation.
+      key: `installments_due:${toConfirm.count}:${toConfirm.totalCents}`,
+      kind: 'installments_due',
+      text:
+        toConfirm.count === 1
+          ? 'Tenés 1 cuota para confirmar.'
+          : `Tenés ${toConfirm.count} cuotas para confirmar.`,
+      to: '/cuentas?tab=cuotas',
       at: `${today}T00:00:00Z`,
       source: 'derived',
       hasTime: false,

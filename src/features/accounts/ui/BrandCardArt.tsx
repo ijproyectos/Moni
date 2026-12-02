@@ -280,7 +280,7 @@ function Glyph({ kind }: { kind: 'flame' | 'lemon' | 'ring' | 'x' }) {
 
 /**
  * The emblem of a branded card: the official logo on a white chip when the project has the file (HSBC, Mercado Pago,
- * Visa, Mastercard, Amex), otherwise a monogram or glyph of the entity, in the card's own colors.
+ * Visa, Mastercard, Amex and the banks and wallets listed in ATTRIBUTION.md), otherwise a monogram or glyph of the entity, in the card's own colors.
  */
 export function BrandBadge({
   brand,
@@ -293,7 +293,7 @@ export function BrandBadge({
   size?: 'sm' | 'md' | 'lg'
   className?: string
 }) {
-  if (brand.logo) return <BrandLogo brand={brand} className={className} />
+  if (brand.logo) return <BrandLogo brand={brand} size={size} className={className} />
   const box =
     size === 'lg'
       ? 'size-14 rounded-[18px]'

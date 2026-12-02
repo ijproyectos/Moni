@@ -357,6 +357,9 @@ export interface InstallmentTransactionRow {
    *  `insights-chat/tools.ts`'s `fetchFutureInstallments`/`get_installments`). */
   occurred_on: string
   amount: Pesos
+  /** 'scheduled' = a later installment the person has not confirmed yet: committed, but not posted (not spent, and NOT
+   *  inside the card balance). Absent or 'posted' = confirmed (inside the card balance). */
+  status?: 'posted' | 'scheduled'
 }
 
 export interface InstallmentPlanDebt {
@@ -367,6 +370,13 @@ export interface InstallmentPlanDebt {
   remainingBalancePesos: Pesos
   nextDueOn: string | null
   nextInstallmentAmountPesos: Pesos | null
+  /** Whether the next installment is confirmed (posted); null without a next installment. */
+  nextInstallmentConfirmed: boolean | null
+  /** Remaining installments already confirmed: they are inside the card balance. */
+  confirmedRemainingPesos: Pesos
+  /** Remaining installments still waiting for the person's confirmation ("por confirmar"): not in the card balance. */
+  unconfirmedRemainingPesos: Pesos
+  unconfirmedInstallments: number
   /** Always `null`: no interest rate is stored anywhere in the schema. See the section header above. */
   monthlyInterestCostPesos: null
 }
@@ -387,6 +397,8 @@ export function summarizeInstallmentPlansDebt(
     const rest = (byPlan.get(plan.id) ?? []).slice().sort((a, b) => (a.occurred_on < b.occurred_on ? -1 : 1))
     if (rest.length === 0) continue
     const remainingBalancePesos = round2(rest.reduce((s, r) => s + r.amount, 0))
+    const unconfirmed = rest.filter((r) => r.status === 'scheduled')
+    const unconfirmedRemainingPesos = round2(unconfirmed.reduce((s, r) => s + r.amount, 0))
     out.push({
       planId: plan.id,
       description: plan.description,
@@ -395,6 +407,10 @@ export function summarizeInstallmentPlansDebt(
       remainingBalancePesos,
       nextDueOn: rest[0]?.occurred_on ?? null,
       nextInstallmentAmountPesos: rest[0] ? round2(rest[0].amount) : null,
+      nextInstallmentConfirmed: rest[0] ? rest[0].status !== 'scheduled' : null,
+      confirmedRemainingPesos: round2(remainingBalancePesos - unconfirmedRemainingPesos),
+      unconfirmedRemainingPesos,
+      unconfirmedInstallments: unconfirmed.length,
       monthlyInterestCostPesos: null,
     })
   }
@@ -406,6 +422,12 @@ export interface DebtSnapshot {
   installmentPlans: InstallmentPlanDebt[]
   totalCardBalancePesos: Pesos
   totalInstallmentBalancePesos: Pesos
+  /** Installments waiting for confirmation (all plans): committed, but in no card balance. */
+  totalUnconfirmedInstallmentPesos: Pesos
+  /** Everything owed or committed on cards, each peso once: the card balances (they already contain the CONFIRMED installments)
+   *  plus the installments still waiting for confirmation (not posted, so outside the balances). Never add
+   *  `totalInstallmentBalancePesos` to the balances. Before scheduled installments existed every installment was posted, so
+   *  the old `cards + installments` formula counted all of them twice. */
   totalDebtPesos: Pesos
 }
 
@@ -418,12 +440,14 @@ export function buildDebtSnapshot(
   const installmentPlans = summarizeInstallmentPlansDebt(plans, futureInstallments)
   const totalCardBalancePesos = round2(creditCards.reduce((s, c) => s + c.balancePesos, 0))
   const totalInstallmentBalancePesos = round2(installmentPlans.reduce((s, p) => s + p.remainingBalancePesos, 0))
+  const totalUnconfirmedInstallmentPesos = round2(installmentPlans.reduce((s, p) => s + p.unconfirmedRemainingPesos, 0))
   return {
     creditCards,
     installmentPlans,
     totalCardBalancePesos,
     totalInstallmentBalancePesos,
-    totalDebtPesos: round2(totalCardBalancePesos + totalInstallmentBalancePesos),
+    totalUnconfirmedInstallmentPesos,
+    totalDebtPesos: round2(totalCardBalancePesos + totalUnconfirmedInstallmentPesos),
   }
 }
 

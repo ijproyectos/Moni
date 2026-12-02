@@ -2,6 +2,11 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { AssistantConversation } from './AssistantConversation'
 
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const chatState = vi.hoisted(() => ({ messages: [] as { id: string; role: 'user' | 'assistant'; content: string }[] }))
 vi.mock('@/features/plus/api/usePlus', () => ({
   usePlus: () => ({ isLoading: false, isPlus: true, isFree: false, expiresAt: null }),

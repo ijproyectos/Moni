@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
 import { isCreditCard } from '@/features/accounts/domain/account'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { Button } from '@/shared/ui/Button'
 
@@ -29,9 +31,11 @@ export function PaymentAccountSheet({
   onClose,
 }: PaymentAccountSheetProps) {
   const accounts = useAccounts()
+  const { defaultAccountId } = useDefaultAccountId()
   const list = (accounts.data ?? []).filter((a) => !isCreditCard(a))
   const [choice, setChoice] = useState<string | undefined>(undefined)
-  const selected = choice ?? list[0]?.id ?? ''
+  // Cards are not offered, so a card set as default is ignored (it is not in `list`).
+  const selected = pickDefaultAccountId({ explicit: choice, defaultAccountId, accounts: list })
 
   return (
     <BottomSheet title={title} onClose={onClose}>

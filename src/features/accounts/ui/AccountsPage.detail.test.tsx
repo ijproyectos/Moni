@@ -5,6 +5,14 @@ import { ToastProvider } from '@/shared/ui/Toast'
 import { makeAccount } from '../domain/testing'
 import { AccountsPage } from './AccountsPage'
 
+vi.mock('@/features/accounts/api/useCardCommitments', () => ({
+  useCardCommitments: () => ({ byAccount: new Map(), isLoading: false }),
+}))
+vi.mock('../api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+
 const archive = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const openNew = vi.hoisted(() => vi.fn())
 const accounts = vi.hoisted(() => ({ current: [] as ReturnType<typeof makeAccount>[] }))

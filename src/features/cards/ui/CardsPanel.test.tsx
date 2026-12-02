@@ -16,6 +16,29 @@ vi.mock('@/features/accounts/api/useAccounts', () => ({
 vi.mock('@/features/transactions/ui/movementSheetContext', () => ({
   useMovementSheet: () => ({ openNew, openEdit: vi.fn() }),
 }))
+const scheduled = vi.hoisted(() => ({
+  due: 0,
+  dueCents: 0,
+  byStatement: [] as { closingOn: string; amountCents: number; count: number; due: boolean }[],
+  commitmentCents: 0,
+}))
+vi.mock('@/features/accounts/api/useCardCommitments', () => ({
+  useCardCommitments: () => ({
+    isLoading: false,
+    byAccount: new Map([
+      [
+        'visa',
+        {
+          accountId: 'visa',
+          scheduledCents: scheduled.commitmentCents,
+          scheduledCount: 1,
+          dueCents: scheduled.dueCents,
+          dueCount: scheduled.due,
+        },
+      ],
+    ]),
+  }),
+}))
 const income = vi.hoisted(() => ({ cents: 1_850_000_00 as number | null }))
 const noClosingDay = vi.hoisted(() => ({ on: false }))
 const overviewFor = (accountId: string): CardOverview => ({
@@ -30,6 +53,10 @@ const overviewFor = (accountId: string): CardOverview => ({
   debtTotalCents: 412_300_00,
   inFavorCents: 0,
   availableCents: 87_700_00,
+  scheduledTotalCents: scheduled.byStatement.reduce((sum, b) => sum + b.amountCents, 0),
+  scheduledDueTotalCents: scheduled.dueCents,
+  scheduledDueCount: scheduled.due,
+  scheduledByStatement: scheduled.byStatement,
   nextClosingOn: '2026-11-23',
   nextDueOn: '2026-12-04',
   statements: [
@@ -81,9 +108,13 @@ vi.mock('../api/useCards', () => ({
   }),
 }))
 vi.mock('../api/useStatementBars', () => ({
-  useStatementBars: (_id: string, statements: Parameters<typeof buildStatementBars>[0]) => ({
+  useStatementBars: (
+    _id: string,
+    statements: Parameters<typeof buildStatementBars>[0],
+    scheduledList: Parameters<typeof buildStatementBars>[2],
+  ) => ({
     isLoading: false,
-    bars: buildStatementBars(statements, new Map([['2026-11-23', 100_000_00]])),
+    bars: buildStatementBars(statements, new Map([['2026-11-23', 100_000_00]]), scheduledList),
   }),
 }))
 vi.mock('../api/useInstallmentViews', () => ({
@@ -99,6 +130,7 @@ vi.mock('../api/useInstallmentViews', () => ({
         installmentCents: 62_500_00,
         remainingCents: 187_500_00,
         endsOn: '2027-02-04',
+        dueCount: scheduled.due,
       },
     ],
   }),
@@ -149,6 +181,10 @@ describe('CardsPanel (Tarjetas tab of Medios de pago)', () => {
     openNew.mockClear()
     income.cents = 1_850_000_00
     noClosingDay.on = false
+    scheduled.due = 0
+    scheduled.dueCents = 0
+    scheduled.byStatement = []
+    scheduled.commitmentCents = 0
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-10T12:00:00-03:00'))
   })
@@ -174,6 +210,43 @@ describe('CardsPanel (Tarjetas tab of Medios de pago)', () => {
     expect(next).toHaveTextContent('Referencia: 20% de tus ingresos estimados ($370.000)')
     expect(screen.getByTestId('ceiling-line')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Próximos 2 resúmenes: Dic \$412\.300, Ene \$100\.000/ })).toBeInTheDocument()
+  })
+
+  it('draws the scheduled installments of each statement apart, labelled por confirmar', () => {
+    scheduled.byStatement = [
+      { closingOn: '2026-12-23', amountCents: 70_000_00, count: 1, due: false },
+      { closingOn: '2027-01-23', amountCents: 70_000_00, count: 1, due: false },
+    ]
+    renderPanel()
+    // The 23 Jan statement has no confirmed charge: it only exists as scheduled, and still gets its bar (this mock has no due day, so it is named by its closing month).
+    const chart = screen.getByRole('img', { name: /Próximos 3 resúmenes/ })
+    expect(chart).toHaveAccessibleName(/Ene \$100\.000, más \$70\.000 por confirmar, Ene \$0, más \$70\.000 por confirmar/)
+    expect(screen.getAllByTestId('scheduled-segment')).toHaveLength(2)
+    expect(screen.getByText(/Por confirmar \(no es deuda todavía\)/)).toBeInTheDocument()
+    // The headline stays the confirmed amount of the statement.
+    expect(screen.getByRole('region', { name: 'Próximo resumen' })).toHaveTextContent('$412.300')
+  })
+
+  it('subtracts the installments to confirm from the available credit of the card', () => {
+    scheduled.commitmentCents = 30_000_00
+    renderPanel()
+    // limit 500.000 - debt 60.000 - scheduled 30.000
+    expect(screen.getByText('$410.000')).toBeInTheDocument()
+  })
+
+  it('shows no prompt when nothing is due', () => {
+    renderPanel()
+    expect(screen.queryByRole('region', { name: 'Cuotas para confirmar' })).toBeNull()
+  })
+
+  it('shows the prompt with the count and a link to the cuotas tab', () => {
+    scheduled.due = 2
+    scheduled.dueCents = 140_000_00
+    renderPanel()
+    const prompt = screen.getByRole('region', { name: 'Cuotas para confirmar' })
+    expect(prompt).toHaveTextContent('Tenés 2 cuotas para confirmar')
+    expect(prompt).toHaveTextContent('$140.000')
+    expect(screen.getByRole('link', { name: 'Confirmarlas' })).toHaveAttribute('href', '/cuentas?tab=cuotas')
   })
 
   it('draws no ceiling and no chip without income', () => {

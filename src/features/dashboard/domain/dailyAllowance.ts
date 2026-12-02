@@ -101,6 +101,24 @@ export function monthEnd(today: IsoDate): IsoDate {
   return monthRange(today).to
 }
 
+/**
+ * Installments still to hit the month's expense: the SCHEDULED ones (not confirmed yet) whose statement closes on or
+ * before the end of the month, overdue unconfirmed ones (closing in a previous month) included. A confirmed (posted)
+ * installment is never here: the month summary counts it in `spentCents` by its `occurred_on`, so adding it again would
+ * count it twice. The database dates a confirmed installment on the day it is confirmed (`occurred_on = today`,
+ * `statement_closing_on` kept), so confirming ANY pending one, even one whose closing was months ago, moves its amount from
+ * this sum to `spentCents` of the current month and the allowance does not change.
+ */
+export function pendingInstallmentsCents(
+  installments: readonly { status: 'posted' | 'scheduled'; amountCents: Cents; closingOn: IsoDate }[],
+  today: IsoDate,
+): Cents {
+  const end = monthEnd(today)
+  return installments
+    .filter((i) => i.status === 'scheduled' && i.closingOn <= end)
+    .reduce((sum, i) => sum + i.amountCents, 0)
+}
+
 /** Sums the amounts of the items whose date falls from `today` through the end of the month. */
 export function sumDueThisMonth(
   items: readonly { date: IsoDate; amountCents: Cents }[],

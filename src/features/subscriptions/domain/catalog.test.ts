@@ -4,8 +4,8 @@ import { CATALOG, SERVICE_CATEGORIES, findService, groupCatalog, searchCatalog }
 import { logoUrl } from './logos'
 
 const BRAND_FILES = readdirSync(`${process.cwd()}/src/assets/brands`)
-  .filter((f) => f.endsWith('.svg'))
-  .map((f) => f.replace('.svg', ''))
+  .filter((f) => /\.(svg|png)$/.test(f))
+  .map((f) => f.replace(/\.(svg|png)$/, ''))
 
 describe('subscription catalog', () => {
   it('has unique ids and every service belongs to a known category', () => {

@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { usePlus } from '@/features/plus/api/usePlus'
 import { PlusPromoDialog } from '@/features/plus/ui/PlusPromoDialog'
 import { useCategories } from '@/features/categories/api/useCategories'
@@ -47,6 +49,7 @@ function ImportMovementsCapture({ onClose }: ImportMovementsSheetProps) {
   const toast = useToast()
   const categories = useCategories()
   const accounts = useAccounts()
+  const { defaultAccountId } = useDefaultAccountId()
   const importTransactions = useImportTransactions()
   const fileRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<Step>({ kind: 'idle', error: null })
@@ -72,7 +75,8 @@ function ImportMovementsCapture({ onClose }: ImportMovementsSheetProps) {
           categories.data.map((c) => [`${c.kind}::${c.name.toLowerCase()}`, c.id]),
         ),
         accountIdByName: new Map(accounts.data.map((a) => [a.name.toLowerCase(), a.id])),
-        defaultAccountId: accounts.data[0]?.id ?? null,
+        defaultAccountId:
+          pickDefaultAccountId({ defaultAccountId, accounts: accounts.data }) || null,
       }
       const parsed = parseMovementRows(dataRows, lookups)
       if (parsed.rows.length === 0 && parsed.issues.length === 0) {

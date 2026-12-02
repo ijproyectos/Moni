@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useCardCommitments } from '@/features/accounts/api/useCardCommitments'
+import { commitmentOf } from '@/features/accounts/domain/cardCommitments'
 import { checkOverdraft, type OverdraftWarning } from '@/features/accounts/domain/overdraft'
 import { isCreditCard } from '@/features/accounts/domain/account'
 import { OverdraftSheet } from '@/features/accounts/ui/OverdraftSheet'
@@ -53,6 +55,7 @@ export function RegisterPaymentSheet({
   const toast = useToast()
   const formatMoney = useFormatMoney()
   const accounts = useAccounts()
+  const cardCommitments = useCardCommitments()
   const register = useRegisterPayment()
   const link = useLinkExistingExpense()
   const freshSavings = useFreshSavings()
@@ -111,6 +114,7 @@ export function RegisterPaymentSheet({
         const warning = checkCreditLimit({
           limitCents: account.creditLimitCents,
           balanceCents: account.balanceCents,
+          scheduledCents: commitmentOf(cardCommitments.byAccount, account.id).scheduledCents,
           amountCents,
         })
         if (warning) return setPending({ type: 'limit', warning, accountName: account.name })

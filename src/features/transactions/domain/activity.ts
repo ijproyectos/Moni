@@ -1,7 +1,6 @@
 import type { Category } from '@/features/categories/domain/category'
 import type { Cents } from '@/shared/lib/money'
 import type { IsoDate } from '@/shared/lib/month'
-import { todayIso } from '@/shared/lib/month'
 import {
   addsToBalance,
   isAdjustment,
@@ -22,7 +21,7 @@ export interface ActivityDay {
   date: IsoDate
   /** Income minus expense that already happened. Transfers and scheduled installments never count. */
   netCents: Cents
-  /** Installments of the day still to come (a positive amount); they are scheduled, not executed. */
+  /** Installments of the day waiting for confirmation (a positive amount); they are scheduled, not executed. */
   scheduledCents: Cents
   entries: ActivityEntry[]
 }
@@ -49,11 +48,8 @@ export function buildActivity(input: {
   filters: ActivityFilters
   categoriesById: ReadonlyMap<string, Category>
   accountNamesById: ReadonlyMap<string, string>
-  /** Defaults to today; passed in tests. */
-  today?: IsoDate
 }): ActivityDay[] {
   const { transactions, transfers, filters, categoriesById, accountNamesById } = input
-  const today = input.today ?? todayIso()
 
   const matchingTransactions = filterTransactions(
     transactions,
@@ -95,7 +91,7 @@ export function buildActivity(input: {
       occurredOn: transaction.occurredOn,
       transaction,
     })
-    if (isScheduled(transaction, today)) day.scheduledCents += transaction.amountCents
+    if (isScheduled(transaction)) day.scheduledCents += transaction.amountCents
     else day.netCents += signedAmount(transaction)
   }
   for (const transfer of matchingTransfers) {
@@ -183,7 +179,9 @@ export function groupByCategory(
       group.count += 1
       group.entries.push(entry)
       if (entry.type === 'transfer') group.netCents += entry.transfer.amountCents
-      else {
+      else if (isScheduled(entry.transaction)) {
+        // Listed so it can be confirmed, but it is not money moved yet: it never feeds the total of the group.
+      } else {
         const { kind, amountCents } = entry.transaction
         group.netCents += addsToBalance(kind) ? amountCents : -amountCents
       }

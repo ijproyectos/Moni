@@ -72,7 +72,6 @@ export function HomePage() {
         categoriesById: indexCategories(categories.data ?? []),
         accountNamesById: new Map((accounts.data ?? []).map((a) => [a.id, a.name])),
         groupNamesById: new Map((groups.data ?? []).map((g) => [g.id, g.name])),
-        today: todayIso(),
         limit: RECENT_LIMIT,
       }),
     [transactions.data, categories.data, accounts.data, groups.data],

@@ -21,7 +21,6 @@ function build(
     transactions,
     categoriesById,
     accountNamesById,
-    today: '2026-11-01',
     limit,
   })
 }
@@ -61,10 +60,17 @@ describe('buildRecentMovements', () => {
 
   it('leaves out scheduled installments and voided movements', () => {
     const result = build([
-      makeTransaction({ id: 'future', occurredOn: '2026-12-01', installmentPlanId: 'plan' }),
+      makeTransaction({ id: 'future', occurredOn: '2026-12-01', installmentPlanId: 'plan', status: 'scheduled' }),
       makeTransaction({ id: 'voided', status: 'voided' }),
       makeTransaction({ id: 'ok' }),
     ])
     expect(result.map((m) => m.id)).toEqual(['ok'])
+  })
+
+  it('keeps the confirmed current installment even when its statement date is ahead', () => {
+    const result = build([
+      makeTransaction({ id: 'current', occurredOn: '2026-12-01', installmentPlanId: 'plan', status: 'posted' }),
+    ])
+    expect(result.map((m) => m.id)).toEqual(['current'])
   })
 })

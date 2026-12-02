@@ -227,6 +227,7 @@ describe('shapers', () => {
       planNames: new Map([['p1', 'Heladera']]),
       horizon: '2026-11-10',
       overdueFrom: '2026-08-29',
+      today: TODAY,
     })
     const dues = buildDues(items, TODAY, 14)
     expect(dues.dues.map((d) => d.name)).toEqual(['Gas', 'Heladera', 'Luz', 'Netflix'])
@@ -248,6 +249,7 @@ describe('shapers', () => {
       planNames: new Map(),
       horizon: '2026-11-10',
       overdueFrom: '2026-08-29',
+      today: TODAY,
     })
     expect(items.map((i) => i.name)).toEqual(['Late'])
     const many = Array.from({ length: 60 }, (_, i) => ({
@@ -569,7 +571,12 @@ describe('executeTool (fake client)', () => {
     expect(calls).toContain('fixed_expense_occurrences.eq("fixed_expenses.status","active")')
     expect(calls.some((c) => c.startsWith('fixed_expense_occurrences.select("due_on, rescheduled_to, expected_amount, fixed_expenses!inner'))).toBe(true)
     expect(calls).toContain('fixed_expense_occurrences.limit(200)')
+    // Confirmed installments dated today or later, plus scheduled ones (not confirmed yet) back to the overdue window.
+    expect(calls).toContain('transactions.in("status",["posted","scheduled"])')
     expect(calls).toContain('transactions.gte("occurred_on","2026-10-28")')
+    // Plus a separate bounded read of scheduled rows already past their closing, however old.
+    expect(calls).toContain('transactions.eq("status","scheduled")')
+    expect(calls).toContain('transactions.lte("occurred_on","2026-10-27")')
     expect(calls.some((c) => c.includes('due_on.gte.2026-08-29'))).toBe(true)
   })
   it('get_installments pages past 1000 rows and totals are exact', async () => {
@@ -590,8 +597,88 @@ describe('executeTool (fake client)', () => {
     expect(out.total_remaining_amount).toBe(total)
     expect(out.truncated).toBeUndefined()
     expect(calls.filter((c) => c.startsWith('transactions.range'))).toHaveLength(3)
-    expect(calls).toContain('transactions.gte("occurred_on","2026-10-28")')
+    expect(calls).toContain('transactions.in("status",["posted","scheduled"])')
+    expect(calls).toContain('transactions.or("status.eq.scheduled,occurred_on.gte.2026-10-28")')
     expect(calls.some((c) => c.startsWith('installment_plans.in("id",["p0","p1","p2"]'))).toBe(true)
+  })
+  it('get_installments marks scheduled installments as not confirmed and keeps them even when their date passed', async () => {
+    const { db } = fakeDb({
+      transactions: {
+        data: [
+          { installment_plan_id: 'p1', occurred_on: '2026-11-05', amount: 100, status: 'posted' },
+          { installment_plan_id: 'p1', occurred_on: '2026-10-20', amount: 100, status: 'scheduled' },
+          { installment_plan_id: 'p1', occurred_on: '2026-12-05', amount: 100, status: 'scheduled' },
+        ],
+        error: null,
+      },
+      installment_plans: { data: [{ id: 'p1', description: 'Heladera', installments_count: 6, purchase_on: '2026-08-01' }], error: null },
+    })
+    const out = JSON.parse((await executeTool(db, 'get_installments', {}, ctx)).content)
+    expect(out.total_remaining_amount).toBe(300)
+    expect(out.total_unconfirmed_amount).toBe(200)
+    expect(out.purchases[0]).toMatchObject({
+      remaining_installments: 3,
+      confirmed_remaining_installments: 1,
+      unconfirmed_installments: 2,
+      unconfirmed_amount: 200,
+      ready_to_confirm_installments: 1,
+      next_date: '2026-10-20',
+      next_installment_confirmed: false,
+    })
+  })
+  it('get_upcoming_dues labels scheduled installments and does not call them overdue payments', async () => {
+    const overdueRow = { occurred_on: '2026-10-20', amount: 50, installment_number: 3, installments_total: 6, installment_plan_id: 'p1', status: 'scheduled' }
+    let n = 0
+    const { db } = fakeDb({
+      transactions: () => ({
+        data: n++ === 0 ? [
+          { occurred_on: '2026-11-05', amount: 50, installment_number: 2, installments_total: 6, installment_plan_id: 'p1', status: 'posted' },
+          { occurred_on: '2026-11-20', amount: 50, installment_number: 4, installments_total: 6, installment_plan_id: 'p1', status: 'scheduled' },
+        ] : [overdueRow],
+        error: null,
+      }),
+    })
+    const out = JSON.parse((await executeTool(db, 'get_upcoming_dues', { days: 30 }, ctx)).content)
+    const byDate = Object.fromEntries(out.dues.map((d: { due_on: string }) => [d.due_on, d]))
+    expect(byDate['2026-10-20']).toMatchObject({ confirmed: false, ready_to_confirm: true })
+    expect(byDate['2026-10-20'].overdue).toBeUndefined()
+    expect(byDate['2026-11-05']).toMatchObject({ confirmed: true })
+    expect(byDate['2026-11-20']).toMatchObject({ confirmed: false })
+    expect(byDate['2026-11-20'].ready_to_confirm).toBeUndefined()
+    expect(out.overdue_count).toBe(0)
+    expect(out.unconfirmed_installments_count).toBe(2)
+    expect(out.unconfirmed_installments_amount).toBe(100)
+  })
+  it('get_upcoming_dues never drops an installment left unconfirmed for more than 60 days', async () => {
+    const old = { occurred_on: '2026-03-10', amount: 40, installment_number: 2, installments_total: 6, installment_plan_id: 'p9', status: 'scheduled' }
+    const upcomingRow = { occurred_on: '2026-11-05', amount: 50, installment_number: 3, installments_total: 6, installment_plan_id: 'p9', status: 'posted' }
+    let n = 0
+    const { db } = fakeDb({
+      transactions: () => ({ data: n++ === 0 ? [upcomingRow] : [old], error: null }),
+      installment_plans: { data: [{ id: 'p9', description: 'Notebook' }], error: null },
+    })
+    const out = JSON.parse((await executeTool(db, 'get_upcoming_dues', { days: 30 }, ctx)).content)
+    const stale = out.dues.find((d: { due_on: string }) => d.due_on === '2026-03-10')
+    expect(stale).toMatchObject({ confirmed: false, ready_to_confirm: true, overdue_unconfirmed: true, name: 'Notebook' })
+    expect(stale.overdue).toBeUndefined()
+    expect(out.overdue_count).toBe(0)
+    expect(out.unconfirmed_installments_count).toBe(1)
+    expect(out.dues.some((d: { due_on: string }) => d.due_on === '2026-11-05')).toBe(true)
+  })
+  it('get_upcoming_dues keeps the upcoming list first when many old unconfirmed ones exist', () => {
+    const old = Array.from({ length: LIMITS.maxDuesShown + 5 }, (_, i) => ({
+      kind: 'installment' as const, name: `Viejo ${i}`, due_on: `2025-01-${String((i % 28) + 1).padStart(2, '0')}`, amount: 1, confirmed: false, ready_to_confirm: true, overdue_unconfirmed: true,
+    }))
+    const upcoming = { kind: 'subscription' as const, name: 'Netflix', due_on: '2026-10-30', amount: 5 }
+    const out = buildDues([...old, upcoming], TODAY, 14)
+    expect(out.dues.some((d) => d.name === 'Netflix')).toBe(true)
+    expect(out.truncated).toBe(true)
+  })
+  it('keeps spending and listing tools posted-only: scheduled rows never reach them', async () => {
+    const { db, calls } = fakeDb({ transactions: { data: [], error: null, count: 0 } })
+    await executeTool(db, 'list_transactions', {}, ctx)
+    expect(calls).toContain('transactions.eq("status","posted")')
+    expect(calls.some((c) => c.includes('scheduled'))).toBe(false)
   })
   it('get_installments reports truncated when the row ceiling is hit', async () => {
     const full = LIMITS.installmentPageSize
@@ -1214,6 +1301,39 @@ describe('planning tools', () => {
     })
   })
 
+  describe('get_financial_snapshot with scheduled installments', () => {
+    const base = ['2026-10-05', '2026-09-05', '2026-08-05'].map((d) => ({ occurred_on: d, amount: 1_000_000 }))
+    const rows = [
+      { installment_plan_id: 'p1', occurred_on: '2026-11-05', amount: 10_000, status: 'posted' },
+      { installment_plan_id: 'p1', occurred_on: '2026-12-05', amount: 10_000, status: 'scheduled' },
+      { installment_plan_id: 'p1', occurred_on: '2027-01-05', amount: 10_000, status: 'scheduled' },
+    ]
+    const handlers: Record<string, Handler> = {
+      transactions: (range) => ({ data: range ? (range.from === 0 ? rows : []) : base, error: null }),
+      'rpc:get_period_summary': { data: { income: 1, expense: 1, by_category: [] }, error: null },
+      accounts: { data: [{ id: 'c1', name: 'Visa', kind: 'credit_card', archived_at: null }], error: null },
+      'rpc:get_card_overview': { data: { debt_total: 300_000, credit_limit: 1_000_000, next_due_on: '2026-11-05' }, error: null },
+      installment_plans: { data: [{ id: 'p1', description: 'TV', installments_count: 6, purchase_on: '2026-08-01', account_id: 'c1' }], error: null },
+      subscriptions: { data: [], error: null },
+    }
+    it('separates what is confirmed (inside the card balance) from what is por confirmar, and subtracts only the confirmed from the revolving estimate', async () => {
+      const { json } = await run('get_financial_snapshot', {}, handlers)
+      expect(json.debt.total_installment_balance).toBe(30_000)
+      expect(json.debt.total_unconfirmed_installments).toBe(20_000)
+      // 300.000 card balance (contains the confirmed 10.000) + 20.000 not confirmed: nothing twice.
+      expect(json.debt.total_card_commitment).toBe(320_000)
+      expect(json.debt.installment_plans[0]).toMatchObject({
+        installments_remaining: 3,
+        installments_to_confirm: 2,
+        unconfirmed_remaining: 20_000,
+        next_installment_confirmed: true,
+      })
+      // 300.000 card balance minus the only confirmed installment (10.000): the scheduled ones are not inside it.
+      expect(json.debt.revolving_card_balance_estimate).toBe(290_000)
+      expect(json.debt.note).toMatch(/por confirmar/)
+    })
+  })
+
   describe('simulate_debt_payoff', () => {
     const card = { id: 'c1', name: 'Visa', kind: 'credit_card', archived_at: null }
     const planRow = { id: 'p1', description: 'TV', installments_count: 6, purchase_on: '2026-08-01', account_id: 'c1' }
@@ -1224,6 +1344,16 @@ describe('planning tools', () => {
       transactions: (range) => ({ data: range && range.from === 0 ? instRows : [], error: null }),
       installment_plans: { data: [planRow], error: null },
     }
+    it('counts every peso once: card balance plus only the installments not confirmed yet', async () => {
+      const rows = [
+        { installment_plan_id: 'p1', occurred_on: '2026-11-05', amount: 10_000, status: 'posted' },
+        { installment_plan_id: 'p1', occurred_on: '2026-12-05', amount: 10_000, status: 'scheduled' },
+        { installment_plan_id: 'p1', occurred_on: '2027-01-05', amount: 10_000, status: 'scheduled' },
+      ]
+      const { json } = await run('simulate_debt_payoff', { strategy: 'avalanche', extra_per_month: 0 }, { ...handlers, transactions: (range) => ({ data: range && range.from === 0 ? rows : [], error: null }) })
+      // card 300.000 contains the confirmed 10.000; the plan debt is 30.000 in total: 290.000 + 30.000 = 300.000 + 20.000.
+      expect(json.total_balance).toBe(320_000)
+    })
     const debtsFor = (overrides?: { tnaPct?: number; minPct?: number }) => {
       const cardDebt = summarizeCreditCardDebt({ account_id: 'c1', account_name: 'Visa', debt_total: 300_000, credit_limit: 1_000_000, next_due_on: '2026-11-05' })
       // The card balance includes the 30.000 of pending installments, which are simulated as their own debt.

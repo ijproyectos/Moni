@@ -7,6 +7,11 @@ import { nextWeekday } from '../domain/savings'
 import { makeGoal, makeSavings, makeSavingsAccount } from '../domain/testing'
 import { SavingsGoalFormSheet } from './SavingsGoalFormSheet'
 
+const defaultState = vi.hoisted(() => ({ id: null as string | null }))
+vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
+  useDefaultAccountId: () => ({ defaultAccountId: defaultState.id, isLoading: false }),
+  useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
 const create = vi.hoisted(() => vi.fn().mockResolvedValue('id'))
 const update = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const overview = vi.hoisted(() => ({ current: null as unknown }))
@@ -52,6 +57,7 @@ describe('SavingsGoalFormSheet', () => {
   beforeEach(() => {
     create.mockClear()
     update.mockClear()
+    defaultState.id = null
   })
 
   it('offers the kinds of goal: viaje, auto, casa, computadora, emergencia, estudios and otra', () => {
@@ -282,5 +288,28 @@ describe('SavingsGoalFormSheet', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Necesitás una cuenta de efectivo, banco o billetera',
     )
+  })
+
+  describe('default account', () => {
+    it('a new goal starts on the profile default when the form offers it', () => {
+      defaultState.id = 'mp'
+      setup()
+      expect(screen.getByLabelText('Cuenta de la meta')).toHaveValue('mp')
+    })
+
+    it.each(['vieja', 'a-credit-card'])(
+      'ignores the default %s when it is archived or not offered here',
+      (id) => {
+        defaultState.id = id
+        setup()
+        expect(screen.getByLabelText('Cuenta de la meta')).toHaveValue('galicia')
+      },
+    )
+
+    it('editing keeps the saved account whatever the default is', () => {
+      defaultState.id = 'mp'
+      setup({ goal: makeGoal({ accountId: 'galicia' }) })
+      expect(screen.getByLabelText('Cuenta de la meta')).toHaveValue('galicia')
+    })
   })
 })

@@ -5,6 +5,7 @@ import type { BankBrand } from '../domain/bankCatalog'
 const SIZES = {
   sm: 'size-8 rounded-[10px] p-1 text-[11px]',
   md: 'size-11 rounded-[14px] p-1.5 text-[14px]',
+  lg: 'size-14 rounded-[18px] p-2 text-[16px]',
 } as const
 
 /** Dark text on light brand colors, light text otherwise (WCAG relative luminance). */

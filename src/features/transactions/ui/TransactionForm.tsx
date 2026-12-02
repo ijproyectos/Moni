@@ -3,6 +3,7 @@ import { Calendar, Check, CreditCard, Pencil, Plus } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { isCreditCard, type Account } from '@/features/accounts/domain/account'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import type { Category } from '@/features/categories/domain/category'
 import { todayAfterExpense } from '@/features/dashboard/domain/todayLeft'
 import {
@@ -60,6 +61,8 @@ interface TransactionFormProps {
   extraRow?: ReactNode
   /** Today's allowance in cents (from "Hoy podés gastar"); null/absent without data: the "Te quedan" line is omitted. */
   dailyCents?: number | null
+  /** The person's default account (profile). Used only when neither the movement being edited nor the draft names one. */
+  defaultAccountId?: string | null
 }
 
 /** Presentational form for expenses and incomes. Emits parsed values: amount in integer cents. */
@@ -86,6 +89,7 @@ export function TransactionForm({
   extra,
   extraRow,
   dailyCents = null,
+  defaultAccountId = null,
 }: TransactionFormProps) {
   const online = useOnlineStatus()
   const [nativeKeyboard, setNativeKeyboard] = useState(false)
@@ -99,7 +103,12 @@ export function TransactionForm({
     resolver: zodResolver(transactionFormSchema),
     defaultValues: {
       kind,
-      accountId: initial?.accountId ?? draft?.accountId ?? accounts[0]?.id ?? '',
+      accountId: pickDefaultAccountId({
+        explicit: initial?.accountId,
+        draft: draft?.accountId,
+        defaultAccountId,
+        accounts,
+      }),
       categoryId: initial?.categoryId ?? draft?.categoryId ?? '',
       amount: initial ? formatAmountInput(initial.amountCents) : (draft?.amount ?? ''),
       occurredOn: initial?.occurredOn ?? draft?.occurredOn ?? todayIso(),
@@ -275,8 +284,8 @@ export function TransactionForm({
           <RowIcon icon={Pencil} />
           <input
             type="text"
-            aria-label="Nota"
-            placeholder="Nota (opcional)"
+            aria-label="Nombre"
+            placeholder="Ej: Supermercado, alquiler"
             maxLength={200}
             className="min-w-0 bg-transparent text-[14.5px] font-medium text-ink outline-none placeholder:text-text-muted"
             {...register('note')}
