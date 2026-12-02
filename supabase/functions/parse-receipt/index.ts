@@ -2,13 +2,16 @@
 // ARS, date, suggested category). It NEVER writes transactions and NEVER stores the image: the client shows the
 // same confirmation list used by voice/text and saves only after the person confirms.
 //
+// PDF invoices are accepted too (Moni Plus only). Plus is enforced for EVERY use here by consume_ai_quota ->
+// 'plus_required' (HTTP 402) before any model cost, so a Free caller can never reach the model with a PDF either.
+//
 // Security model (mirrors parse-movements, see docs/RECEIPT_SCAN.md):
 //   * verify_jwt = true (supabase/config.toml): the gateway rejects calls without a valid user JWT.
 //   * Every database read and the quota RPC run with the CALLER's token and the anon key, so RLS applies.
 //     The service role key is never used here.
 //   * The Anthropic call is a plain fetch to the Messages API (no SDK). The key lives only in the ANTHROPIC_API_KEY
 //     secret. The key, the image and the model response are never logged or returned.
-//   * The image goes to the model as a base64 image block; text inside it is treated as data (system prompt).
+//   * The image goes to the model as a base64 image block (a PDF as a base64 document block); text inside it is treated as data (system prompt).
 //   * Output is validated server-side; the model never chooses ids, only a category NAME from the caller's list.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
@@ -21,6 +24,7 @@ import {
   contentLengthTooLarge,
   extractToolInput,
   isAuthenticatedUserJwt,
+  isPdfMediaType,
   MAX_BODY_BYTES,
   parseReceiptRequest,
   pickAllowedOrigin,
@@ -35,6 +39,8 @@ const FEATURE = 'parse_receipt'
 const DAILY_LIMIT = 30
 // Vision calls are slower than text ones.
 const MODEL_TIMEOUT_MS = 25_000
+// PDFs (text + rendered pages) take longer than a single photo.
+const PDF_MODEL_TIMEOUT_MS = 40_000
 const LOG = 'parse-receipt'
 
 async function handle(req: Request, origin: string | null): Promise<Response> {
@@ -120,7 +126,7 @@ async function handle(req: Request, origin: string | null): Promise<Response> {
     ANTHROPIC_VERSION,
     anthropicKey,
     buildRequestBody({ image: parsed.image, mediaType: parsed.mediaType, today, categories }),
-    MODEL_TIMEOUT_MS,
+    isPdfMediaType(parsed.mediaType) ? PDF_MODEL_TIMEOUT_MS : MODEL_TIMEOUT_MS,
     LOG,
   )
   const extracted = modelResponse === null ? null : extractToolInput(modelResponse)

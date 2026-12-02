@@ -13,6 +13,7 @@ import { FEATURES } from '@/shared/config/features'
 import { formatMonthShortYear } from '@/shared/lib/dates'
 import { toUserMessage } from '@/shared/lib/errors'
 import { todayIso } from '@/shared/lib/month'
+import { EmptyGoalsCard } from './EmptyGoalsCard'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { SegmentedControl } from '@/shared/ui/SegmentedControl'
 import { Skeleton } from '@/shared/ui/Skeleton'
@@ -189,16 +190,10 @@ export function GoalsPage() {
           ) : (
             <>
               {all.length === 0 && (
-                <div className="rounded-[24px] border border-line bg-card p-4">
-                  <EmptyState
-                    mascotUrl={mascotAssistant}
-                    title="Todavía no tenés metas"
-                    description="Reservá plata de tus cuentas para un viaje, un auto o tu fondo de emergencia. La plata no sale de tu cuenta."
-                    action={
-                      <Button onClick={startCreating}>Crear mi primera meta</Button>
-                    }
-                  />
-                </div>
+                <EmptyGoalsCard
+                  description="Reservá plata de tus cuentas para un viaje, un auto o tu fondo de emergencia. La plata no sale de tu cuenta."
+                  onCreate={startCreating}
+                />
               )}
               <ul id="metas-individuales" className="flex scroll-mt-4 flex-col gap-3">
                 {active.map((goal) => (

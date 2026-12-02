@@ -97,7 +97,27 @@ export const CATEGORY_COLORS: readonly string[] = [
   '#0E8A6D',
   '#3E7CB1',
   '#7A6AD8',
+  // Extended set: mid-tones that keep contrast on both the white and the dark surfaces.
+  '#C0392B',
+  '#D35400',
+  '#B7950B',
+  '#7D8F1F',
+  '#27AE60',
+  '#16A085',
+  '#138D9B',
+  '#2980B9',
+  '#3F51B5',
+  '#9B59B6',
+  '#C2185B',
+  '#795548',
+  '#607D8B',
+  '#546E7A',
 ]
+
+/** True for a "#RRGGBB" color (what the database accepts). */
+export function isHexColor(value: string | null | undefined): value is string {
+  return typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value)
+}
 
 export const DEFAULT_CATEGORY_COLOR = '#2F9E8F'
 

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   ALLOWED_MEDIA_TYPES,
   base64DecodedLength,
+  buildAttachmentBlock,
+  countPdfPages,
+  MAX_IMAGE_BODY_BYTES,
   buildRequestBody,
   buildSystemPrompt,
   buildUserText,
@@ -42,7 +45,7 @@ describe('parseReceiptRequest', () => {
     expect(parseReceiptRequest({ image: WEBP, mediaType: 'image/webp', today: TODAY }).ok).toBe(
       true,
     )
-    expect(ALLOWED_MEDIA_TYPES).toHaveLength(3)
+    expect(ALLOWED_MEDIA_TYPES).toHaveLength(4)
   })
 
   it('rejects other media types and mismatching signatures', () => {
@@ -101,6 +104,86 @@ describe('parseReceiptRequest', () => {
       ok: false,
       error: 'invalid_request',
     })
+  })
+})
+
+const pdfB64 = (text: string) => btoa(`%PDF-1.4\n${text}`.padEnd(32, ' '))
+const PDF = pdfB64('1 0 obj << /Type /Page >> endobj')
+
+describe('PDF requests', () => {
+  it('accepts a PDF with the %PDF- signature', () => {
+    expect(parseReceiptRequest({ image: PDF, mediaType: 'application/pdf', today: TODAY })).toEqual({
+      ok: true,
+      image: PDF,
+      mediaType: 'application/pdf',
+      today: TODAY,
+    })
+  })
+
+  it('rejects a PDF media type with other bytes, and a PDF sent as an image type', () => {
+    expect(parseReceiptRequest({ image: JPEG, mediaType: 'application/pdf', today: TODAY })).toEqual({
+      ok: false,
+      error: 'invalid_image',
+    })
+    expect(parseReceiptRequest({ image: PDF, mediaType: 'image/jpeg', today: TODAY })).toEqual({
+      ok: false,
+      error: 'invalid_image',
+    })
+    expect(parseReceiptRequest({ image: PDF, mediaType: 'application/zip', today: TODAY })).toEqual({
+      ok: false,
+      error: 'invalid_image',
+    })
+  })
+
+  it('enforces the PDF decoded cap, larger than the image cap', () => {
+    const head = '%PDF-1.4\n'
+    const make = (bytes: number) => btoa(head + 'a'.repeat(bytes - head.length))
+    // Over the image cap but under the PDF cap: fine for a PDF.
+    const mid = make(LIMITS.maxImageBytes + 3_000)
+    expect(parseReceiptRequest({ image: mid, mediaType: 'application/pdf', today: TODAY }).ok).toBe(true)
+    const over = make(LIMITS.maxPdfBytes + 3)
+    expect(parseReceiptRequest({ image: over, mediaType: 'application/pdf', today: TODAY })).toEqual({
+      ok: false,
+      error: 'image_too_large',
+    })
+  })
+
+  it('keeps the image cap for images', () => {
+    const big = btoa(String.fromCharCode(0xff, 0xd8, 0xff) + 'a'.repeat(LIMITS.maxImageBytes + 3_000))
+    expect(big.length).toBeGreaterThan(MAX_IMAGE_BODY_BYTES)
+    expect(parseReceiptRequest({ image: big, mediaType: 'image/jpeg', today: TODAY })).toEqual({
+      ok: false,
+      error: 'image_too_large',
+    })
+  })
+
+  it('rejects PDFs with too many pages and counts /Page but not /Pages', () => {
+    const pages = (n: number) => pdfB64('<< /Type /Pages >>' + ' << /Type /Page >>'.repeat(n))
+    expect(countPdfPages(pages(3))).toBe(3)
+    expect(
+      parseReceiptRequest({ image: pages(LIMITS.maxPdfPages), mediaType: 'application/pdf', today: TODAY }).ok,
+    ).toBe(true)
+    expect(
+      parseReceiptRequest({
+        image: pages(LIMITS.maxPdfPages + 1),
+        mediaType: 'application/pdf',
+        today: TODAY,
+      }),
+    ).toEqual({ ok: false, error: 'pdf_too_many_pages' })
+  })
+
+  it('builds a document block for PDFs and an image block for photos', () => {
+    expect(buildAttachmentBlock(PDF, 'application/pdf')).toEqual({
+      type: 'document',
+      source: { type: 'base64', media_type: 'application/pdf', data: PDF },
+    })
+    const body = buildRequestBody({ image: PDF, mediaType: 'application/pdf', today: TODAY, categories })
+    expect(body.messages[0]?.content[0]).toEqual({
+      type: 'document',
+      source: { type: 'base64', media_type: 'application/pdf', data: PDF },
+    })
+    expect(body.tool_choice).toEqual({ type: 'tool', name: TOOL_NAME })
+    expect(buildAttachmentBlock(JPEG, 'image/jpeg').type).toBe('image')
   })
 })
 

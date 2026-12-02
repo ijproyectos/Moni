@@ -234,6 +234,9 @@ const MESSAGES: Record<string, string> = {
   invalid_image: 'Esa imagen no se puede usar. Probá con una foto en JPG, PNG o WEBP.',
   image_too_large: 'La foto es demasiado pesada. Probá con otra.',
   image_not_readable: 'No pudimos abrir esa foto. Probá con otra.',
+  pdf_too_large: 'El PDF pesa demasiado (máximo 5 MB). Probá con otro o con una foto.',
+  pdf_not_readable: 'No pudimos abrir ese PDF. Probá con otro o con una foto.',
+  pdf_too_many_pages: 'El PDF tiene demasiadas páginas. Subí solo la factura o sacale una foto.',
 }
 
 const CONSTRAINT_MESSAGES: Record<string, string> = {

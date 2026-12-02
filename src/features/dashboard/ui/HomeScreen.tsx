@@ -33,7 +33,7 @@ export function HomeScreen({
       <MoniAgent name={name} />
       <HomeHeader name={name} />
 
-      <div className="flex flex-col gap-4 pb-4 pt-1">
+      <div className="flex flex-col gap-6 pb-4 pt-3">
         <HomeHero balance={balance} />
         <QuickAdd />
         {recent.length > 0 ? (

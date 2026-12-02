@@ -1,6 +1,8 @@
 /// <reference types="vitest/config" />
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -98,5 +100,11 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Node 25+ ships an experimental `localStorage` global that throws unless `--localstorage-file` is set, and it
+    // shadows jsdom's. Point it outside the repo so no stray file shows up in git status.
+    poolOptions: {
+      forks: { execArgv: [`--localstorage-file=${join(tmpdir(), 'moni-vitest-localstorage')}`] },
+      threads: { execArgv: [`--localstorage-file=${join(tmpdir(), 'moni-vitest-localstorage')}`] },
+    },
   },
 })

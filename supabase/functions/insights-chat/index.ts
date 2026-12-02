@@ -114,7 +114,11 @@ async function handle(req: Request, origin: string | null): Promise<Response> {
     const { status, error } = classifyChatFailure(outcome.reason)
     return jsonResponse(status, { error }, origin)
   }
-  return jsonResponse(200, { reply: outcome.reply, ...(outcome.memory ? { memory: outcome.memory } : {}) }, origin)
+  return jsonResponse(200, {
+      reply: outcome.reply,
+      ...(outcome.memory ? { memory: outcome.memory } : {}),
+      ...(outcome.cards ? { cards: outcome.cards } : {}),
+    }, origin)
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {

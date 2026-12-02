@@ -1,6 +1,7 @@
 import { Camera, Mic, Pencil } from 'lucide-react'
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useParseReceipt } from '@/features/ai/api/useParseReceipt'
+import { RECEIPT_ACCEPT } from '@/features/ai/domain/receiptPdf'
 import { usePlus } from '@/features/plus/api/usePlus'
 import type { PlusFeature } from '@/features/plus/domain/entitlements'
 import { PlusPromoDialog } from '@/features/plus/ui/PlusPromoDialog'
@@ -69,7 +70,7 @@ export function QuickAdd() {
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
+        accept={RECEIPT_ACCEPT}
         capture="environment"
         data-testid="receipt-input"
         aria-hidden="true"

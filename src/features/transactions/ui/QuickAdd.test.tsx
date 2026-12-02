@@ -161,7 +161,7 @@ describe('QuickAdd (Foto, Manual, Voz)', () => {
     await user.click(screen.getByRole('button', { name: /Foto$/ }))
     expect(click).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('receipt-input')).toBe(input)
-    expect(input).toHaveAttribute('accept', 'image/*')
+    expect(input).toHaveAttribute('accept', 'image/*,application/pdf')
     expect(input).toHaveAttribute('capture', 'environment')
   })
 
@@ -335,6 +335,46 @@ describe('QuickAdd receipt scan', () => {
     expect(
       await screen.findByText(/Llegaste al límite de cargas con Moni por hoy/),
     ).toBeInTheDocument()
+  })
+
+  it('sends a PDF as is (no image downscale) with its own media type', async () => {
+    renderQuickAdd()
+    const pdf = new File(['%PDF-1.4 hello'], 'factura.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByTestId('receipt-input'), { target: { files: [pdf] } })
+    expect(await screen.findByText('Revisá y guardá')).toBeInTheDocument()
+    expect(mocks.downscale).not.toHaveBeenCalled()
+    expect(mocks.invoke).toHaveBeenCalledWith('parse-receipt', {
+      body: {
+        image: btoa('%PDF-1.4 hello'),
+        mediaType: 'application/pdf',
+        today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      },
+      signal: expect.any(AbortSignal),
+    })
+  })
+
+  it('refuses an oversized PDF with a clear message and without calling the function', async () => {
+    const { MAX_PDF_BYTES } = await import('@/features/ai/domain/receiptPdf')
+    renderQuickAdd()
+    const big = new File(['x'], 'grande.pdf', { type: 'application/pdf' })
+    Object.defineProperty(big, 'size', { value: MAX_PDF_BYTES + 1 })
+    fireEvent.change(screen.getByTestId('receipt-input'), { target: { files: [big] } })
+    expect(await screen.findByText(/El PDF pesa demasiado/)).toBeInTheDocument()
+    expect(mocks.invoke).not.toHaveBeenCalled()
+  })
+
+  it('shows the Plus upsell when the server answers plus_required for a PDF', async () => {
+    const { FunctionsHttpError } = await import('@supabase/supabase-js')
+    mocks.invoke.mockResolvedValue({
+      data: null,
+      error: new FunctionsHttpError(
+        new Response(JSON.stringify({ error: 'plus_required' }), { status: 402 }),
+      ),
+    })
+    renderQuickAdd()
+    const pdf = new File(['%PDF-1.4'], 'factura.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByTestId('receipt-input'), { target: { files: [pdf] } })
+    expect(await screen.findByRole('dialog', { name: 'Sacá una foto y yo me encargo' })).toBeInTheDocument()
   })
 
   it('reports an unreadable photo without calling the function', async () => {

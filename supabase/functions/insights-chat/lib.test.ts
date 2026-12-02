@@ -60,6 +60,7 @@ import {
   resolveModel,
   resolveRange,
   runChat,
+  withCard,
   serializeToolResult,
   stripMarkdown,
   shapeAnts,
@@ -499,6 +500,15 @@ describe('runChat', () => {
     const second = vi.mocked(d.callModel).mock.calls[1]?.[0]
     expect(second?.messages.at(-1)).toMatchObject({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1' }] })
   })
+  it('returns the cards of successful tools (latest per kind) and omits them otherwise', async () => {
+    const card = { kind: 'budgets' as const, data: { budget_count: 1 } }
+    const withCards = deps([toolTurn, toolTurn, textTurn('ok')], {
+      runTool: vi.fn(async () => ({ content: '{}', isError: false, card })),
+    })
+    expect(await runChat(withCards, input)).toEqual({ ok: true, reply: 'ok', toolCalls: 2, cards: [card] })
+    const plain = deps([toolTurn, textTurn('ok')])
+    expect(await runChat(plain, input)).not.toHaveProperty('cards')
+  })
   it('stops after 5 iterations and forbids tools on the last one', async () => {
     const d = deps([toolTurn, toolTurn, toolTurn, toolTurn, textTurn('final')])
     const out = await runChat(d, input)
@@ -730,6 +740,16 @@ describe('executeTool (fake client)', () => {
     const out = JSON.parse(r.content)
     expect(out.budgets[0]).toMatchObject({ category: 'Super', state: 'ok' })
     expect(r.content).not.toContain('c1')
+    // The card carries exactly the computed payload the model got (no ids), never model text.
+    expect(r.card).toEqual({ kind: 'budgets', data: out })
+  })
+  it('withCard skips errors, truncated and non-object results', () => {
+    const base = { content: '{"a":1}', isError: false }
+    expect(withCard('savings', base).card).toEqual({ kind: 'savings', data: { a: 1 } })
+    expect(withCard('savings', { ...base, isError: true }).card).toBeUndefined()
+    expect(withCard('savings', { content: '{"truncated":true}', isError: false }).card).toBeUndefined()
+    expect(withCard('savings', { content: '[1]', isError: false }).card).toBeUndefined()
+    expect(withCard('savings', { content: 'tool_failed', isError: false }).card).toBeUndefined()
   })
   it('get_goals_and_savings combines the overview RPC with the ahorro_entries balance', async () => {
     const { db, calls } = fakeDb({

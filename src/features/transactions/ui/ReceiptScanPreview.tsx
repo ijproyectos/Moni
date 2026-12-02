@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
+import { isPdfFile } from '@/features/ai/domain/receiptPdf'
 import mascotAttentive from '@/assets/mascot/expresion_atento.svg'
 
 /** Local preview URL of the chosen photo; null while there is none or when the browser cannot make one. */
 function usePreviewUrl(file: File | null): string | null {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
-    if (!file || typeof URL.createObjectURL !== 'function') {
+    // A PDF has no image to preview: keep Moni's face.
+    if (!file || isPdfFile(file) || typeof URL.createObjectURL !== 'function') {
       setUrl(null)
       return
     }

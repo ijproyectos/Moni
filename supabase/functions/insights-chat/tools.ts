@@ -28,6 +28,7 @@ import {
   cleanText,
   type MemoryRow,
   type ToolRunResult,
+  withCard,
 } from './lib.ts'
 import {
   buildSnapshotResult,
@@ -492,7 +493,7 @@ export async function executeTool(
       }
       case 'get_installments': {
         const { plans, rows, truncated } = await loadInstallmentInputs(db, ctx.today)
-        return serializeToolResult(summarizeInstallments(plans, rows, ctx.today, { truncated }))
+        return withCard('installments', serializeToolResult(summarizeInstallments(plans, rows, ctx.today, { truncated })))
       }
       case 'get_subscriptions': {
         const data = check(
@@ -526,7 +527,7 @@ export async function executeTool(
       }
       case 'get_budgets': {
         const data = check(await db.rpc('get_budget_status', { p_month: args.month }))
-        return serializeToolResult(shapeBudgets(data, args.month))
+        return withCard('budgets', serializeToolResult(shapeBudgets(data, args.month)))
       }
       case 'get_financial_snapshot':
         return serializeToolResult(buildSnapshotResult(await gatherSnapshot(db, ctx.today)))
@@ -568,7 +569,7 @@ export async function executeTool(
           db.from('ahorro_entries').select('currency, kind, amount, status'),
         ])
         const goals = (check(overview) as { goals?: unknown } | null)?.goals
-        return serializeToolResult(shapeGoalsAndSavings(goals, check(ahorros)))
+        return withCard('savings', serializeToolResult(shapeGoalsAndSavings(goals, check(ahorros))))
       }
     }
   } catch (error) {

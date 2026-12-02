@@ -1,15 +1,15 @@
 import { SettingRow } from '@/shared/ui/SettingRow'
-import { useRewards } from '../api/useSavings'
-import { BADGES, earnedCount } from '../domain/badges'
+import { useAchievements } from '../api/useAchievements'
+import { unlockedCount } from '../domain/achievements'
 
-/** Entry of the profile to "Mis logros", with how many badges the person has. */
+/** Entry of the profile to "Mis logros", with how many achievements the person has unlocked. */
 export function AchievementsRow() {
-  const rewards = useRewards()
-  const count = rewards.data ? earnedCount(rewards.data.badges) : null
+  const state = useAchievements()
+  const ready = !state.isLoading && !state.isError
   return (
     <SettingRow
       title="Mis logros"
-      trailing={count === null ? undefined : `${count} de ${BADGES.length}`}
+      trailing={ready ? `${unlockedCount(state.achievements)} de ${state.achievements.length}` : undefined}
       to="/logros"
     />
   )

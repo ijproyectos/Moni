@@ -1,7 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import type { Rewards } from '../api/rewardsRepository'
+import type { AchievementsState } from '../api/useAchievements'
+import type { Achievement } from '../domain/achievements'
 import { earnedOn } from '../domain/earnedOn'
 import { AchievementsPage } from './AchievementsPage'
 import { AchievementsRow } from './AchievementsRow'
@@ -9,6 +11,11 @@ import { RewardCelebration } from './RewardCelebration'
 
 const state = vi.hoisted(() => ({
   rewards: { isLoading: false, isError: false, data: undefined as unknown },
+  achievements: {
+    isLoading: false,
+    isError: false,
+    achievements: [] as unknown[],
+  } as unknown as AchievementsState,
   markSeen: vi.fn(),
   refetch: vi.fn(),
 }))
@@ -16,15 +23,24 @@ vi.mock('../api/useSavings', () => ({
   useRewards: () => ({ ...state.rewards, refetch: state.refetch }),
   useMarkRewardsSeen: () => ({ mutate: state.markSeen, isPending: false }),
 }))
+vi.mock('../api/useAchievements', () => ({
+  useAchievements: () => ({ ...state.achievements, refetch: state.refetch }),
+}))
 
-const badge = (key: string, over = {}) => ({
-  key,
-  goalName: 'Computadora',
-  targetCents: 3_000_000_00,
-  earnedAt: '2027-01-15T15:00:00Z',
-  seen: true,
+const item = (over: Partial<Achievement> = {}): Achievement => ({
+  key: 'primer-gasto',
+  name: 'Primer gasto registrado',
+  requirement: 'Registrá un gasto de $500 o más.',
+  status: 'locked',
+  ratio: null,
+  progress: null,
+  detail: 'Todavía no registraste ningún gasto.',
   ...over,
 })
+const setAchievements = (list: Achievement[], over: Partial<AchievementsState> = {}) => {
+  state.achievements = { isLoading: false, isError: false, achievements: list, refetch: state.refetch, ...over }
+}
+
 const achievement = (over = {}) => ({
   id: 'a1',
   goalId: 'g1',
@@ -40,7 +56,9 @@ const set = (r: Partial<Rewards>) => {
 
 beforeEach(() => {
   state.markSeen.mockReset()
+  state.refetch.mockReset()
   set({})
+  setAchievements([])
 })
 
 function page() {
@@ -53,79 +71,36 @@ function page() {
 }
 
 describe('Mis logros', () => {
-  it('shows "3 de 10 insignias" with only what was really earned', () => {
-    set({ badges: [badge('primer-aporte'), badge('primera-meta'), badge('mitad-del-camino')] })
+  it('shows how many are unlocked out of the total, from the real status of each', () => {
+    setAchievements([
+      item({ key: 'primer-gasto', status: 'unlocked', ratio: 1 }),
+      item({ key: 'racha-de-registro', name: 'Racha de 7 días', status: 'in-progress', ratio: 3 / 7, progress: '3 de 7 días' }),
+      item({ key: 'primer-ahorro', name: 'Primer ahorro' }),
+    ])
     page()
-    expect(screen.getByText(/3 de 10/)).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /Primera meta cumplida, conseguida/ }),
-    ).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /bloqueada/ })).toHaveLength(7)
+    expect(screen.getByText(/1 de 3/)).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: 'Primer gasto registrado, conseguido' })).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: 'Racha de 7 días, en camino' })).toHaveTextContent('3 de 7 días')
+    expect(screen.getByRole('article', { name: 'Primer ahorro, bloqueado' })).toBeInTheDocument()
   })
 
-  it('the cards only show the picture and the name: no goal, date or long text', () => {
-    set({ badges: [badge('primera-meta')] })
+  it('a locked achievement says exactly what is needed and shows the real situation', () => {
+    setAchievements([item()])
     page()
-    const earned = screen.getByRole('button', { name: /Primera meta cumplida, conseguida/ })
-    expect(earned).toHaveTextContent(/^Primera meta cumplida$/)
-    expect(earned).not.toHaveTextContent('Computadora')
-    expect(earned).not.toHaveTextContent('2027')
-    const locked = screen.getByRole('button', { name: /Lluvia de monedas, bloqueada/ })
-    expect(locked).toHaveTextContent(/^Lluvia de monedas$/)
-    expect(locked).not.toHaveTextContent('Cumplí 3 metas')
+    const card = screen.getByRole('article', { name: /bloqueado/ })
+    expect(card).toHaveTextContent('Qué necesitás: Registrá un gasto de $500 o más.')
+    expect(card).toHaveTextContent('Todavía no registraste ningún gasto.')
+    expect(card.querySelector('[role="progressbar"]')).toBeNull()
   })
 
-  it('is a compact grid of three columns', () => {
+  it('an in-progress achievement shows a progress bar', () => {
+    setAchievements([item({ status: 'in-progress', ratio: 0.5, progress: '1 de 2' })])
     page()
-    expect(screen.getAllByRole('button', { name: /bloqueada/ })[0]?.closest('ul')).toHaveClass(
-      'grid-cols-3',
-    )
-  })
-
-  it('a locked badge explains how to unlock it, and is not shown as earned', () => {
-    page()
-    expect(screen.getByText(/Todavía no conseguiste ninguna/)).toBeInTheDocument()
-    expect(screen.getByText(/0 de 10/)).toBeInTheDocument()
-    const locked = screen.getByRole('button', {
-      name: /Lluvia de monedas, bloqueada\. Cumplí 3 metas\./,
-    })
-    expect(locked).not.toHaveTextContent('Cumplí 3 metas.')
-  })
-
-  it('tapping an earned badge opens its detail with a congratulation, goal, amount and date', async () => {
-    set({ badges: [badge('primera-meta')] })
-    const user = page()
-    await user.click(screen.getByRole('button', { name: /Primera meta cumplida, conseguida/ }))
-    const dialog = screen.getByRole('dialog', { name: 'Primera meta cumplida' })
-    expect(dialog).toHaveTextContent('¡Lo lograste! Tu primera meta ya es realidad.')
-    expect(dialog).toHaveTextContent('Meta')
-    expect(dialog).toHaveTextContent('Computadora')
-    expect(dialog).toHaveTextContent('Objetivo alcanzado')
-    expect(dialog).toHaveTextContent('$3.000.000')
-    expect(dialog).toHaveTextContent('Conseguida')
-    expect(dialog).toHaveTextContent('15 de enero de 2027')
-  })
-
-  it('tapping a locked badge says it is not earned yet and how to get it', async () => {
-    const user = page()
-    await user.click(screen.getByRole('button', { name: /Racha de ahorro, bloqueada/ }))
-    const dialog = screen.getByRole('dialog', { name: 'Racha de ahorro' })
-    expect(dialog).toHaveTextContent('Todavía no la conseguiste')
-    expect(dialog).toHaveTextContent('Aportá a tus metas tres meses seguidos.')
-    expect(dialog).not.toHaveTextContent('Conseguida')
-  })
-
-  it('a badge whose goal no longer exists still shows, without private details it does not have', async () => {
-    set({ badges: [badge('primer-aporte', { goalName: null, targetCents: null })] })
-    const user = page()
-    await user.click(screen.getByRole('button', { name: /Primer aporte, conseguida/ }))
-    const dialog = screen.getByRole('dialog', { name: 'Primer aporte' })
-    expect(dialog).not.toHaveTextContent('Objetivo alcanzado')
-    expect(dialog).toHaveTextContent('Conseguida')
+    expect(screen.getByRole('progressbar', { name: /Progreso de Primer gasto registrado/ })).toBeInTheDocument()
   })
 
   it('shows a loading state and an error with retry', async () => {
-    state.rewards = { isLoading: true, isError: false, data: undefined }
+    setAchievements([], { isLoading: true })
     const { unmount } = render(
       <MemoryRouter>
         <AchievementsPage />
@@ -133,7 +108,7 @@ describe('Mis logros', () => {
     )
     expect(screen.getByRole('status', { name: 'Cargando logros' })).toBeInTheDocument()
     unmount()
-    state.rewards = { isLoading: false, isError: true, data: undefined }
+    setAchievements([], { isError: true })
     render(
       <MemoryRouter>
         <AchievementsPage />
@@ -149,8 +124,8 @@ describe('Mis logros', () => {
 })
 
 describe('the entry from the profile', () => {
-  it('links to the collection with the count', () => {
-    set({ badges: [badge('primera-meta'), badge('primer-aporte')] })
+  it('links to the achievements with the count', () => {
+    setAchievements([item({ status: 'unlocked' }), item({ key: 'primer-ahorro' }), item({ key: 'meta-cumplida', status: 'unlocked' })])
     render(
       <MemoryRouter>
         <AchievementsRow />
@@ -158,7 +133,17 @@ describe('the entry from the profile', () => {
     )
     const link = screen.getByRole('link', { name: /Mis logros/ })
     expect(link).toHaveAttribute('href', '/logros')
-    expect(link).toHaveTextContent('2 de 10')
+    expect(link).toHaveTextContent('2 de 3')
+  })
+
+  it('shows no count while loading', () => {
+    setAchievements([], { isLoading: true })
+    render(
+      <MemoryRouter>
+        <AchievementsRow />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('link', { name: /Mis logros/ })).not.toHaveTextContent(/\d de \d/)
   })
 })
 
@@ -176,63 +161,54 @@ describe('the celebration', () => {
   }
 
   it('shows nothing when everything was already seen', () => {
-    set({ badges: [badge('primera-meta')], achievements: [achievement()] })
+    set({ achievements: [achievement()] })
     celebrate()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('celebrates a goal that was really reached, then the badge it unlocked', async () => {
-    set({
-      achievements: [achievement({ seen: false })],
-      badges: [badge('primera-meta', { seen: false })],
-    })
-    const user = celebrate()
+  it('celebrates a goal that was really reached', () => {
+    set({ achievements: [achievement({ seen: false })] })
+    celebrate()
     expect(screen.getByRole('dialog', { name: '¡Meta cumplida!' })).toHaveTextContent(
       'Llegaste al 100% de tu meta Computadora',
     )
-    await user.click(screen.getByRole('button', { name: 'Siguiente' }))
-    const dialog = screen.getByRole('dialog', { name: '¡Nueva insignia!' })
-    expect(dialog).toHaveTextContent('Primera meta cumplida')
-    expect(dialog).toHaveTextContent('Meta: Computadora')
+  })
+
+  it('does not celebrate legacy database badges any more', () => {
+    set({
+      badges: [{ key: 'primera-meta', goalName: null, targetCents: null, earnedAt: '2027-01-15T15:00:00Z', seen: false }],
+    })
+    celebrate()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('can be closed at any moment and then it is marked as seen (it will not come back)', async () => {
     set({ achievements: [achievement({ seen: false })] })
     const user = celebrate()
-    await user.click(screen.getByRole('button', { name: 'Cerrar' }))
+    await user.click(screen.getByRole('button', { name: 'Seguir' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(state.markSeen).toHaveBeenCalledTimes(1)
   })
 
   it('closing with Escape also marks it as seen', async () => {
-    set({ badges: [badge('primer-aporte', { seen: false })] })
+    set({ achievements: [achievement({ seen: false })] })
     const user = celebrate()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(state.markSeen).toHaveBeenCalled()
   })
 
-  it('the last slide offers to open the collection', async () => {
-    set({ badges: [badge('primer-aporte', { seen: false })] })
+  it('the last slide offers to open the achievements', async () => {
+    set({ achievements: [achievement({ seen: false })] })
     const user = celebrate()
     await user.click(screen.getByRole('button', { name: 'Ver mis logros' }))
     expect(await screen.findByText('pantalla de logros')).toBeInTheDocument()
     expect(state.markSeen).toHaveBeenCalledTimes(1)
   })
 
-  it('it is only about what is real: nothing appears while the rewards are loading or unavailable', () => {
+  it('nothing appears while the rewards are loading or unavailable', () => {
     state.rewards = { isLoading: true, isError: false, data: undefined }
     celebrate()
     expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
-  it('the badge picture is shown (or a provisional medal), never a broken image', () => {
-    set({ badges: [badge('primera-meta', { seen: false })] })
-    celebrate()
-    const dialog = screen.getByRole('dialog')
-    expect(
-      within(dialog).queryByRole('img', { hidden: true }) ??
-        dialog.querySelector('img,span[aria-hidden]'),
-    ).toBeTruthy()
   })
 })

@@ -1,7 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { firstEmoji, isSingleEmoji } from '@/shared/lib/emoji'
 import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
 import {
@@ -9,6 +11,7 @@ import {
   CATEGORY_ICON_NAMES,
   DEFAULT_CATEGORY_COLOR,
   getCategoryIcon,
+  isHexColor,
   readableOn,
 } from '@/shared/ui/categoryIcons'
 import { categoryFormSchema, type Category, type CategoryFormValues } from '../domain/category'
@@ -54,6 +57,28 @@ export function CategoryForm({
     },
   })
   const [icon, color] = [watch('icon'), watch('color')]
+  const [emojiDraft, setEmojiDraft] = useState(isSingleEmoji(initial?.icon) ? initial.icon : '')
+  const [hexDraft, setHexDraft] = useState(color)
+  const customEmoji = isSingleEmoji(icon)
+
+  function changeEmoji(raw: string) {
+    // The phone keyboard may add several emojis or text: keep the first emoji only.
+    const next = firstEmoji(raw)
+    setEmojiDraft(next)
+    if (next) setValue('icon', next, { shouldValidate: true })
+  }
+
+  function changeHex(raw: string) {
+    const typed = raw.trim()
+    setHexDraft(typed)
+    const normalized = typed.startsWith('#') ? typed : `#${typed}`
+    if (isHexColor(normalized)) setValue('color', normalized.toUpperCase(), { shouldValidate: true })
+  }
+
+  function pickColor(c: string) {
+    setHexDraft(c)
+    setValue('color', c)
+  }
 
   function submit(values: CategoryFormValues) {
     const taken = validateName(values.name)
@@ -116,6 +141,34 @@ export function CategoryForm({
             )
           })}
         </div>
+        <label className="mt-3 flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={cn(
+              'flex size-12 shrink-0 items-center justify-center rounded-[16px] border-2 text-2xl',
+              customEmoji ? 'border-ink bg-forest' : 'border-line bg-card',
+            )}
+          >
+            {emojiDraft || '🙂'}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="text-sm font-semibold text-ink">O usá cualquier emoji</span>
+            <input
+              type="text"
+              inputMode="text"
+              aria-label="Emoji personalizado"
+              placeholder="Abrí el teclado de emojis"
+              value={emojiDraft}
+              onChange={(e) => changeEmoji(e.target.value)}
+              className="h-11 w-full rounded-[14px] border border-line bg-card px-3 text-[17px] text-ink placeholder:text-sm placeholder:text-text-muted"
+            />
+          </span>
+        </label>
+        {errors.icon && (
+          <p role="alert" className="mt-1 text-sm text-expense">
+            {errors.icon.message}
+          </p>
+        )}
       </fieldset>
 
       <fieldset className="min-w-0">
@@ -129,7 +182,7 @@ export function CategoryForm({
               type="button"
               aria-pressed={color === c}
               aria-label={`Color ${c}`}
-              onClick={() => setValue('color', c)}
+              onClick={() => pickColor(c)}
               className={cn(
                 'flex aspect-square w-full max-w-11 items-center justify-center rounded-full',
                 color === c && 'ring-2 ring-ink ring-offset-2 ring-offset-canvas',
@@ -140,6 +193,30 @@ export function CategoryForm({
             </button>
           ))}
         </div>
+        <div className="mt-3 flex items-center gap-3">
+          <input
+            type="color"
+            aria-label="Elegir color personalizado"
+            value={isHexColor(color) ? color.toLowerCase() : DEFAULT_CATEGORY_COLOR.toLowerCase()}
+            onChange={(e) => pickColor(e.target.value.toUpperCase())}
+            className="size-12 shrink-0 cursor-pointer rounded-full border border-line bg-card p-1"
+          />
+          <input
+            type="text"
+            aria-label="Color en hexadecimal"
+            aria-invalid={!isHexColor(hexDraft.startsWith('#') ? hexDraft : `#${hexDraft}`) || undefined}
+            placeholder="#RRGGBB"
+            maxLength={7}
+            value={hexDraft}
+            onChange={(e) => changeHex(e.target.value)}
+            className="h-11 w-32 rounded-[14px] border border-line bg-card px-3 font-mono text-[15px] uppercase text-ink placeholder:text-text-muted"
+          />
+        </div>
+        {errors.color && (
+          <p role="alert" className="mt-1 text-sm text-expense">
+            {errors.color.message}
+          </p>
+        )}
       </fieldset>
 
       {children}

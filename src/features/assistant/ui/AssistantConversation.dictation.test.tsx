@@ -13,6 +13,9 @@ vi.mock('@/features/plus/api/usePlus', () => ({
   usePlus: () => ({ isLoading: false, isPlus: true, isFree: false, expiresAt: null }),
   useRedeemPromoCode: () => ({ mutateAsync: vi.fn(), isPending: false, data: undefined }),
 }))
+vi.mock('../api/useAssistantSuggestions', () => ({
+  useAssistantSuggestions: (_messages: unknown, fallback: readonly string[]) => fallback,
+}))
 vi.mock('../api/useAssistantChat', () => ({
   useAssistantChat: () => ({
     messages: [],

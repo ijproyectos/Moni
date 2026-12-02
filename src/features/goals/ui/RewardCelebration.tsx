@@ -6,7 +6,6 @@ import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { Button } from '@/shared/ui/Button'
 import { useMarkRewardsSeen, useRewards } from '../api/useSavings'
 import { hasCelebration, pendingCelebration } from '../domain/badges'
-import { BadgeImage } from './BadgeImage'
 
 const CONFETTI = ['#b8ec7c', '#ffc83d', '#f5b8b0', '#2f9e8f', '#e5533d', '#8a6bd1']
 
@@ -34,7 +33,7 @@ function Confetti() {
 }
 
 /**
- * The celebration when a goal is really reached and when a badge is earned. It shows once: what is on screen is marked
+ * The celebration when a goal is really reached. It shows once: what is on screen is marked
  * as seen when the person closes it, and it can be closed at any moment.
  */
 export function RewardCelebration() {
@@ -44,13 +43,11 @@ export function RewardCelebration() {
   const [closed, setClosed] = useState(false)
   const [index, setIndex] = useState(0)
 
-  const pending = pendingCelebration(rewards.data?.achievements ?? [], rewards.data?.badges ?? [])
+  // Only reached goals are celebrated: they are real, recorded events. Legacy database badges are no longer shown.
+  const pending = pendingCelebration(rewards.data?.achievements ?? [], [])
   if (closed || !hasCelebration(pending)) return null
 
-  const slides = [
-    ...pending.achievements.map((a) => ({ type: 'goal' as const, id: a.id, goal: a })),
-    ...pending.badges.map((b) => ({ type: 'badge' as const, id: b.earned.key, badge: b })),
-  ]
+  const slides = pending.achievements.map((a) => ({ id: a.id, goal: a }))
   const slide = slides[Math.min(index, slides.length - 1)]
   if (!slide) return null
   const last = index >= slides.length - 1
@@ -63,42 +60,22 @@ export function RewardCelebration() {
 
   return (
     <BottomSheet
-      title={slide.type === 'goal' ? '¡Meta cumplida!' : '¡Nueva insignia!'}
+      title="¡Meta cumplida!"
       onClose={() => close()}
     >
       <div className="relative flex flex-col items-center gap-3 pb-1 text-center">
         <Confetti />
-        {slide.type === 'goal' ? (
-          <>
-            <img
-              src={mascotHappy}
-              alt=""
-              className="relative size-32 motion-safe:animate-[badge-pop_600ms_ease-out]"
-            />
-            <p className="relative text-[20px] font-extrabold leading-7">
-              ¡Felicitaciones! Llegaste al 100% de tu meta {slide.goal.goalName}.
-            </p>
-            <p className="relative text-[16px] text-text-muted">
-              Juntaste {formatArs(slide.goal.targetCents)}. Lo que reservaste se queda en tu cuenta.
-            </p>
-          </>
-        ) : (
-          <>
-            <BadgeImage
-              badgeKey={slide.badge.def.key}
-              className="relative size-44 motion-safe:animate-[badge-pop_700ms_ease-out]"
-            />
-            <p className="relative text-[22px] font-extrabold leading-7">{slide.badge.def.name}</p>
-            <p className="relative text-[16px] leading-6 text-text-muted">
-              {slide.badge.def.congrats}
-            </p>
-            {slide.badge.earned.goalName && (
-              <p className="relative text-[15px] text-text-muted">
-                Meta: {slide.badge.earned.goalName}
-              </p>
-            )}
-          </>
-        )}
+        <img
+          src={mascotHappy}
+          alt=""
+          className="relative size-32 motion-safe:animate-[badge-pop_600ms_ease-out]"
+        />
+        <p className="relative text-[20px] font-extrabold leading-7">
+          ¡Felicitaciones! Llegaste al 100% de tu meta {slide.goal.goalName}.
+        </p>
+        <p className="relative text-[16px] text-text-muted">
+          Juntaste {formatArs(slide.goal.targetCents)}. Lo que reservaste se queda en tu cuenta.
+        </p>
         <div className="relative mt-2 flex w-full flex-col gap-2">
           {last ? (
             <>

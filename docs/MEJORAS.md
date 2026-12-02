@@ -13,16 +13,16 @@ Regla de trabajo: una tanda por vez; todo valor mostrado debe estar fundamentado
 | 5 | Íconos de bancos reales | 2 | Aplicado (parcial) | 14 de 17 con logo. Nuevos: Ualá, Cuenta DNI, Brubank, Lemon, Naranja X, BBVA, ICBC, Galicia y Santander, de los sitios oficiales y con la fuente anotada. Sin logo: Banco Nación (sus términos lo prohíben), Macro y Banco Provincia (no se pudo obtener un archivo). El logo de Santander se mantiene por decisión del dueño (ver ATTRIBUTION.md). |
 | 6 | Saldo real de la cuenta de Mercado Pago | 5 | Respondida | La documentación no muestra un saldo en tiempo real; solo un reporte asíncrono que puede no coincidir. |
 | 7 | Para qué sirven "Mis reservas" y cómo categorizar un gasto de viaje | 5 | Respondida | Ver abajo. Falta el selector de viaje al crear un gasto. |
-| 8 | Puntaje de salud financiera ampliado, que varíe con las acciones y avise por push | 3 | En curso | Publicado el 02/12: factor 'Colchón de ahorro' (meses de gastos cubiertos por lo registrado en Ahorros y Metas, solo pesos; meta 3 meses; solo el mes actual). Falta el push por cambio de puntaje. |
+| 8 | Puntaje de salud financiera ampliado, que varíe con las acciones y avise por push | 3 | Aplicado (parcial) | Publicado el 02/12: factor 'Colchón de ahorro' (meses de gastos cubiertos por lo registrado en Ahorros y Metas, solo pesos; meta 3 meses; solo el mes actual). El push por cambio de puntaje quedó fuera: el puntaje se calcula solo en el cliente y duplicarlo en el servidor arriesga avisos falsos. Lo cubren los avisos de presupuesto y de cuotas. |
 | 9 | La "tasa de ahorro" aparece sin tener ahorro cargado | 1 | Aplicado | Ahora se llama "Margen del mes" y hay una línea aparte con el ahorro registrado. No cambió la cuenta del puntaje. |
 | 10 | Cómo pasar saldo de un ingreso a ahorro | 5 | Respondida | Ver abajo. Falta un acceso directo. |
-| 11 | "Mis logros": las cards no tienen sentido | 1 | Pendiente | Requiere definir qué logros se quieren. |
-| 12 | Globos del agente según el tema, y respuestas con cards | 4 | Pendiente | Hoy son listas fijas. |
-| 13 | Emojis propios del teléfono y más colores en categorías | 5 | Pendiente | La base ya acepta cualquier color `#RRGGBB`; el ícono se guarda por nombre. |
-| 14 | Push al llegar al umbral de una categoría, y otros avisos útiles | 3 | Pendiente | El aviso de aumento de suscripción ya existe; el de umbral no. |
-| 15 | Achicar la card "todavía no tenés metas" | 6 | Pendiente | |
-| 16 | Más espacio entre el nombre, el saldo y la carga de gastos en el inicio | 6 | Pendiente | |
-| 17 | Que el agente lea facturas en PDF y cargue el gasto | 4 | Pendiente | Decidido: sí, solo para Plus. Hoy solo acepta imágenes. |
+| 11 | "Mis logros": las cards no tienen sentido | 1 | Aplicado | Reconstruido: 9 logros calculados con datos registrados (primer gasto, racha de 7 días, mes con margen, presupuestos al día, primer ahorro, hábito de ahorro, colchón de 1 y 3 meses, meta cumplida). Cada uno muestra la regla exacta y el avance real. Las insignias viejas de la base ya no se muestran. |
+| 12 | Globos del agente según el tema, y respuestas con cards | 4 | Aplicado | Globos contextuales (solo aparecen si hay un dato real detrás) y cards de presupuestos, cuotas y metas armadas con datos calculados por el código. Requiere la función insights-chat desplegada. |
+| 13 | Emojis propios del teléfono y más colores en categorías | 5 | Aplicado | Cualquier emoji del teclado como ícono de categoría y 29 colores más un selector propio. |
+| 14 | Push al llegar al umbral de una categoría, y otros avisos útiles | 3 | Aplicado | Push al 80% y al superar el presupuesto de una categoría, una vez por mes y por umbral (migración 20261227, cron 09:05 Argentina). Respeta "ocultar detalles" y el aviso de presupuestos. |
+| 15 | Achicar la card "todavía no tenés metas" | 6 | Aplicado | |
+| 16 | Más espacio entre el nombre, el saldo y la carga de gastos en el inicio | 6 | Aplicado | |
+| 17 | Que el agente lea facturas en PDF y cargue el gasto | 4 | Aplicado | Solo Plus: el servidor exige el plan por la cuota de IA. Tope de 5 MB y 10 páginas. Requiere parse-receipt desplegada. |
 
 ## Detalle de lo respondido
 
@@ -49,4 +49,8 @@ Un cambio pasa a **Aplicado** cuando está publicado.
 - **02/12 — Siete formularios con medio predeterminado.** Gastos fijos, suscripciones, pago de deudas, comprobantes y conversión de grupo, metas de ahorro y fondos de viaje.
 - **02/12 — Cuotas futuras confirmables (pedido aparte).** Las cuotas posteriores a la actual quedan "programadas" y no cuentan como deuda ni como gasto hasta que se confirman, desde su fecha de cierre y pudiendo corregir el monto. Siguen restando del "Disponible" de la tarjeta y se muestran como "por confirmar". Una cuota se aplica el día que se confirma. Migración `20261226000000_installment_confirmation`.
 
-Seguimiento pendiente: aviso push de "cuota lista para confirmar" (requiere SQL) y los puntos de las tandas 3 a 6 (#8, #11 a #17).
+## Tandas 3 a 6 (publicadas el 02/12)
+
+- **Aviso push de "cuota lista para confirmar"**: un resumen por día, repite si cambió la cantidad o el total o pasaron 3 días.
+- **Entorno de tests**: `npx vitest run` funciona sin variables de entorno y la suite completa pasa.
+- Pendiente: push por cambio de puntaje (#8), card del colchón y globo de cierre de cobro en el asistente, y rotar los secretos expuestos.

@@ -20,6 +20,7 @@ import { cn } from '@/shared/ui/cn'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
 import { Panel } from '@/shared/ui/kit'
 import { useAssistantChat } from '../api/useAssistantChat'
+import { useAssistantSuggestions } from '../api/useAssistantSuggestions'
 import {
   ASSISTANT_LIMITS,
   assistantErrorMessage,
@@ -27,6 +28,7 @@ import {
   type ChatMessage,
 } from '../domain/chat'
 import { parsePurchaseQuestion } from '../domain/purchaseVerdict'
+import { AssistantCards } from './AssistantCards'
 import { MemoryNote } from './MemoryNote'
 import { MovementDraftCard } from './MovementDraftCard'
 import { PurchaseVerdictCard } from './PurchaseVerdictCard'
@@ -96,6 +98,7 @@ export function AssistantConversation({
 }: AssistantConversationProps) {
   const plus = usePlus()
   const chat = useAssistantChat(memoryKey)
+  const chips = useAssistantSuggestions(chat.messages, suggestions)
   const [draft, setDraft] = useState(initialDraft ?? '')
   const [upsell, setUpsell] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
@@ -254,6 +257,7 @@ export function AssistantConversation({
               return (
                 <Fragment key={m.id}>
                   <Bubble message={m} />
+                  {m.cards && <AssistantCards cards={m.cards} />}
                   {m.memory && <MemoryNote changes={m.memory} />}
                   {m.drafts && (
                     <MovementDraftCard
@@ -308,7 +312,7 @@ export function AssistantConversation({
             aria-label="Preguntas sugeridas"
             className="-mr-5 flex gap-2 overflow-x-auto pr-5 [scrollbar-width:none]"
           >
-            {suggestions.map((question) => (
+            {chips.map((question) => (
               <button
                 key={question}
                 type="button"

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isSingleEmoji } from '@/shared/lib/emoji'
 import type { CategoryKind } from '@/shared/lib/database.types'
 
 export const CATEGORY_KIND_LABELS: Record<CategoryKind, string> = {
@@ -10,7 +11,7 @@ export interface Category {
   id: string
   kind: CategoryKind
   name: string
-  /** lucide-react icon name, e.g. "Utensils". */
+  /** Named icon (e.g. "Utensils") or a single custom emoji. */
   icon: string
   color: string
   archivedAt: string | null
@@ -28,7 +29,11 @@ export interface CategoryTemplate {
 export const categoryFormSchema = z.object({
   kind: z.enum(['expense', 'income'], { message: 'Elegí gasto o ingreso.' }),
   name: z.string().trim().min(1, 'Ponele un nombre.').max(40, 'Máximo 40 caracteres.'),
-  icon: z.string().min(1, 'Elegí un ícono.').max(40),
+  icon: z
+    .string()
+    .min(1, 'Elegí un ícono.')
+    .max(40)
+    .refine((v) => /^[A-Za-z][A-Za-z0-9]*$/.test(v) || isSingleEmoji(v), 'Elegí un solo emoji.'),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Elegí un color.'),
 })
 

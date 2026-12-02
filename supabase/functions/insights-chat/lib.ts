@@ -1424,9 +1424,16 @@ export interface MemoryChanges {
   forgotten: number
 }
 
-/** `memory` is present only when the turn saved or forgot something. */
+/** Read-only results the client may draw as a card. `data` is exactly what the tool computed (never model text). */
+export const CARD_KINDS = ['budgets', 'installments', 'savings'] as const
+export interface AssistantCard {
+  kind: (typeof CARD_KINDS)[number]
+  data: Record<string, unknown>
+}
+
+/** `memory` is present only when the turn saved or forgot something; `cards` only when a card-capable tool succeeded. */
 export type ChatOutcome =
-  | { ok: true; reply: string; toolCalls: number; memory?: MemoryChanges }
+  | { ok: true; reply: string; toolCalls: number; memory?: MemoryChanges; cards?: AssistantCard[] }
   | { ok: false; reason: ChatFailure }
 
 export interface ToolRunResult {
@@ -1434,6 +1441,21 @@ export interface ToolRunResult {
   isError: boolean
   /** Set by remember / forget_memory when the database really changed (a duplicate save is not a change). */
   memoryEffect?: 'saved' | 'forgotten'
+  /** Set by get_budgets / get_installments / get_goals_and_savings on success: the same payload the model got. */
+  card?: AssistantCard
+}
+
+/** Attaches the structured payload of a successful, complete result so the client can draw it. Truncated data gets no card. */
+export function withCard(kind: AssistantCard['kind'], result: ToolRunResult): ToolRunResult {
+  if (result.isError) return result
+  try {
+    const data: unknown = JSON.parse(result.content)
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) return result
+    if ((data as { truncated?: unknown }).truncated === true) return result
+    return { ...result, card: { kind, data: data as Record<string, unknown> } }
+  } catch {
+    return result
+  }
 }
 
 export interface ChatDeps {
@@ -1457,6 +1479,7 @@ export async function runChat(
   )
   let toolCalls = 0
   const memory: MemoryChanges = { saved: 0, forgotten: 0 }
+  const cards = new Map<AssistantCard['kind'], AssistantCard>()
   for (let i = 0; i < LIMITS.maxToolIterations; i++) {
     const remaining = LIMITS.totalBudgetMs - (deps.now() - started)
     if (remaining <= 1_000) return { ok: false, reason: 'timeout' }
@@ -1476,6 +1499,7 @@ export async function runChat(
         reply: capReply(reply),
         toolCalls,
         ...(memory.saved + memory.forgotten > 0 ? { memory } : {}),
+        ...(cards.size > 0 ? { cards: [...cards.values()] } : {}),
       }
     }
     messages.push({ role: 'assistant', content: parsed.content })
@@ -1489,6 +1513,7 @@ export async function runChat(
       const run = await deps.runTool(use.name, use.input)
       if (run.memoryEffect === 'saved') memory.saved++
       else if (run.memoryEffect === 'forgotten') memory.forgotten++
+      if (run.card) cards.set(run.card.kind, run.card)
       results.push({
         type: 'tool_result',
         tool_use_id: use.id,

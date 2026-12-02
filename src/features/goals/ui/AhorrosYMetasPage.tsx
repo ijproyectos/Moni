@@ -12,6 +12,7 @@ import { useAhorros } from '@/features/ahorros/api/useAhorros'
 import { AhorroSheet } from '@/features/ahorros/ui/AhorroSheet'
 import { useSecondaryCurrency } from '@/features/settings/api/useSecondaryCurrency'
 import { Button } from '@/shared/ui/Button'
+import { EmptyGoalsCard } from './EmptyGoalsCard'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { MentaHeader } from '@/shared/ui/MentaHeader'
 import { MENTA_CIRCLE } from '@/shared/ui/mentaStyles'
@@ -130,14 +131,10 @@ export function AhorrosYMetasPage() {
             action={<Button onClick={() => void savings.refetch()}>Reintentar</Button>}
           />
         ) : active.length === 0 ? (
-          <div className="rounded-[24px] border border-line bg-card p-4">
-            <EmptyState
-              mascotUrl={mascotAssistant}
-              title="Todavía no tenés metas"
-              description="Reservá plata de tus cuentas para un viaje, un auto o tu fondo de emergencia."
-              action={<Button onClick={() => setCreatingGoal(true)}>Crear mi primera meta</Button>}
-            />
-          </div>
+          <EmptyGoalsCard
+            description="Reservá plata de tus cuentas para un viaje, un auto o tu fondo de emergencia."
+            onCreate={() => setCreatingGoal(true)}
+          />
         ) : (
           <ul className="flex flex-col gap-3">
             {active.map((goal) => (

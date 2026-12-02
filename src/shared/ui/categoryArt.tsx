@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import type { CSSProperties } from 'react'
+import { isSingleEmoji } from '@/shared/lib/emoji'
 
 /**
  * Category icons, "option A": the colored drawings of the system's emoji font, shown over the category's soft colored circle.
@@ -68,7 +69,18 @@ function makeIcon(emoji: string): LucideIcon {
 
 const BY_NAME: Record<string, LucideIcon> = Object.fromEntries(Object.entries(EMOJI).map(([n, e]) => [n, makeIcon(e)]))
 
-/** The drawing of a stored category icon name, or undefined when there is none. */
+const BY_EMOJI = new Map<string, LucideIcon>()
+
+/** The drawing of a stored category icon: a known name, or a single custom emoji picked from the keyboard. */
 export function categoryArt(name: string | null | undefined): LucideIcon | undefined {
-  return name ? BY_NAME[name] : undefined
+  if (!name) return undefined
+  const named = BY_NAME[name]
+  if (named) return named
+  if (!isSingleEmoji(name)) return undefined
+  let custom = BY_EMOJI.get(name)
+  if (!custom) {
+    custom = makeIcon(name)
+    BY_EMOJI.set(name, custom)
+  }
+  return custom
 }

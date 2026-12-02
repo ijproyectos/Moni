@@ -39,10 +39,10 @@ export function useAssistantChat(memoryKey?: string) {
   const queryClient = useQueryClient()
   const mutation = useMutation({
     mutationFn: (history: ChatMessage[]) => askAssistant(toRequestMessages(history)),
-    onSuccess: ({ reply, memory }) => {
+    onSuccess: ({ reply, memory, cards }) => {
       setMessages((current) => [
         ...current,
-        { id: nextId(), role: 'assistant', content: reply, ...(memory ? { memory } : {}) },
+        { id: nextId(), role: 'assistant', content: reply, ...(memory ? { memory } : {}), ...(cards ? { cards } : {}) },
       ])
       // The list in Configuración must not show stale notes after Moni saved or forgot one.
       if (memory) void queryClient.invalidateQueries({ queryKey: assistantKeys.all })

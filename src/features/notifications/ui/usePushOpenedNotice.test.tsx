@@ -62,6 +62,22 @@ describe('usePushOpenedNotice', () => {
     await waitFor(() => expect(spy).toHaveBeenCalled())
   })
 
+  it.each([
+    [`budget:${ID}:2026-12:warning`],
+    [`budget:${ID}:2026-12:over`],
+    ['installments_due:2:350000'],
+  ])('a push about %s marks the matching center notice as read', async (key) => {
+    setup(`/presupuesto?aviso=${key}&push=1`)
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith([key]))
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('budget and installment keys with an unknown shape are ignored', async () => {
+    setup(`/presupuesto?aviso=budget:${ID}:2026-12:hacked&push=1`)
+    await waitFor(() => expect(screen.getByTestId('loc')).not.toHaveTextContent('push=1'))
+    expect(markRead).not.toHaveBeenCalled()
+  })
+
   it('keys that are not a payment event are ignored', async () => {
     setup('/recurrentes?aviso=due:no-es-un-id&push=1')
     await waitFor(() => expect(screen.getByTestId('loc')).not.toHaveTextContent('push=1'))

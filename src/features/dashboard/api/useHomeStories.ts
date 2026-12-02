@@ -2,13 +2,7 @@ import { useContext, useMemo } from 'react'
 import { AuthContext } from '@/features/auth/api/authContext'
 import { useBudgetStatus } from '@/features/budgets/api/useBudgets'
 import { usePendingDebts, useUnreadNoticeCount } from '@/features/debts/api/useDebts'
-import { BADGES } from '@/features/goals/domain/badges'
-import {
-  useRewards,
-  useSavings,
-  useSavingsNoticeCount,
-  useSavingsPlanData,
-} from '@/features/goals/api/useSavings'
+import { useSavings, useSavingsNoticeCount, useSavingsPlanData } from '@/features/goals/api/useSavings'
 import { activeTotals } from '@/features/goals/domain/savings'
 import { planNow } from '@/features/goals/domain/savingsPlan'
 import { useRecurringReminders } from '@/features/recurring/api/useRecurringReminders'
@@ -33,7 +27,6 @@ export function useHomeStories(month: IsoDate, summary: MonthSummary): Story[] {
   const budgets = useBudgetStatus(month)
   const savings = useSavings()
   const planData = useSavingsPlanData()
-  const rewards = useRewards()
   const reminders = useRecurringReminders()
   const savingsNoticeCount = useSavingsNoticeCount()
   const groupNoticeCount = useUnreadNoticeCount()
@@ -82,11 +75,8 @@ export function useHomeStories(month: IsoDate, summary: MonthSummary): Story[] {
       },
       subscriptions: (subscriptions.data?.subscriptions ?? []).filter((s) => s.status === 'active'),
       budgets: budgets.data ?? [],
-      badges: (rewards.data?.badges ?? []).map((b) => ({
-        key: b.key,
-        name: BADGES.find((d) => d.key === b.key)?.name ?? 'Nueva insignia',
-        earnedOn: b.earnedAt.slice(0, 10),
-      })),
+      // The old database badges no longer appear on /logros (now derived achievements), so this story stays off.
+      badges: [],
     })
   }, [
     userId,
@@ -101,7 +91,6 @@ export function useHomeStories(month: IsoDate, summary: MonthSummary): Story[] {
     budgets.data,
     savings.data,
     planData.data,
-    rewards.data,
     reminders,
     savingsNoticeCount,
     groupNoticeCount,

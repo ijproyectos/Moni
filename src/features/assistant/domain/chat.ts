@@ -1,6 +1,7 @@
 import type { DraftMovement } from '@/features/ai/domain/draft'
 import { AiError } from '@/features/ai/api/aiRepository'
 import { toUserMessage } from '@/shared/lib/errors'
+import type { AssistantCard } from './cards'
 import type { MemoryChanges } from './memory'
 
 /** Mirrors the limits enforced by the insights-chat Edge Function (the server validates them again). */
@@ -21,6 +22,8 @@ export interface ChatMessage {
   draftStatus?: 'saved' | 'discarded'
   /** What Moni saved or forgot about the person while answering this message (shown as a small note under it). */
   memory?: MemoryChanges
+  /** Cards for the structured data of the answer (budgets, installments, savings), built by code on the server. */
+  cards?: AssistantCard[]
 }
 
 export interface RequestMessage {

@@ -42,4 +42,12 @@ describe('categoryFormSchema', () => {
     expect(categoryFormSchema.safeParse({ ...base, color: '#112233' }).success).toBe(true)
     expect(categoryFormSchema.safeParse({ ...base, color: 'red' }).success).toBe(false)
   })
+
+  it('accepts a named icon or a single emoji, and rejects anything else', () => {
+    const base = { kind: 'expense', name: 'Gym', color: '#112233' }
+    expect(categoryFormSchema.safeParse({ ...base, icon: 'Heart' }).success).toBe(true)
+    expect(categoryFormSchema.safeParse({ ...base, icon: '🥑' }).success).toBe(true)
+    expect(categoryFormSchema.safeParse({ ...base, icon: '🥑🍕' }).success).toBe(false)
+    expect(categoryFormSchema.safeParse({ ...base, icon: '??' }).success).toBe(false)
+  })
 })
