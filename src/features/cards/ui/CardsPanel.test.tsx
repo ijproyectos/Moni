@@ -17,6 +17,7 @@ vi.mock('@/features/transactions/ui/movementSheetContext', () => ({
   useMovementSheet: () => ({ openNew, openEdit: vi.fn() }),
 }))
 const income = vi.hoisted(() => ({ cents: 1_850_000_00 as number | null }))
+const noClosingDay = vi.hoisted(() => ({ on: false }))
 const overviewFor = (accountId: string): CardOverview => ({
   accountId,
   configured: true,
@@ -35,6 +36,7 @@ const overviewFor = (accountId: string): CardOverview => ({
     {
       closingOn: '2026-11-23',
       dueOn: '2026-12-04',
+      isStatement: true,
       chargedCents: 412_300_00,
       paidCents: 0,
       remainingCents: 412_300_00,
@@ -43,6 +45,7 @@ const overviewFor = (accountId: string): CardOverview => ({
     {
       closingOn: '2026-12-23',
       dueOn: '2027-01-04',
+      isStatement: true,
       chargedCents: 100_000_00,
       paidCents: 0,
       remainingCents: 100_000_00,
@@ -50,8 +53,32 @@ const overviewFor = (accountId: string): CardOverview => ({
     },
   ],
 })
+// Shape of a card without closing day: the RPC buckets every purchase day, none of them is a statement.
+const looseOverviewFor = (accountId: string): CardOverview => ({
+  ...overviewFor(accountId),
+  configured: false,
+  closingDay: null,
+  dueDay: null,
+  nextClosingOn: null,
+  nextDueOn: null,
+  statements: [
+    ['2026-11-03', 20_000_00],
+    ['2026-11-08', 15_000_00],
+  ].map(([closingOn, chargedCents]) => ({
+    closingOn: closingOn as string,
+    dueOn: null,
+    isStatement: false,
+    chargedCents: chargedCents as number,
+    paidCents: 0,
+    remainingCents: chargedCents as number,
+    status: 'open' as const,
+  })),
+})
 vi.mock('../api/useCards', () => ({
-  useCardOverview: (id: string) => ({ isLoading: false, data: overviewFor(id) }),
+  useCardOverview: (id: string) => ({
+    isLoading: false,
+    data: noClosingDay.on ? looseOverviewFor(id) : overviewFor(id),
+  }),
 }))
 vi.mock('../api/useStatementBars', () => ({
   useStatementBars: (_id: string, statements: Parameters<typeof buildStatementBars>[0]) => ({
@@ -121,6 +148,7 @@ describe('CardsPanel (Tarjetas tab of Medios de pago)', () => {
     accountsData.loading = false
     openNew.mockClear()
     income.cents = 1_850_000_00
+    noClosingDay.on = false
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-10T12:00:00-03:00'))
   })
@@ -137,13 +165,13 @@ describe('CardsPanel (Tarjetas tab of Medios de pago)', () => {
     expect(screen.getByRole('button', { name: 'resumen visa' })).toBeInTheDocument()
   })
 
-  it('shows the next statement against the ceiling (20% of the expected income)', () => {
+  it('shows the next statement against the reference (20% of the estimated income)', () => {
     renderPanel()
     const next = screen.getByRole('region', { name: 'Próximo resumen' })
     expect(next).toHaveTextContent('vence 4 dic')
     expect(next).toHaveTextContent('$412.300')
-    expect(next).toHaveTextContent('+$42.300 sobre el techo')
-    expect(next).toHaveTextContent('Techo $370.000 (20% de ingresos)')
+    expect(next).toHaveTextContent('+$42.300 sobre la referencia')
+    expect(next).toHaveTextContent('Referencia: 20% de tus ingresos estimados ($370.000)')
     expect(screen.getByTestId('ceiling-line')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Próximos 2 resúmenes: Dic \$412\.300, Ene \$100\.000/ })).toBeInTheDocument()
   })
@@ -152,8 +180,21 @@ describe('CardsPanel (Tarjetas tab of Medios de pago)', () => {
     income.cents = null
     renderPanel()
     expect(screen.queryByTestId('ceiling-line')).toBeNull()
-    expect(screen.queryByText(/sobre el techo/)).toBeNull()
-    expect(screen.queryByText(/Techo/)).toBeNull()
+    expect(screen.queryByText(/sobre la referencia/)).toBeNull()
+    expect(screen.queryByText(/Referencia/)).toBeNull()
+  })
+
+  it('without a closing day shows an empty state with the action instead of a figure', async () => {
+    noClosingDay.on = true
+    accountsData.current = [makeAccount({ ...visa, closingDay: null, dueDay: null })]
+    const { user, onEdit } = renderPanel()
+    const next = screen.getByRole('region', { name: 'Próximo resumen' })
+    expect(next).toHaveTextContent('Cargá el día de cierre de esta tarjeta para ver tus resúmenes')
+    expect(next).not.toHaveTextContent('$')
+    expect(screen.queryByTestId('ceiling-line')).toBeNull()
+    expect(screen.queryByRole('img', { name: /Próximos/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Cargar el día de cierre' }))
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'visa' }))
   })
 
   it('tips when a purchase moves to the following statement', () => {

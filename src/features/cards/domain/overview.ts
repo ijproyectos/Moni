@@ -43,6 +43,12 @@ export interface Statement {
   /** Null for the debt that came before Moni (opening debt). */
   closingOn: IsoDate | null
   dueOn: IsoDate | null
+  /**
+   * True only for a real statement: the card has a closing day and the bucket is a closing date. The RPC does not
+   * return its own `is_statement` flag, so it is derived here. Without a closing day the RPC makes one bucket per
+   * purchase day (keyed by `occurred_on`); those are not statements.
+   */
+  isStatement: boolean
   chargedCents: Cents
   paidCents: Cents
   remainingCents: Cents
@@ -92,10 +98,40 @@ export function parseCardOverview(payload: unknown): CardOverview | null {
     statements: raw.statements.map((s) => ({
       closingOn: s.closing_on,
       dueOn: s.due_on,
+      isStatement: raw.closing_day !== null && s.closing_on !== null,
       chargedCents: s.charged,
       paidCents: s.paid,
       remainingCents: s.remaining,
       status: s.status,
     })),
+  }
+}
+
+/** Purchases of a card that belong to no statement (the card has no closing day), grouped as one. */
+export interface UnstatementedGroup {
+  totalCents: Cents
+  /** Distinct purchase days that make up the group. */
+  dates: IsoDate[]
+}
+
+export interface SplitStatements {
+  /** Real statements, plus the opening debt (`closingOn === null`). */
+  statements: Statement[]
+  /** Null when every bucket is a statement. */
+  unstatemented: UnstatementedGroup | null
+}
+
+/** Separates the buckets that are real statements from the per-day ones of a card without closing day. */
+export function splitStatements(statements: readonly Statement[]): SplitStatements {
+  const loose = statements.filter((s) => s.closingOn !== null && !s.isStatement)
+  return {
+    statements: statements.filter((s) => s.closingOn === null || s.isStatement),
+    unstatemented:
+      loose.length === 0
+        ? null
+        : {
+            totalCents: loose.reduce((sum, s) => sum + s.chargedCents, 0),
+            dates: loose.map((s) => s.closingOn as IsoDate).sort(),
+          },
   }
 }

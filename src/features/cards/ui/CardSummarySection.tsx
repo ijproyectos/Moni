@@ -7,8 +7,14 @@ import { cn } from '@/shared/ui/cn'
 import { Button } from '@/shared/ui/Button'
 import { SectionLabel } from '@/shared/ui/kit'
 import { Skeleton } from '@/shared/ui/Skeleton'
-import { useCardOverview, useStatementItems } from '../api/useCards'
-import type { CardOverview, Statement, StatementStatus } from '../domain/overview'
+import { useCardOverview, useStatementItems, useUnstatementedItems } from '../api/useCards'
+import {
+  splitStatements,
+  type CardOverview,
+  type Statement,
+  type StatementStatus,
+  type UnstatementedGroup,
+} from '../domain/overview'
 
 const STATUS_LABELS: Record<StatementStatus, string> = {
   paid: 'Pagado',
@@ -24,10 +30,13 @@ const STATUS_LABELS: Record<StatementStatus, string> = {
 export function CardSummarySection({
   accountId,
   onPay,
+  onEditCard,
 }: {
   accountId: string
   /** Opens a transfer to this card; the amount is prefilled when given. */
   onPay: (amountCents?: number) => void
+  /** Opens the edit form of the card, where the closing day is loaded. */
+  onEditCard?: () => void
 }) {
   const formatMoney = useFormatMoney()
   const overview = useCardOverview(accountId)
@@ -40,26 +49,42 @@ export function CardSummarySection({
     )
   }
   const data = overview.data
+  const { statements, unstatemented } = splitStatements(data.statements)
   return (
     <div className="flex flex-col gap-3">
       <SectionLabel>Resumen de la tarjeta</SectionLabel>
+      {data.closingDay === null && (
+        <p className="text-[14px] leading-5 text-text-muted">
+          Cargá el día de cierre{data.dueDay === null ? ' y de vencimiento' : ''} para ver los
+          resúmenes y usar cuotas.
+          {onEditCard && (
+            <>
+              {' '}
+              <button type="button" onClick={onEditCard} className="font-semibold text-ink underline">
+                Cargarlo ahora
+              </button>
+            </>
+          )}
+        </p>
+      )}
       <Figures data={data} />
       {data.billedCents > 0 && (
         <Button variant="dark" onClick={() => onPay(data.billedCents)}>
           Pagar lo facturado · {formatMoney(data.billedCents)}
         </Button>
       )}
-      {!data.configured && (
+      {data.closingDay !== null && !data.configured && (
         <p className="text-[14px] leading-5 text-text-muted">
-          Cargá el día de cierre y de vencimiento para ver los resúmenes y usar cuotas.
+          Cargá el día de vencimiento para ver cuándo vence cada resumen.
         </p>
       )}
-      {data.statements.length > 0 && (
+      {unstatemented && <UnstatementedRow accountId={accountId} group={unstatemented} />}
+      {statements.length > 0 && (
         <ul
           aria-label="Resúmenes"
           className="divide-y divide-line rounded-[20px] border border-line bg-card"
         >
-          {data.statements.map((statement) => (
+          {statements.map((statement) => (
             <StatementRow
               key={statement.closingOn ?? 'previous'}
               accountId={accountId}
@@ -199,5 +224,50 @@ function StatementRow({ accountId, statement }: { accountId: string; statement: 
         </ul>
       )}
     </li>
+  )
+}
+
+/** Purchases of a card without closing day: one honest group, not a statement per day. */
+function UnstatementedRow({ accountId, group }: { accountId: string; group: UnstatementedGroup }) {
+  const formatMoney = useFormatMoney()
+  const [open, setOpen] = useState(false)
+  const items = useUnstatementedItems(accountId, open ? group.dates : null)
+  const today = todayIso()
+  const days = group.dates.length
+  return (
+    <div className="rounded-[20px] border border-line bg-card">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-extrabold">Consumos sin resumen</span>
+          <span className="block text-[13px] text-text-muted">
+            {days === 1 ? 'De 1 día' : `De ${days} días`} · sin día de cierre no se arman resúmenes
+          </span>
+        </span>
+        <span className="text-[16px] font-extrabold">{formatMoney(group.totalCents)}</span>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn('size-5 shrink-0 transition-transform', open && 'rotate-180')}
+        />
+      </button>
+      {open && (
+        <ul aria-label="Consumos sin resumen" className="border-t border-line bg-canvas px-4 py-2 text-[15px]">
+          {items.isLoading && <li className="py-2 text-text-muted">Cargando…</li>}
+          {items.isError && <li className="py-2 text-text-muted">No pudimos cargar el detalle.</li>}
+          {items.data?.map((t) => (
+            <li key={t.id} className="flex items-center justify-between gap-3 py-1.5">
+              <span className="min-w-0 flex-1 truncate">
+                {t.note?.trim() || 'Compra'} · {formatRelativeDay(t.occurredOn, today)}
+              </span>
+              <span className="font-extrabold">{formatMoney(t.amountCents)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

@@ -4,6 +4,7 @@ import type { Statement } from './overview'
 const st = (over: Partial<Statement>): Statement => ({
   closingOn: '2026-11-23',
   dueOn: '2026-12-04',
+  isStatement: true,
   chargedCents: 100_00,
   paidCents: 0,
   remainingCents: 100_00,
@@ -79,5 +80,23 @@ describe('purchaseTip', () => {
   it('falls back to the closing month without a due day, and is null without a closing day', () => {
     expect(purchaseTip(23, null, '2026-11-10')?.dueOn).toBe('2026-12-23')
     expect(purchaseTip(null, null, '2026-11-10')).toBeNull()
+  })
+})
+
+describe('buckets that are not statements', () => {
+  const loose = [
+    st({ closingOn: '2026-11-03', dueOn: null, isStatement: false, status: 'open' }),
+    st({ closingOn: '2026-11-08', dueOn: null, isStatement: false, status: 'billed' }),
+  ]
+
+  it('are never the next statement and never draw bars', () => {
+    expect(nextStatement(loose)).toBeNull()
+    expect(buildStatementBars(loose, new Map())).toEqual([])
+  })
+
+  it('are ignored when real statements are around', () => {
+    const list = [...loose, st({ closingOn: '2026-11-23', status: 'open' })]
+    expect(nextStatement(list)?.closingOn).toBe('2026-11-23')
+    expect(buildStatementBars(list, new Map()).map((b) => b.closingOn)).toEqual(['2026-11-23'])
   })
 })

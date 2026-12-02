@@ -9,6 +9,7 @@ import {
   getCardOverview,
   listInstallmentPlanRows,
   listStatementItems,
+  listUnstatementedItems,
   voidInstallmentPlan,
   type InstallmentPurchaseInput,
 } from './cardsRepository'
@@ -29,6 +30,15 @@ export function useStatementItems(accountId: string, closingOn: IsoDate | null) 
     queryKey: cardKeys.statementItems(user?.id, accountId, closingOn ?? ''),
     enabled: Boolean(user) && closingOn !== null,
     queryFn: () => listStatementItems(accountId, closingOn as IsoDate),
+  })
+}
+
+export function useUnstatementedItems(accountId: string, dates: readonly IsoDate[] | null) {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: cardKeys.statementItems(user?.id, accountId, `loose:${(dates ?? []).join(',')}`),
+    enabled: Boolean(user) && dates !== null && dates.length > 0,
+    queryFn: () => listUnstatementedItems(accountId, dates ?? []),
   })
 }
 

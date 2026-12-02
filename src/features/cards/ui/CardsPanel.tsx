@@ -24,7 +24,7 @@ import { Skeleton } from '@/shared/ui/Skeleton'
 import { useCardOverview } from '../api/useCards'
 import { useInstallmentViews } from '../api/useInstallmentViews'
 import { useStatementBars } from '../api/useStatementBars'
-import { cardCeilingCents, nextStatement, purchaseTip } from '../domain/statementChart'
+import { CARD_CEILING_SHARE, cardCeilingCents, nextStatement, purchaseTip } from '../domain/statementChart'
 import { CardSummarySection } from './CardSummarySection'
 
 const BAR_AREA = 88
@@ -58,7 +58,7 @@ function CardTab({ card, active, onSelect }: { card: Account; active: boolean; o
   )
 }
 
-function Bars({ card }: { card: Account }) {
+function Bars({ card, onEdit }: { card: Account; onEdit: () => void }) {
   const formatMoney = useFormatMoney()
   const overview = useCardOverview(card.id)
   const income = useExpectedIncome()
@@ -70,12 +70,23 @@ function Bars({ card }: { card: Account }) {
   const max = Math.max(1, ceiling ?? 0, ...bars.map((b) => b.totalCents))
   const over = ceiling !== null && first ? first.totalCents - ceiling : 0
   const tip = purchaseTip(card.closingDay ?? overview.data?.closingDay ?? null, card.dueDay ?? overview.data?.dueDay ?? null, todayIso())
+  const hasClosingDay = (card.closingDay ?? overview.data?.closingDay ?? null) !== null
   const monthLabel = (b: (typeof bars)[number]) => formatMonthName(b.dueOn ?? b.closingOn).slice(0, 3)
 
   return (
     <>
       <section aria-label="Próximo resumen" className="flex flex-col gap-2.5 rounded-[28px] bg-card px-4 pb-3.5 pt-4">
-        {next && first ? (
+        {!hasClosingDay && !overview.isLoading ? (
+          <div className="flex flex-col items-start gap-2">
+            <Kicker className="font-medium">Próximo resumen</Kicker>
+            <p className="text-[13.5px] text-text-muted">
+              Cargá el día de cierre de esta tarjeta para ver tus resúmenes.
+            </p>
+            <Button variant="dark" onClick={onEdit}>
+              Cargar el día de cierre
+            </Button>
+          </div>
+        ) : next && first ? (
           <>
             <div>
               <Kicker className="font-medium">
@@ -88,7 +99,7 @@ function Bars({ card }: { card: Account }) {
                 />
                 {over > 0 && (
                   <span className="whitespace-nowrap rounded-full bg-warn-bg px-[9px] py-[3px] text-[12px] font-semibold text-warn-ink">
-                    +<AmountDisplay cents={over} /> sobre el techo
+                    +<AmountDisplay cents={over} /> sobre la referencia
                   </span>
                 )}
               </div>
@@ -147,10 +158,16 @@ function Bars({ card }: { card: Account }) {
               {ceiling !== null && (
                 <span className="flex items-center gap-[5px]">
                   <span aria-hidden="true" className="w-3 border-t-[1.5px] border-dashed border-bad-ink" />
-                  Techo <AmountDisplay cents={ceiling} /> (20% de ingresos)
+                  Referencia: {Math.round(CARD_CEILING_SHARE * 100)}% de tus ingresos estimados (<AmountDisplay cents={ceiling} />)
                 </span>
               )}
             </div>
+            {ceiling !== null && (
+              <p className="text-[11.5px] text-text-muted">
+                La referencia es una regla general sobre tus ingresos estimados. No es un dato tuyo ni un
+                límite.
+              </p>
+            )}
           </>
         ) : (
           <p className="text-[13.5px] text-text-muted">
@@ -202,8 +219,8 @@ function ActiveInstallments() {
 }
 
 /**
- * The "Tarjetas" tab of Medios de pago, as "Lo que viene": card selector, the next statement against the ceiling (20% of
- * the expected income), the statements ahead, the purchase tip and the active installments. Below it, the statement
+ * The "Tarjetas" tab of Medios de pago, as "Lo que viene": card selector, the next statement against a reference line (20% of
+ * the estimated income), the statements ahead, the purchase tip and the active installments. Below it, the statement
  * detail of the card (pay what is billed, statements by statement). Editing reuses the Medios de pago sheet (`onEdit`).
  */
 export function CardsPanel({
@@ -260,7 +277,7 @@ export function CardsPanel({
         ))}
       </div>
 
-      <Bars card={card} />
+      <Bars card={card} onEdit={() => onEdit(card)} />
 
       <ActiveInstallments />
 
@@ -296,6 +313,7 @@ export function CardsPanel({
         <CardSummarySection
           accountId={card.id}
           onPay={(amountCents) => openNew('transfer', { toAccountId: card.id, amountCents })}
+          onEditCard={() => onEdit(card)}
         />
         <button
           type="button"

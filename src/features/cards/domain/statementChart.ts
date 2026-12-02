@@ -3,21 +3,25 @@ import type { IsoDate } from '@/shared/lib/month'
 import { dayInMonth, dueFor, statementClosingFor } from './cardCalendar'
 import type { Statement } from './overview'
 
-/** Share of the monthly income that the card statement should not go past (a rule of thumb, shown as "techo"). */
+/**
+ * Share of the expected monthly income used as a reference line for the card statement. It is a rule of thumb: not
+ * recorded data and not a limit set by the person. The UI presents it as a reference over estimated income.
+ * (Owner decision to revisit: keep, make it configurable, or drop.)
+ */
 export const CARD_CEILING_SHARE = 0.2
 export const STATEMENT_BARS = 6
 
-/** The ceiling in cents: 20% of the expected monthly income; null without income (no ceiling is drawn). */
+/** The reference line in cents: `CARD_CEILING_SHARE` of the expected monthly income; null without income. */
 export function cardCeilingCents(expectedIncomeCents: Cents | null): Cents | null {
   if (expectedIncomeCents === null || expectedIncomeCents <= 0) return null
   return Math.round(expectedIncomeCents * CARD_CEILING_SHARE)
 }
 
-/** The statement the person pays next: the earliest closed-or-open one that still has something to pay. */
+/** The statement the person pays next: the earliest closed-or-open real statement that still has something to pay. */
 export function nextStatement(statements: readonly Statement[]): Statement | null {
   return (
     statements
-      .filter((s) => s.closingOn !== null && (s.status === 'billed' || s.status === 'open'))
+      .filter((s) => s.isStatement && s.closingOn !== null && (s.status === 'billed' || s.status === 'open'))
       .filter((s) => s.remainingCents > 0)
       .sort((a, b) => (a.closingOn ?? '').localeCompare(b.closingOn ?? ''))[0] ?? null
   )
@@ -44,7 +48,10 @@ export function buildStatementBars(
   if (!next?.closingOn) return []
   const from = next.closingOn
   return statements
-    .filter((s): s is Statement & { closingOn: IsoDate } => s.closingOn !== null && s.closingOn >= from)
+    .filter(
+      (s): s is Statement & { closingOn: IsoDate } =>
+        s.isStatement && s.closingOn !== null && s.closingOn >= from,
+    )
     .sort((a, b) => a.closingOn.localeCompare(b.closingOn))
     .slice(0, STATEMENT_BARS)
     .map((s) => {

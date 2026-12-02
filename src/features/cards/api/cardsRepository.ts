@@ -30,6 +30,25 @@ export async function listStatementItems(
   return data.map(toTransaction)
 }
 
+/** Charges of a card that belong to no statement, on the given purchase days, oldest first. */
+export async function listUnstatementedItems(
+  accountId: string,
+  dates: readonly IsoDate[],
+): Promise<Transaction[]> {
+  const { data, error } = await getSupabase()
+    .from('transactions')
+    .select('*')
+    .eq('account_id', accountId)
+    .eq('status', 'posted')
+    .is('statement_closing_on', null)
+    .in('kind', ['expense', 'shared_payment', 'settlement_out', 'adjustment_out'])
+    .in('occurred_on', [...dates])
+    .order('occurred_on', { ascending: true })
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return data.map(toTransaction)
+}
+
 /** Active installment purchases with the installments that were recorded for each. */
 export async function listInstallmentPlanRows(): Promise<{
   plans: PlanRow[]
