@@ -2,7 +2,7 @@ import {
   bandOf,
   computeHealthScore,
   healthSeries,
-  projectSavings,
+  projectMargin,
   scoreDelta,
   suggestImprovement,
   type HealthMonthInput,
@@ -122,10 +122,10 @@ describe('suggestImprovement', () => {
   })
 })
 
-describe('projectSavings', () => {
+describe('projectMargin', () => {
   it('multiplies the current monthly pace by 6 and 12, no interest', () => {
     // base: income 1_000_000, expense 850_000 -> saves 150_000 a month.
-    expect(projectSavings(base)).toEqual({
+    expect(projectMargin(base)).toEqual({
       monthlyCents: 150_000_00,
       sixMonthsCents: 900_000_00,
       twelveMonthsCents: 1_800_000_00,
@@ -133,12 +133,12 @@ describe('projectSavings', () => {
   })
 
   it('projects zero, never negative, when spending matches or exceeds income', () => {
-    expect(projectSavings({ ...base, expenseCents: base.incomeCents as number })).toEqual({
+    expect(projectMargin({ ...base, expenseCents: base.incomeCents as number })).toEqual({
       monthlyCents: 0,
       sixMonthsCents: 0,
       twelveMonthsCents: 0,
     })
-    expect(projectSavings({ ...base, expenseCents: 1_200_000_00 })).toEqual({
+    expect(projectMargin({ ...base, expenseCents: 1_200_000_00 })).toEqual({
       monthlyCents: 0,
       sixMonthsCents: 0,
       twelveMonthsCents: 0,
@@ -146,7 +146,7 @@ describe('projectSavings', () => {
   })
 
   it('is null without income', () => {
-    expect(projectSavings({ ...base, incomeCents: null })).toBeNull()
-    expect(projectSavings({ ...base, incomeCents: 0 })).toBeNull()
+    expect(projectMargin({ ...base, incomeCents: null })).toBeNull()
+    expect(projectMargin({ ...base, incomeCents: 0 })).toBeNull()
   })
 })

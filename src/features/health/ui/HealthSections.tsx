@@ -9,6 +9,7 @@ import type { InstallmentDebtSummary } from '../domain/installmentDebt'
 import type { PaydayBreakdown, PaydayOutlook } from '../domain/paydayOutlook'
 import type { FactorId } from '../domain/healthScore'
 import type { ScoreLever, ScoreLevers } from '../domain/scoreLevers'
+import type { RecordedSavings } from '../domain/recordedSavings'
 import type { SmallExpensesSummary } from '../domain/smallExpenses'
 
 const CARD = 'flex flex-col gap-2 rounded-[28px] bg-card px-4 py-3.5'
@@ -16,7 +17,7 @@ const BODY = 'text-[13.5px] leading-5 text-text-muted [text-wrap:pretty]'
 const LINK = cn('text-[13.5px] font-medium text-mint-ink underline', FOCUS_RING)
 
 const FACTOR_NAMES: Record<FactorId, string> = {
-  savings: 'Tasa de ahorro',
+  savings: 'Margen del mes',
   installments: 'Cuotas sobre ingresos',
   fixed: 'Fijos sobre ingresos',
   budget: 'Cumplimiento de presupuesto',
@@ -181,7 +182,7 @@ function leverText(lever: ScoreLever): ReactNode {
     case 'savings':
       return (
         <>
-          Ahorrar <AmountDisplay cents={amount ?? 0} /> más por mes: {points}
+          Dejar <AmountDisplay cents={amount ?? 0} /> más de margen por mes: {points}
         </>
       )
     case 'installments':
@@ -265,6 +266,35 @@ export function InstallmentsSection({ summary }: { summary: InstallmentDebtSumma
       <Link to="/cuentas?tab=cuotas" className={LINK}>
         Ver mis cuotas
       </Link>
+    </Section>
+  )
+}
+
+/**
+ * Savings the person recorded this month (free savings + goal deposits, net of withdrawals, pesos only). Not the
+ * month's margin: that one is the "Margen del mes" factor.
+ */
+export function RecordedSavingsSection({ savings }: { savings: RecordedSavings }) {
+  const net = savings.arsNetCents
+  return (
+    <Section label="Ahorro registrado" title="Tus ahorros">
+      {net === null ? (
+        <>
+          <p className={BODY}>
+            {savings.hasUsd
+              ? 'Todavía no registraste ahorros en pesos este mes.'
+              : 'Todavía no registraste ahorros este mes.'}
+          </p>
+          <Link to="/ahorros-y-metas" className={LINK}>
+            Ir a Ahorros y metas
+          </Link>
+        </>
+      ) : (
+        <p className="text-[15px] font-semibold">
+          Ahorro registrado este mes: <AmountDisplay cents={net} />
+        </p>
+      )}
+      {savings.hasUsd && <p className={BODY}>Además tenés ahorros en dólares.</p>}
     </Section>
   )
 }

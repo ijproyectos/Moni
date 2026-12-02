@@ -13,14 +13,21 @@ import { useFinancialHealth, type FinancialHealth } from '../api/useFinancialHea
 import { useHealthInsights } from '../api/useHealthInsights'
 import {
   BAND_LABELS,
-  projectSavings,
+  projectMargin,
   type FactorTone,
   type HealthFactor,
   type HealthSuggestion,
-  type SavingsProjection,
+  type MarginProjection,
 } from '../domain/healthScore'
 import { scoreLevers } from '../domain/scoreLevers'
-import { InstallmentsSection, PaydaySection, ScoreLeversSection, SmallExpensesSection } from './HealthSections'
+import { useRecordedSavings } from '../api/useRecordedSavings'
+import {
+  InstallmentsSection,
+  PaydaySection,
+  RecordedSavingsSection,
+  ScoreLeversSection,
+  SmallExpensesSection,
+} from './HealthSections'
 
 const RING = { size: 136, stroke: 14 }
 const RADIUS = (RING.size - RING.stroke) / 2
@@ -39,6 +46,11 @@ const FILL: Record<FactorTone, string> = {
 
 function percentText(value: number): string {
   return `${Math.round(value * 100)}%`
+}
+
+/** The margin factor in plain words: what is left of the income, not money recorded as saved. */
+function marginHint(value: number): string {
+  return value >= 0 ? `Te sobró ${percentText(value)} de tus ingresos` : 'Gastaste más de lo que ingresó'
 }
 
 function deltaText(delta: number | null, previousMonth: string): string | null {
@@ -111,6 +123,9 @@ function FactorRow({ factor, last }: { factor: HealthFactor; last: boolean }) {
       <div className="flex items-center justify-between gap-2">
         <span className="text-[14.5px] font-medium">
           {factor.label} <span className="text-[12px] font-normal text-text-muted">· {factor.goalLabel}</span>
+          {factor.id === 'savings' && hasData && (
+            <span className="block text-[12px] font-normal text-text-muted">{marginHint(factor.value as number)}</span>
+          )}
         </span>
         <span className="flex items-center gap-2">
           <span className="text-[15px] font-semibold">{hasData ? percentText(factor.value as number) : '—'}</span>
@@ -125,7 +140,7 @@ function FactorRow({ factor, last }: { factor: HealthFactor; last: boolean }) {
         role="img"
         aria-label={
           hasData
-            ? `${factor.label}: ${percentText(factor.value as number)}, ${factor.goalLabel}`
+            ? `${factor.label}: ${factor.id === 'savings' ? marginHint(factor.value as number).toLowerCase() : percentText(factor.value as number)}, ${factor.goalLabel}`
             : `${factor.label}: sin datos todavía`
         }
         className="relative h-[7px] rounded-full bg-line"
@@ -173,7 +188,7 @@ function Suggestion({ suggestion }: { suggestion: HealthSuggestion }) {
         Separá <AmountDisplay cents={suggestion.amountCents} /> el día que cobrás
       </>
     )
-    body = `Tu ahorro pasa de ${percentText(suggestion.fromRate)} a ${percentText(suggestion.toRate)} y el puntaje sube a ${suggestion.newScore}.`
+    body = `Tu margen del mes pasa de ${percentText(suggestion.fromRate)} a ${percentText(suggestion.toRate)} de tus ingresos y el puntaje sube a ${suggestion.newScore}.`
   } else if (suggestion.kind === 'reduce') {
     const copy = REDUCE_COPY[suggestion.factor](suggestion.value)
     title = copy.title
@@ -193,17 +208,17 @@ function Suggestion({ suggestion }: { suggestion: HealthSuggestion }) {
   )
 }
 
-function Projection({ projection }: { projection: SavingsProjection }) {
+function Projection({ projection }: { projection: MarginProjection }) {
   if (projection.monthlyCents <= 0) {
     return (
       <p className="px-1 text-[13px] leading-5 text-text-muted">
-        Al ritmo actual no estás guardando nada — mirá la sugerencia de arriba para cambiar eso.
+        Al ritmo actual no te sobra nada a fin de mes — mirá la sugerencia de arriba para cambiar eso.
       </p>
     )
   }
   return (
     <p className="px-1 text-[13px] leading-5 text-text-muted">
-      Si seguís ahorrando así, en 6 meses vas a tener guardados unos{' '}
+      Si seguís así, en 6 meses te sobrarían unos{' '}
       <AmountDisplay cents={projection.sixMonthsCents} className="font-semibold text-ink" />, y en un año unos{' '}
       <AmountDisplay cents={projection.twelveMonthsCents} className="font-semibold text-ink" />.
     </p>
@@ -216,8 +231,9 @@ export function HealthPage() {
   const insights = useHealthInsights()
   const { openNew } = useMovementSheet()
   const latest = monthStart(todayIso())
+  const { savings } = useRecordedSavings(latest)
   const previous = shiftMonth(latest, -1)
-  const projection = health.current ? projectSavings(health.current) : null
+  const projection = health.current ? projectMargin(health.current) : null
   const levers = health.current ? scoreLevers(health.current) : null
   const loadIncome = () => openNew('income')
 
@@ -235,7 +251,7 @@ export function HealthPage() {
           <img src={mascot} alt="" className="size-14 rounded-full" />
           <h2 className="text-[17px] font-semibold">Todavía no podemos medir tu salud financiera</h2>
           <p className="text-[13.5px] text-text-muted">
-            Necesitamos tus ingresos para calcular cuánto ahorrás y cuánto pesan tus gastos fijos y tus cuotas.
+            Necesitamos tus ingresos para calcular cuánto te sobra y cuánto pesan tus gastos fijos y tus cuotas.
           </p>
           <button type="button" onClick={loadIncome} className={cn(MINT_PILL, 'h-12 text-[15px] font-semibold')}>
             Cargar un ingreso
@@ -279,6 +295,7 @@ export function HealthPage() {
 
       {!health.isLoading && !insights.isLoading && (
         <>
+          {savings && <RecordedSavingsSection savings={savings} />}
           <PaydaySection outlook={insights.payday} onLoadIncome={loadIncome} />
           <SmallExpensesSection summary={insights.smallExpenses} />
           <InstallmentsSection summary={insights.installments} />

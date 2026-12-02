@@ -5,7 +5,7 @@ import { SAVINGS_GOAL } from '@/shared/lib/savingsGoal'
 //
 // Formula (deterministic, documented here once):
 //   Four factors, each turned into a 0..100 sub-score and weighted:
-//     ahorro      (35)  savingsRate = (income - expenses) / income           100 at >= 15%, linear down to 0 at <= 0%
+//     margen      (35)  margin = (income - expenses) / income (the month's margin, NOT recorded savings)           100 at >= 15%, linear down to 0 at <= 0%
 //     cuotas      (20)  installments / income                               100 at <= 20%, linear down to 0 at >= 50%
 //     fijos       (20)  fixed expenses + subscriptions / income             100 at <= 35%, linear down to 0 at >= 70%
 //     presupuesto (25)  share of the person's budgets not exceeded          100 at >= 80%, linear down to 0 at 0%
@@ -139,7 +139,7 @@ function buildFactors(m: HealthMonthInput, income: number): HealthFactor[] {
   const factors: HealthFactor[] = [
     {
       id: 'savings',
-      label: 'Tasa de ahorro',
+      label: 'Margen del mes',
       goalLabel: `meta ${pct(SAVINGS_GOAL)}`,
       value: savingsRate,
       subScore: savingsSubScore(savingsRate),
@@ -240,20 +240,20 @@ export function computeHealthScore(month: HealthMonthInput): HealthScore {
   return { kind: 'ok', score, band: bandOf(score), factors }
 }
 
-export interface SavingsProjection {
-  /** What is being set aside this month, at the current pace. */
+export interface MarginProjection {
+  /** What is left over this month (income minus expenses), at the current pace. It is not money recorded as saved. */
   monthlyCents: Cents
   sixMonthsCents: Cents
   twelveMonthsCents: Cents
 }
 
 /**
- * Linear projection only: what the person would have set aside in 6 and 12 months if they keep saving the same
- * amount every month (no interest, no change in habits — just the current pace repeated). Null without income to
- * measure against. Spending at or above income projects to zero: there is nothing to accumulate, never a negative
- * "savings" figure (overspending is a different problem, already covered by the suggestion).
+ * Linear projection only: what would be left over in 6 and 12 months if every month ends with the same margin as
+ * this one (no interest, no change in habits — just the current pace repeated). Null without income to measure
+ * against. Spending at or above income projects to zero, never a negative figure (overspending is a different
+ * problem, already covered by the suggestion).
  */
-export function projectSavings(month: HealthMonthInput): SavingsProjection | null {
+export function projectMargin(month: HealthMonthInput): MarginProjection | null {
   const income = month.incomeCents
   if (income === null || income <= 0) return null
   const monthlyCents = Math.max(0, income - month.expenseCents)

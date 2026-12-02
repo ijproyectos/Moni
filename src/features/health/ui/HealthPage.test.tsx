@@ -6,8 +6,14 @@ import type { HealthInsights } from '../api/useHealthInsights'
 import { computeHealthScore, healthSeries, suggestImprovement, type HealthMonthInput } from '../domain/healthScore'
 import { HealthPage } from './HealthPage'
 
-const state = vi.hoisted(() => ({ health: null as unknown, insights: null as unknown, openNew: vi.fn() }))
+const state = vi.hoisted(() => ({
+  health: null as unknown,
+  insights: null as unknown,
+  openNew: vi.fn(),
+  savings: null as unknown,
+}))
 vi.mock('../api/useFinancialHealth', () => ({ useFinancialHealth: () => state.health }))
+vi.mock('../api/useRecordedSavings', () => ({ useRecordedSavings: () => ({ savings: state.savings }) }))
 vi.mock('../api/useHealthInsights', () => ({ useHealthInsights: () => state.insights }))
 vi.mock('@/features/transactions/ui/movementSheetContext', () => ({
   useMovementSheet: () => ({ openNew: state.openNew, openEdit: vi.fn() }),
@@ -80,6 +86,7 @@ function setup() {
 describe('HealthPage', () => {
   beforeEach(() => {
     state.insights = buildInsights()
+    state.savings = { arsNetCents: null, hasUsd: false }
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-15T15:00:00-03:00'))
   })
@@ -94,7 +101,9 @@ describe('HealthPage', () => {
     expect(screen.getByRole('img', { name: /Evolución de los últimos 6 meses/ })).toBeInTheDocument()
     const factors = screen.getByRole('list', { name: 'Factores' })
     expect(factors.querySelectorAll('li')).toHaveLength(4)
-    expect(factors).toHaveTextContent('Tasa de ahorro · meta 15%')
+    expect(factors).toHaveTextContent('Margen del mes · meta 15%')
+    expect(factors).toHaveTextContent('Te sobró 9% de tus ingresos')
+    expect(factors).not.toHaveTextContent(/ahorro/i)
     expect(factors).toHaveTextContent('Cuotas sobre ingresos · sano ≤20%—')
     expect(factors).toHaveTextContent('Fijos sobre ingresos · sano ≤35%37%Ajustado')
   })
@@ -110,7 +119,7 @@ describe('HealthPage', () => {
     setup()
     const tip = screen.getByRole('region', { name: 'Sugerencia' })
     expect(tip).toHaveTextContent('Separá $30.000 el día que cobrás')
-    expect(tip).toHaveTextContent('Tu ahorro pasa de 9% a 12%')
+    expect(tip).toHaveTextContent('Tu margen del mes pasa de 9% a 12% de tus ingresos')
   })
 
   it('projects the current pace to 6 and 12 months, no interest', () => {
@@ -118,7 +127,7 @@ describe('HealthPage', () => {
     setup()
     expect(
       screen.getByText(
-        (_, el) => el?.textContent === 'Si seguís ahorrando así, en 6 meses vas a tener guardados unos $540.000, y en un año unos $1.080.000.',
+        (_, el) => el?.textContent === 'Si seguís así, en 6 meses te sobrarían unos $540.000, y en un año unos $1.080.000.',
       ),
     ).toBeInTheDocument()
   })
@@ -128,7 +137,7 @@ describe('HealthPage', () => {
     state.health = build({ current: { ...input, expenseCents: 1_000_000_00 } })
     setup()
     expect(
-      screen.getByText('Al ritmo actual no estás guardando nada — mirá la sugerencia de arriba para cambiar eso.'),
+      screen.getByText('Al ritmo actual no te sobra nada a fin de mes — mirá la sugerencia de arriba para cambiar eso.'),
     ).toBeInTheDocument()
   })
 
@@ -192,7 +201,7 @@ describe('HealthPage', () => {
     state.health = build()
     setup()
     const card = screen.getByRole('region', { name: 'Qué mueve tu puntaje' })
-    expect(card).toHaveTextContent('Ahorrar $60.000 más por mes: +')
+    expect(card).toHaveTextContent('Dejar $60.000 más de margen por mes: +')
     expect(card.querySelectorAll('li').length).toBeGreaterThan(0)
   })
 
@@ -239,5 +248,38 @@ describe('HealthPage', () => {
     state.health = build()
     setup()
     expect(screen.getByRole('link', { name: 'Cargar mis cuentas' })).toHaveAttribute('href', '/cuentas')
+  })
+
+  describe('recorded savings line', () => {
+    it('says so and links to Ahorros y metas when nothing is recorded this month', () => {
+      state.health = build()
+      setup()
+      const card = screen.getByRole('region', { name: 'Ahorro registrado' })
+      expect(card).toHaveTextContent('Todavía no registraste ahorros este mes')
+      expect(within(card).getByRole('link', { name: 'Ir a Ahorros y metas' })).toHaveAttribute('href', '/ahorros-y-metas')
+    })
+
+    it('shows the recorded pesos of the month', () => {
+      state.health = build()
+      state.savings = { arsNetCents: 45_000_00, hasUsd: false }
+      setup()
+      expect(screen.getByRole('region', { name: 'Ahorro registrado' })).toHaveTextContent('Ahorro registrado este mes: $45.000')
+    })
+
+    it('mentions dollar savings without a peso value', () => {
+      state.health = build()
+      state.savings = { arsNetCents: null, hasUsd: true }
+      setup()
+      const card = screen.getByRole('region', { name: 'Ahorro registrado' })
+      expect(card).toHaveTextContent('Todavía no registraste ahorros en pesos este mes')
+      expect(card).toHaveTextContent('Además tenés ahorros en dólares')
+    })
+
+    it('is not drawn while the savings are not loaded', () => {
+      state.health = build()
+      state.savings = null
+      setup()
+      expect(screen.queryByRole('region', { name: 'Ahorro registrado' })).toBeNull()
+    })
   })
 })
