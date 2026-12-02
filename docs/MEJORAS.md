@@ -1,0 +1,40 @@
+# Seguimiento de mejoras
+
+Lista pedida el 02/12/2026. Estados: **Aplicado** (hecho, verificado y publicado), **Listo** (hecho y verificado, sin publicar), **En curso**, **Pendiente**, **Respondida** (era una pregunta, ya tiene respuesta).
+
+Regla de trabajo: una tanda por vez; todo valor mostrado debe estar fundamentado en datos registrados; las cuentas las hace el código, no el modelo.
+
+| # | Pedido | Tanda | Estado | Notas |
+|---|--------|-------|--------|-------|
+| 1 | Poder editar todos los datos, incluido el nombre de los gastos | 2 | Pendiente | El nombre de un gasto es el campo "Nota"; sí se puede editar, pero la etiqueta no lo deja claro. Cuotas, gastos de grupo y pagados desde ahorro no se editan. |
+| 2 | Filtro por categoría que también cambie "Gastos Dic vs Nov" | 2 | Pendiente | La comparación se calcula sin mirar la categoría elegida. |
+| 3 | Tarjetas: los montos deben ser reales y estar fundamentados | 1 | Listo | Diagnosticado: cada monto se rastrea hasta movimientos registrados (3 importados de Mercado Pago y 5 cargados a mano). El desvío es que el saldo inicial vale $0 y el resultado se muestra como si fuera el saldo real. Listo, sin publicar: las tarjetas sin día de cierre ya no muestran falsos resúmenes y el techo del 20% se presenta como referencia. Los saldos de Medios de pago ahora dicen "Según tus movimientos", avisan cuando quedan en negativo y ofrecen "Ajustar al saldo real". Sin publicar. |
+| 4 | Poder definir una tarjeta predeterminada | 2 | Pendiente | Hoy no existe; el formulario preselecciona la cuenta más antigua. |
+| 5 | Íconos de bancos reales | 2 | Pendiente | Hay 5 logos oficiales de 17; faltan 12 y requieren archivos oficiales. |
+| 6 | Saldo real de la cuenta de Mercado Pago | 5 | Respondida | La documentación no muestra un saldo en tiempo real; solo un reporte asíncrono que puede no coincidir. |
+| 7 | Para qué sirven "Mis reservas" y cómo categorizar un gasto de viaje | 5 | Respondida | Ver abajo. Falta el selector de viaje al crear un gasto. |
+| 8 | Puntaje de salud financiera ampliado, que varíe con las acciones y avise por push | 3 | Pendiente | El puntaje ya existe con 4 factores; se amplía. |
+| 9 | La "tasa de ahorro" aparece sin tener ahorro cargado | 1 | Listo | Ahora se llama "Margen del mes" y hay una línea aparte con el ahorro registrado. No cambió la cuenta del puntaje. Sin publicar. |
+| 10 | Cómo pasar saldo de un ingreso a ahorro | 5 | Respondida | Ver abajo. Falta un acceso directo. |
+| 11 | "Mis logros": las cards no tienen sentido | 1 | Pendiente | Requiere definir qué logros se quieren. |
+| 12 | Globos del agente según el tema, y respuestas con cards | 4 | Pendiente | Hoy son listas fijas. |
+| 13 | Emojis propios del teléfono y más colores en categorías | 5 | Pendiente | La base ya acepta cualquier color `#RRGGBB`; el ícono se guarda por nombre. |
+| 14 | Push al llegar al umbral de una categoría, y otros avisos útiles | 3 | Pendiente | El aviso de aumento de suscripción ya existe; el de umbral no. |
+| 15 | Achicar la card "todavía no tenés metas" | 6 | Pendiente | |
+| 16 | Más espacio entre el nombre, el saldo y la carga de gastos en el inicio | 6 | Pendiente | |
+| 17 | Que el agente lea facturas en PDF y cargue el gasto | 4 | Pendiente | Hoy solo acepta imágenes. |
+
+## Detalle de lo respondido
+
+**Mis reservas (viajes).** Es una lista opcional de reservas de un viaje (vuelos, alojamiento, otros) con total, pagado y pendiente. Un gasto se vincula a una reserva y el pendiente se calcula solo. Desde adentro de un viaje, "Agregar gasto" ya lo categoriza como "Viajes". Desde el formulario normal de gasto nuevo no hay selector de viaje: solo aparece al editar.
+
+**Pasar saldo de un ingreso a ahorro.** Hoy hay dos libros separados, Ahorros y Metas, y ninguno crea un movimiento ni cambia el saldo de la cuenta: solo reservan plata. Camino actual: Más → Ahorros y metas → Aportar. No hay acceso desde el ingreso ni desde el inicio.
+
+## Cambios hechos y verificados, sin publicar
+
+- **02/12 — Tarjetas sin día de cierre (parte del #3).** Un día de compra ya no se muestra como "Resumen" ni como "Próximo resumen": aparece "Consumos sin resumen" y se pide cargar el día de cierre. Las cifras de deuda no cambiaron.
+- **02/12 — Techo del 20% (parte del #3).** Se muestra como "Referencia: 20% de tus ingresos estimados", con una aclaración de que no es un dato ni un límite.
+- **02/12 — Saldos de Medios de pago (parte del #3).** Efectivo, banco y billetera muestran "Según tus movimientos". Si el saldo es negativo aparece "Revisá este saldo" y, en el detalle, un aviso con el botón "Ajustar al saldo real" (el ajuste existente). La billetera de Mercado Pago aclara que no es el saldo de la cuenta de Mercado Pago. Ajustar un saldo no modifica los ingresos ni los gastos del mes. Limitación: la billetera de Mercado Pago se reconoce por su nombre, porque el cliente no recibe el id de la cuenta vinculada.
+- **02/12 — Margen del mes (#9).** "Tasa de ahorro" pasa a "Margen del mes" en puntaje, palancas, sugerencia y proyección. Nueva sección "Tus ahorros" con el ahorro registrado del mes, calculado solo con lo cargado en Ahorros y en Metas (neto de retiros, solo pesos).
+
+Un cambio pasa a **Aplicado** cuando está publicado.
