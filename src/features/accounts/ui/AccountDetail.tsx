@@ -29,6 +29,7 @@ import {
   isCreditCard,
   type Account,
 } from '../domain/account'
+import { ADJUST_TO_REAL_LABEL, describeBalance } from '../domain/balanceDisplay'
 import { brandForAccountName } from '../domain/bankCatalog'
 import { skinForAccountName, skinStyle } from '../domain/cardSkins'
 import { AdjustBalanceSection } from './AdjustBalanceSection'
@@ -111,6 +112,7 @@ export function AccountDetail({
   const skin = skinForAccountName(account.name)
   const Icon = KIND_ICONS[account.kind]
   const credit = availableCredit(account)
+  const balance = describeBalance(account)
 
   // Open: the card starts where it was in the list and settles into place; the rest of the detail rises in after it.
   useLayoutEffect(() => {
@@ -258,6 +260,11 @@ export function AccountDetail({
                 cents={card ? Math.abs(account.balanceCents) : account.balanceCents}
                 className="block font-display text-[clamp(30px,9vw,38px)] font-extrabold leading-tight"
               />
+              {balance.caption && (
+                <span className="mt-1 inline-block rounded-full bg-white/90 px-2.5 text-[13px] font-semibold leading-5 text-[#1F2A24]">
+                  {balance.caption}
+                </span>
+              )}
               {card && credit !== null && (
                 <p className="text-[15px]">
                   Disponible <AmountDisplay cents={credit} className="font-extrabold" />
@@ -275,6 +282,19 @@ export function AccountDetail({
         </div>
 
         <div ref={bodyRef} className="flex flex-col gap-3">
+          {balance.notice && (
+            <section
+              aria-label="Revisá este saldo"
+              className="flex flex-col gap-2 rounded-[24px] border-2 border-[#C58A00] bg-[#FFF4CC] p-4 text-[#3D2A00]"
+            >
+              <p className="text-[16px] font-extrabold leading-6">{balance.notice}</p>
+              {mode !== 'balance' && (
+                <Button variant="dark" onClick={() => setMode('balance')}>
+                  {ADJUST_TO_REAL_LABEL}
+                </Button>
+              )}
+            </section>
+          )}
           <NameBlock
             account={account}
             editing={mode === 'name'}
@@ -301,6 +321,10 @@ export function AccountDetail({
                 </button>
               )}
             </div>
+            {balance.caption && <p className="mt-1 text-[14px] text-text-muted">{balance.caption}</p>}
+            {balance.mercadoPagoNote && (
+              <p className="mt-2 text-[14px] font-semibold leading-5">{balance.mercadoPagoNote}</p>
+            )}
             {mode === 'balance' && (
               <div className="mt-3 flex flex-col gap-2">
                 <AdjustBalanceSection account={account} onDone={() => setMode('view')} />

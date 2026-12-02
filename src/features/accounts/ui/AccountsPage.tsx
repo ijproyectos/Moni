@@ -35,6 +35,7 @@ import {
   type AccountFormValues,
 } from '../domain/account'
 import type { OpeningOrigin } from '../domain/openingOrigin'
+import { describeBalance } from '../domain/balanceDisplay'
 import { brandForAccountName } from '../domain/bankCatalog'
 import { skinForAccountName, skinStyle } from '../domain/cardSkins'
 import { AccountDetail } from './AccountDetail'
@@ -63,6 +64,9 @@ const KIND_ICONS: Record<AccountKind, { icon: LucideIcon; tile: string }> = {
   cash: { icon: Banknote, tile: 'bg-tint-gold text-[#5A4300] dark:text-ink' },
   credit_card: { icon: CreditCard, tile: 'bg-tint-violet text-[#4A3F96] dark:text-ink' },
 }
+
+/** Solid light pill with dark text: readable on every brand color and skin, never relying on the card's own contrast. */
+const SOLID_PILL = 'inline-block rounded-full bg-white/90 px-2 text-[11px] font-semibold leading-4 text-[#1F2A24]'
 
 /** Height of a card and how much of each back card stays visible in the stack (px). */
 const CARD_H = 188
@@ -96,6 +100,7 @@ function AccountCard({
   const card = isCreditCard(account)
   const credit = card ? availableCredit(account) : null
   const reserved = !card ? (reserve?.reservedCents ?? 0) : 0
+  const balance = describeBalance(account)
   return (
     <li className="relative" style={{ marginTop: first ? 0 : PEEK - CARD_H }} data-front={front || undefined}>
       <div
@@ -142,9 +147,22 @@ function AccountCard({
                 cents={card ? Math.abs(account.balanceCents) : account.balanceCents}
                 className="whitespace-nowrap text-[17px] font-extrabold leading-tight"
               />
+              {balance.caption && <span className={cn(SOLID_PILL, 'mt-0.5')}>{balance.caption}</span>}
             </span>
           </span>
           <span className="flex flex-col gap-0.5 text-[12.5px]">
+            {balance.chip && (
+              <span className="flex">
+                <span className="rounded-full bg-[#FFE9A8] px-2 py-0.5 text-[12px] font-extrabold text-[#5A3B00]">
+                  {balance.chip}
+                </span>
+              </span>
+            )}
+            {balance.mercadoPagoNote && (
+              <span className="rounded-lg bg-white/90 px-2 py-1 text-[12px] font-semibold leading-4 text-[#1F2A24]">
+                {balance.mercadoPagoNote}
+              </span>
+            )}
             {brand && <span className="truncate opacity-90">Entidad: {brand.name}</span>}
             {account.transferAlias && <span className="truncate font-semibold">Alias: {account.transferAlias}</span>}
             {card && account.closingDay && account.dueDay && (
