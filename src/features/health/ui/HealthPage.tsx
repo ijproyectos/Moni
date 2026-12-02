@@ -13,6 +13,8 @@ import { useFinancialHealth, type FinancialHealth } from '../api/useFinancialHea
 import { useHealthInsights } from '../api/useHealthInsights'
 import {
   BAND_LABELS,
+  CUSHION_GOAL_MONTHS,
+  monthsText,
   projectMargin,
   type FactorTone,
   type HealthFactor,
@@ -51,6 +53,12 @@ function percentText(value: number): string {
 /** The margin factor in plain words: what is left of the income, not money recorded as saved. */
 function marginHint(value: number): string {
   return value >= 0 ? `Te sobró ${percentText(value)} de tus ingresos` : 'Gastaste más de lo que ingresó'
+}
+
+/** The factor's measured value as text: months of expenses for the cushion, a percentage for the rest. */
+function factorValueText(factor: HealthFactor): string {
+  const value = factor.value as number
+  return factor.id === 'cushion' ? `${monthsText(value)} de gastos` : percentText(value)
 }
 
 function deltaText(delta: number | null, previousMonth: string): string | null {
@@ -128,7 +136,7 @@ function FactorRow({ factor, last }: { factor: HealthFactor; last: boolean }) {
           )}
         </span>
         <span className="flex items-center gap-2">
-          <span className="text-[15px] font-semibold">{hasData ? percentText(factor.value as number) : '—'}</span>
+          <span className="text-[15px] font-semibold">{hasData ? factorValueText(factor) : '—'}</span>
           {hasData && factor.tone && (
             <span className={cn('rounded-full px-2 py-0.5 text-[11.5px] font-semibold', CHIP[factor.tone])}>
               {factor.toneLabel}
@@ -140,7 +148,7 @@ function FactorRow({ factor, last }: { factor: HealthFactor; last: boolean }) {
         role="img"
         aria-label={
           hasData
-            ? `${factor.label}: ${factor.id === 'savings' ? marginHint(factor.value as number).toLowerCase() : percentText(factor.value as number)}, ${factor.goalLabel}`
+            ? `${factor.label}: ${factor.id === 'savings' ? marginHint(factor.value as number).toLowerCase() : factorValueText(factor)}, ${factor.goalLabel}`
             : `${factor.label}: sin datos todavía`
         }
         className="relative h-[7px] rounded-full bg-line"
@@ -193,9 +201,12 @@ function Suggestion({ suggestion }: { suggestion: HealthSuggestion }) {
     const copy = REDUCE_COPY[suggestion.factor](suggestion.value)
     title = copy.title
     body = copy.body
+  } else if (suggestion.kind === 'cushion') {
+    title = 'Armá tu colchón de ahorro'
+    body = `Hoy tus ahorros cubren ${monthsText(suggestion.months)} de gastos; la meta es ${monthsText(CUSHION_GOAL_MONTHS)}. Sumá algo cada mes a tus ahorros.`
   } else {
     title = 'Venís muy bien'
-    body = 'Tus cuatro factores están en meta. Mantené el ritmo.'
+    body = 'Tus factores están en meta. Mantené el ritmo.'
   }
   return (
     <section aria-label="Sugerencia" className="flex gap-3 rounded-[26px] bg-gold p-3.5">
@@ -225,7 +236,7 @@ function Projection({ projection }: { projection: MarginProjection }) {
   )
 }
 
-/** Salud financiera (screen 06): score 0-100, six-month evolution, four factors and one suggestion, all from real data. */
+/** Salud financiera (screen 06): score 0-100, six-month evolution, five factors and one suggestion, all from real data. */
 export function HealthPage() {
   const health = useFinancialHealth()
   const insights = useHealthInsights()

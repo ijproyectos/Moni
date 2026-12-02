@@ -92,7 +92,7 @@ describe('HealthPage', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('shows the real score, delta, six months and four factors with a dash for missing data', () => {
+  it('shows the real score, delta, six months and five factors with a dash for missing data', () => {
     state.health = build()
     setup()
     const score = screen.getByRole('region', { name: 'Puntaje' })
@@ -100,12 +100,27 @@ describe('HealthPage', () => {
     expect(score).toHaveTextContent('+4 puntos vs octubre')
     expect(screen.getByRole('img', { name: /Evolución de los últimos 6 meses/ })).toBeInTheDocument()
     const factors = screen.getByRole('list', { name: 'Factores' })
-    expect(factors.querySelectorAll('li')).toHaveLength(4)
+    expect(factors.querySelectorAll('li')).toHaveLength(5)
     expect(factors).toHaveTextContent('Margen del mes · meta 15%')
     expect(factors).toHaveTextContent('Te sobró 9% de tus ingresos')
-    expect(factors).not.toHaveTextContent(/ahorro/i)
+    expect(factors).not.toHaveTextContent(/ahorrado/i)
     expect(factors).toHaveTextContent('Cuotas sobre ingresos · sano ≤20%—')
     expect(factors).toHaveTextContent('Fijos sobre ingresos · sano ≤35%37%Ajustado')
+    expect(factors).toHaveTextContent('Colchón de ahorro · meta 3 meses—')
+  })
+
+  it('shows the cushion in months of expenses with its tone, and the lever', () => {
+    const withCushion = { ...input, cushionMonths: 1.4 }
+    state.health = build({
+      current: withCushion,
+      score: computeHealthScore(withCushion),
+      suggestion: null,
+    })
+    setup()
+    const factors = screen.getByRole('list', { name: 'Factores' })
+    expect(factors).toHaveTextContent('Colchón de ahorro · meta 3 meses1,4 meses de gastosBajo')
+    expect(screen.getByRole('img', { name: /Colchón de ahorro: 1,4 meses de gastos, meta 3 meses/ })).toBeInTheDocument()
+    expect(screen.getByText(/Armá tu colchón hasta 3 meses de gastos \(hoy 1,4 meses\)/)).toBeInTheDocument()
   })
 
   it('hides the delta when the previous month cannot be scored', () => {

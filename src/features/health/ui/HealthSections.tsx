@@ -7,7 +7,7 @@ import { FOCUS_RING } from '@/shared/ui/focusRing'
 import { MINT_PILL } from '@/shared/ui/mentaStyles'
 import type { InstallmentDebtSummary } from '../domain/installmentDebt'
 import type { PaydayBreakdown, PaydayOutlook } from '../domain/paydayOutlook'
-import type { FactorId } from '../domain/healthScore'
+import { monthsText, type FactorId } from '../domain/healthScore'
 import type { ScoreLever, ScoreLevers } from '../domain/scoreLevers'
 import type { RecordedSavings } from '../domain/recordedSavings'
 import type { SmallExpensesSummary } from '../domain/smallExpenses'
@@ -21,6 +21,7 @@ const FACTOR_NAMES: Record<FactorId, string> = {
   installments: 'Cuotas sobre ingresos',
   fixed: 'Fijos sobre ingresos',
   budget: 'Cumplimiento de presupuesto',
+  cushion: 'Colchón de ahorro',
 }
 
 const pct = (fraction: number) => `${Math.round(fraction * 100)}%`
@@ -195,6 +196,12 @@ function leverText(lever: ScoreLever): ReactNode {
       return (
         <>
           Bajar <AmountDisplay cents={amount ?? 0} /> tus gastos fijos por mes: {points}
+        </>
+      )
+    case 'cushion':
+      return (
+        <>
+          Armá tu colchón hasta {monthsText(lever.goal)} de gastos (hoy {monthsText(lever.current)}): {points}
         </>
       )
     case 'budget':

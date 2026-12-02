@@ -4,11 +4,17 @@ import { SAVINGS_GOAL } from '@/shared/lib/savingsGoal'
 // Salud financiera: a 0-100 score computed in the client from what the person already recorded. Nothing is invented.
 //
 // Formula (deterministic, documented here once):
-//   Four factors, each turned into a 0..100 sub-score and weighted:
+//   Five factors, each turned into a 0..100 sub-score and weighted:
 //     margen      (35)  margin = (income - expenses) / income (the month's margin, NOT recorded savings)           100 at >= 15%, linear down to 0 at <= 0%
 //     cuotas      (20)  installments / income                               100 at <= 20%, linear down to 0 at >= 50%
 //     fijos       (20)  fixed expenses + subscriptions / income             100 at <= 35%, linear down to 0 at >= 70%
 //     presupuesto (25)  share of the person's budgets not exceeded          100 at >= 80%, linear down to 0 at 0%
+//     colchon     (15)  months of reserve = registered ARS savings balance (Ahorros + Metas, net of withdrawals, dollars
+//                       never converted) / average monthly expense of the months with expenses in the window.
+//                       100 at >= 3 months, linear down to 0 at 0 months. It is a POINT-IN-TIME factor: only the current
+//                       month has it (there are no historical balances), past months carry null. Without any savings
+//                       record, or without an expense average, it is null (dropped), never a made-up 0; a recorded
+//                       balance of 0 does count as 0 months.
 //   score = round( sum(weight * sub-score) / sum(weight) ) over the factors that HAVE data. A factor without data
 //   (no installments recorded, no budgets...) is shown as "—" and neither adds nor subtracts: its weight is left out.
 //   Without income there is no denominator for the first three factors: the state is "sin-datos", never a made-up score.
@@ -18,11 +24,12 @@ export { SAVINGS_GOAL }
 export const INSTALLMENTS_HEALTHY_MAX = 0.2
 export const FIXED_HEALTHY_MAX = 0.35
 export const BUDGET_GOAL = 0.8
+export const CUSHION_GOAL_MONTHS = 3
 
 const INSTALLMENTS_ZERO_AT = 0.5
 const FIXED_ZERO_AT = 0.7
 
-export type FactorId = 'savings' | 'installments' | 'fixed' | 'budget'
+export type FactorId = 'savings' | 'installments' | 'fixed' | 'budget' | 'cushion'
 export type FactorTone = 'ok' | 'warn' | 'bad'
 
 export const FACTOR_WEIGHTS: Record<FactorId, number> = {
@@ -30,6 +37,7 @@ export const FACTOR_WEIGHTS: Record<FactorId, number> = {
   installments: 20,
   fixed: 20,
   budget: 25,
+  cushion: 15,
 }
 
 /** What one month contributes. Null means "no data for that factor". */
@@ -45,6 +53,11 @@ export interface HealthMonthInput {
   fixedCents: Cents | null
   /** Share (0..1) of budgets not exceeded; null when there are no budgets. */
   budgetCompliance: number | null
+  /**
+   * Months of expenses covered by the registered ARS savings balance (point in time: only the current month has it).
+   * Null/undefined when there are no savings records or no expense average.
+   */
+  cushionMonths?: number | null
 }
 
 export interface HealthFactor {
@@ -52,7 +65,7 @@ export interface HealthFactor {
   label: string
   /** "meta 15%", "sano ≤20%". */
   goalLabel: string
-  /** The measured value as a fraction (0.09 = 9%); null when there is no data. */
+  /** The measured value as a fraction (0.09 = 9%), or months of expenses for the cushion; null when there is no data. */
   value: number | null
   /** 0..100, null when there is no data. */
   subScore: number | null
@@ -105,6 +118,23 @@ export function fixedSubScore(ratio: number): number {
 
 export function budgetSubScore(compliance: number): number {
   return Math.round(100 * clamp01(compliance / BUDGET_GOAL))
+}
+
+export function cushionSubScore(months: number): number {
+  return Math.round(100 * clamp01(months / CUSHION_GOAL_MONTHS))
+}
+
+/** "1,4 meses", "1 mes". */
+const MONTHS_FORMAT = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 })
+export function monthsText(months: number): string {
+  const rounded = Math.round(months * 10) / 10
+  return `${MONTHS_FORMAT.format(rounded)} ${rounded === 1 ? 'mes' : 'meses'}`
+}
+
+function cushionTone(months: number): [FactorTone, string] {
+  if (months >= CUSHION_GOAL_MONTHS) return ['ok', 'Bien']
+  if (months >= CUSHION_GOAL_MONTHS / 2) return ['warn', 'Mejorable']
+  return ['bad', 'Bajo']
 }
 
 function savingsTone(rate: number): [FactorTone, string] {
@@ -221,6 +251,20 @@ function buildFactors(m: HealthMonthInput, income: number): HealthFactor[] {
     markerPosition: BUDGET_GOAL,
     fill: budget === null ? 0 : clamp01(budget),
   })
+
+  const cushion = m.cushionMonths ?? null
+  const [cTone, cLabel] = cushion === null ? [null, null] : cushionTone(cushion)
+  factors.push({
+    id: 'cushion',
+    label: 'Colchón de ahorro',
+    goalLabel: `meta ${CUSHION_GOAL_MONTHS} meses`,
+    value: cushion,
+    subScore: cushion === null ? null : cushionSubScore(cushion),
+    tone: cTone,
+    toneLabel: cLabel,
+    markerPosition: 0.5,
+    fill: cushion === null ? 0 : clamp01(cushion / (CUSHION_GOAL_MONTHS * 2)),
+  })
   return factors
 }
 
@@ -274,7 +318,11 @@ export function healthSeries(months: readonly HealthMonthInput[]): HealthSeriesP
   })
 }
 
-/** Points gained or lost against the previous month; null when the previous month cannot be scored. */
+/**
+ * Points gained or lost against the previous month; null when the previous month cannot be scored.
+ * The series must be built from comparable inputs: the cushion factor exists only for the current month, so callers
+ * compute the series for the delta WITHOUT it (see useFinancialHealth), otherwise adding savings would read as a jump.
+ */
 export function scoreDelta(series: readonly HealthSeriesPoint[]): number | null {
   const last = series[series.length - 1]
   const before = series[series.length - 2]
@@ -291,7 +339,8 @@ export type HealthSuggestion =
       toRate: number
       newScore: number
     }
-  | { kind: 'reduce'; factor: Exclude<FactorId, 'savings'>; value: number }
+  | { kind: 'reduce'; factor: Exclude<FactorId, 'savings' | 'cushion'>; value: number }
+  | { kind: 'cushion'; months: number }
   | { kind: 'keep' }
 
 const SAVE_STEP = 0.03
@@ -325,7 +374,8 @@ export function suggestImprovement(month: HealthMonthInput): HealthSuggestion | 
     .filter((f) => f.id !== 'savings' && f.subScore !== null && f.tone !== 'ok')
     .sort((a, b) => (a.subScore ?? 0) - (b.subScore ?? 0))[0]
   if (weakest && weakest.value !== null) {
-    return { kind: 'reduce', factor: weakest.id as Exclude<FactorId, 'savings'>, value: weakest.value }
+    if (weakest.id === 'cushion') return { kind: 'cushion', months: weakest.value }
+    return { kind: 'reduce', factor: weakest.id as Exclude<FactorId, 'savings' | 'cushion'>, value: weakest.value }
   }
   return { kind: 'keep' }
 }

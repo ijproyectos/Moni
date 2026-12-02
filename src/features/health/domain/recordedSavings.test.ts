@@ -1,6 +1,6 @@
 import type { AhorroEntry } from '@/features/ahorros/domain/ahorros'
 import type { SavingsMovement } from '@/features/goals/domain/savings'
-import { recordedSavingsOfMonth } from './recordedSavings'
+import { recordedSavingsOfMonth, registeredSavingsBalanceArs } from './recordedSavings'
 
 const MONTH = '2026-11-01'
 
@@ -72,5 +72,29 @@ describe('recordedSavingsOfMonth', () => {
   it('flags dollars saved in earlier months without counting them as this month', () => {
     const r = recordedSavingsOfMonth(MONTH, [entry({ currency: 'USD', occurredOn: '2026-08-01' })], [])
     expect(r).toEqual({ arsNetCents: null, hasUsd: true })
+  })
+})
+
+describe('registeredSavingsBalanceArs', () => {
+  it('is null, not zero, when nothing is recorded', () => {
+    expect(registeredSavingsBalanceArs([], [])).toBeNull()
+  })
+
+  it('is null when there is only dollar or voided data', () => {
+    const entries = [entry({ currency: 'USD', amountCents: 300_00 }), entry({ id: 'v', status: 'voided' })]
+    expect(registeredSavingsBalanceArs(entries, [movement({ status: 'voided' })])).toBeNull()
+  })
+
+  it('adds free savings and goal movements, net of withdrawals, across months', () => {
+    const r = registeredSavingsBalanceArs(
+      [entry({}), entry({ id: 'old', occurredOn: '2026-09-02', amountCents: 4_000_00 }), entry({ id: 'w', kind: 'withdrawal', amountCents: 3_000_00 })],
+      [movement({}), movement({ id: 'mw', kind: 'withdrawal', amountCents: 1_000_00 })],
+    )
+    expect(r).toBe(10_000_00 + 4_000_00 - 3_000_00 + 5_000_00 - 1_000_00)
+  })
+
+  it('returns 0 for a real zero balance', () => {
+    const r = registeredSavingsBalanceArs([entry({}), entry({ id: 'w', kind: 'withdrawal', amountCents: 10_000_00 })], [])
+    expect(r).toBe(0)
   })
 })

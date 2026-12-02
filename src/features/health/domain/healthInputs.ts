@@ -29,6 +29,8 @@ export interface HealthSources {
   hasFixedOrSubscriptions: boolean
   /** Budget status per month, same order; undefined while loading. */
   budgets: readonly (readonly BudgetStatus[] | undefined)[]
+  /** Registered ARS savings balance (Ahorros + Metas); null when the person has no savings records. Optional: absent = null. */
+  savingsBalanceCents?: Cents | null
 }
 
 const inMonth = (date: IsoDate, month: IsoDate) => date.slice(0, 7) === month.slice(0, 7)
@@ -40,18 +42,35 @@ export function budgetCompliance(budgets: readonly Pick<BudgetStatus, 'state'>[]
 }
 
 /**
+ * Months of expenses the savings balance covers: balance / average monthly expense of the months that have expenses.
+ * Null without savings records or without any expense to average; never below 0.
+ */
+export function cushionMonths(
+  balanceCents: Cents | null | undefined,
+  summaries: readonly (MonthFigures | undefined)[],
+): number | null {
+  if (balanceCents === null || balanceCents === undefined) return null
+  const expenses = summaries.filter((s): s is MonthFigures => s !== undefined && s.expenseCents > 0)
+  if (expenses.length === 0) return null
+  const average = expenses.reduce((sum, s) => sum + s.expenseCents, 0) / expenses.length
+  return Math.max(0, balanceCents) / average
+}
+
+/**
  * Turns what the app already knows into one HealthMonthInput per month:
  *  - income: the month's income; for the current month the expected income (larger of what came in and the average of the
  *    previous months), so a month that has not received its salary yet is not scored as if it had none;
  *  - installments: COMMITMENT of the month: sum of the installments (posted or scheduled, not voided) whose statement
  *    closes in the month, or null when the window has none;
  *  - fixed: fixed-expense payments + subscription charges posted in the month, or null when the person has none;
- *  - budget: share of budgets within their limit.
+ *  - budget: share of budgets within their limit;
+ *  - cushion: point in time, so ONLY the current month carries it (past months: null, there are no historical balances).
  * A month whose summary has not loaded yields no input.
  */
 export function buildHealthInputs(src: HealthSources): HealthMonthInput[] {
   const installmentRows = src.installments.filter((r) => r.status === 'posted' || r.status === 'scheduled')
   const hasInstallments = installmentRows.some((r) => src.months.some((m) => inMonth(r.closingOn, m)))
+  const currentCushion = cushionMonths(src.savingsBalanceCents, src.summaries)
   const out: HealthMonthInput[] = []
   src.months.forEach((month, i) => {
     const figures = src.summaries[i]
@@ -82,6 +101,7 @@ export function buildHealthInputs(src: HealthSources): HealthMonthInput[] {
         : null,
       fixedCents: fixed,
       budgetCompliance: budgetCompliance(src.budgets[i]),
+      cushionMonths: isCurrent ? currentCushion : null,
     })
   })
   return out

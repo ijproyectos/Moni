@@ -1,7 +1,10 @@
 import {
+  CUSHION_GOAL_MONTHS,
+  FACTOR_WEIGHTS,
   bandOf,
   computeHealthScore,
   healthSeries,
+  monthsText,
   projectMargin,
   scoreDelta,
   suggestImprovement,
@@ -148,5 +151,51 @@ describe('projectMargin', () => {
   it('is null without income', () => {
     expect(projectMargin({ ...base, incomeCents: null })).toBeNull()
     expect(projectMargin({ ...base, incomeCents: 0 })).toBeNull()
+  })
+})
+
+describe('cushion factor', () => {
+  const factorOf = (m: HealthMonthInput) => {
+    const r = computeHealthScore(m)
+    return r.kind === 'ok' ? r.factors.find((f) => f.id === 'cushion') : undefined
+  }
+
+  it('has no data (dropped) when cushionMonths is null or missing; the score does not change', () => {
+    const without = computeHealthScore(base)
+    expect(factorOf(base)?.subScore).toBeNull()
+    expect(factorOf({ ...base, cushionMonths: null })?.subScore).toBeNull()
+    expect(computeHealthScore({ ...base, cushionMonths: null })).toEqual(without)
+  })
+
+  it('0 months counts as 0 (a recorded zero balance is not "no data")', () => {
+    const f = factorOf({ ...base, cushionMonths: 0 })
+    expect(f?.subScore).toBe(0)
+    expect(f?.tone).toBe('bad')
+  })
+
+  it('is linear: 1.5 months -> 50, 3 or more -> 100', () => {
+    expect(factorOf({ ...base, cushionMonths: 1.5 })?.subScore).toBe(50)
+    expect(factorOf({ ...base, cushionMonths: 3 })?.subScore).toBe(100)
+    expect(factorOf({ ...base, cushionMonths: 8 })?.subScore).toBe(100)
+    expect(factorOf({ ...base, cushionMonths: 1.5 })?.tone).toBe('warn')
+    expect(factorOf({ ...base, cushionMonths: 3 })?.tone).toBe('ok')
+  })
+
+  it('enters the weighted average with weight 15 over the other 100', () => {
+    // base is a perfect 100; cushion 0 -> (100*100 + 15*0) / 115 = 86.96 -> 87
+    const r = computeHealthScore({ ...base, cushionMonths: 0 })
+    expect(r.kind === 'ok' && r.score).toBe(87)
+    expect(FACTOR_WEIGHTS.cushion).toBe(15)
+    expect(CUSHION_GOAL_MONTHS).toBe(3)
+  })
+
+  it('suggests building the cushion when it is the weakest factor below goal', () => {
+    const month = { ...base, cushionMonths: 0.5 }
+    expect(suggestImprovement(month)).toEqual({ kind: 'cushion', months: 0.5 })
+  })
+
+  it('formats months in Spanish', () => {
+    expect(monthsText(1.4)).toBe('1,4 meses')
+    expect(monthsText(1)).toBe('1 mes')
   })
 })

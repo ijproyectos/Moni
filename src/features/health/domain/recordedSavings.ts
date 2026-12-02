@@ -45,3 +45,18 @@ export function recordedSavingsOfMonth(
     hasUsd: balanceOf(ahorroEntries, 'USD') > 0,
   }
 }
+
+/**
+ * Registered peso savings balance, net of withdrawals: free savings (opening balance, deposits, withdrawals; ARS only)
+ * plus goal deposits minus goal withdrawals. Null when the person has NO posted peso savings record at all (never a made-up
+ * zero); a balance of 0 with records is 0. Dollars are never converted. Can be negative if withdrawals exceed deposits.
+ */
+export function registeredSavingsBalanceArs(
+  ahorroEntries: readonly AhorroEntry[],
+  goalMovements: readonly SavingsMovement[],
+): Cents | null {
+  const free = ahorroEntries.filter((e) => e.status === 'posted' && e.currency === 'ARS')
+  const goals = goalMovements.filter((m) => m.status === 'posted')
+  if (free.length + goals.length === 0) return null
+  return balanceOf(free, 'ARS') + goals.reduce((sum, m) => sum + (m.kind === 'withdrawal' ? -m.amountCents : m.amountCents), 0)
+}

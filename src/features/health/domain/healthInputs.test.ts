@@ -1,4 +1,4 @@
-import { buildHealthInputs, budgetCompliance, type HealthSources } from './healthInputs'
+import { buildHealthInputs, budgetCompliance, cushionMonths, type HealthSources } from './healthInputs'
 
 const base: HealthSources = {
   months: ['2026-09-01', '2026-10-01', '2026-11-01'],
@@ -88,5 +88,35 @@ describe('budgetCompliance', () => {
     expect(budgetCompliance([{ state: 'ok' }, { state: 'over' }])).toBe(0.5)
     expect(budgetCompliance([])).toBeNull()
     expect(budgetCompliance(undefined)).toBeNull()
+  })
+})
+
+describe('cushion in buildHealthInputs', () => {
+  it('is null for everyone when there are no savings records (existing behavior)', () => {
+    expect(buildHealthInputs(base).map((m) => m.cushionMonths)).toEqual([null, null, null])
+    expect(buildHealthInputs({ ...base, savingsBalanceCents: null }).map((m) => m.cushionMonths)).toEqual([null, null, null])
+  })
+
+  it('only the current month gets it: balance / average expense of months with expenses; past months stay null', () => {
+    // expenses 900, 1000, 300 -> average 733.33; balance 1100 -> 1.5 months
+    const inputs = buildHealthInputs({ ...base, savingsBalanceCents: 1_100_00 })
+    expect(inputs[0]?.cushionMonths).toBeNull()
+    expect(inputs[1]?.cushionMonths).toBeNull()
+    expect(inputs[2]?.cushionMonths).toBeCloseTo(1_100 / ((900 + 1000 + 300) / 3), 10)
+  })
+
+  it('a recorded zero balance is 0 months, not null', () => {
+    expect(cushionMonths(0, base.summaries)).toBe(0)
+  })
+
+  it('ignores months without expenses or not loaded in the average, and is null without any expense', () => {
+    expect(
+      cushionMonths(600_00, [undefined, { incomeCents: 1, expenseCents: 0 }, { incomeCents: 1, expenseCents: 300_00 }]),
+    ).toBe(2)
+    expect(cushionMonths(600_00, [{ incomeCents: 1, expenseCents: 0 }, undefined])).toBeNull()
+  })
+
+  it('never goes below 0 months when withdrawals exceed deposits', () => {
+    expect(cushionMonths(-50_00, [{ incomeCents: 1, expenseCents: 100_00 }])).toBe(0)
   })
 })

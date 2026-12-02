@@ -13,7 +13,7 @@ Regla de trabajo: una tanda por vez; todo valor mostrado debe estar fundamentado
 | 5 | Íconos de bancos reales | 2 | Aplicado (parcial) | 14 de 17 con logo. Nuevos: Ualá, Cuenta DNI, Brubank, Lemon, Naranja X, BBVA, ICBC, Galicia y Santander, de los sitios oficiales y con la fuente anotada. Sin logo: Banco Nación (sus términos lo prohíben), Macro y Banco Provincia (no se pudo obtener un archivo). El logo de Santander se mantiene por decisión del dueño (ver ATTRIBUTION.md). |
 | 6 | Saldo real de la cuenta de Mercado Pago | 5 | Respondida | La documentación no muestra un saldo en tiempo real; solo un reporte asíncrono que puede no coincidir. |
 | 7 | Para qué sirven "Mis reservas" y cómo categorizar un gasto de viaje | 5 | Respondida | Ver abajo. Falta el selector de viaje al crear un gasto. |
-| 8 | Puntaje de salud financiera ampliado, que varíe con las acciones y avise por push | 3 | Pendiente | El puntaje ya existe con 4 factores; se amplía. |
+| 8 | Puntaje de salud financiera ampliado, que varíe con las acciones y avise por push | 3 | En curso | Publicado el 02/12: factor 'Colchón de ahorro' (meses de gastos cubiertos por lo registrado en Ahorros y Metas, solo pesos; meta 3 meses; solo el mes actual). Falta el push por cambio de puntaje. |
 | 9 | La "tasa de ahorro" aparece sin tener ahorro cargado | 1 | Aplicado | Ahora se llama "Margen del mes" y hay una línea aparte con el ahorro registrado. No cambió la cuenta del puntaje. |
 | 10 | Cómo pasar saldo de un ingreso a ahorro | 5 | Respondida | Ver abajo. Falta un acceso directo. |
 | 11 | "Mis logros": las cards no tienen sentido | 1 | Pendiente | Requiere definir qué logros se quieren. |

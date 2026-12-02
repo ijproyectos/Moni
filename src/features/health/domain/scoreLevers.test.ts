@@ -67,3 +67,27 @@ describe('scoreLevers', () => {
     expect(goalAdjustedInput({ ...month, incomeCents: null }, 'savings')).toBeNull()
   })
 })
+
+describe('scoreLevers cushion', () => {
+  it('has no cushion lever without the factor (existing months unchanged)', () => {
+    expect(scoreLevers(month)?.actions.some((a) => a.factor === 'cushion')).toBe(false)
+    expect(goalAdjustedInput(month, 'cushion')).toBeNull()
+  })
+
+  it('offers it with the real recomputed gain when below 3 months', () => {
+    const m = { ...month, cushionMonths: 1 }
+    const lever = scoreLevers(m)?.actions.find((a) => a.factor === 'cushion')
+    expect(lever).toBeDefined()
+    expect(lever?.points).toBe(scoreOf({ ...m, cushionMonths: 3 }) - scoreOf(m))
+    expect(lever?.points).toBeGreaterThan(0)
+    expect(lever?.goal).toBe(3)
+    expect(lever?.current).toBe(1)
+    expect(lever?.monthlyChangeCents).toBeNull()
+  })
+
+  it('counts it as achieved at 3 months or more, with no lever', () => {
+    const levers = scoreLevers({ ...month, cushionMonths: 4 })
+    expect(levers?.actions.some((a) => a.factor === 'cushion')).toBe(false)
+    expect(levers?.achieved).toContain('cushion')
+  })
+})
