@@ -151,11 +151,15 @@ function AccountCard({
               {isDefault && <span className={cn(SOLID_PILL, 'mt-0.5')}>Predeterminada</span>}
             </span>
             <span className="shrink-0 text-right">
-              {card && <span className="block text-[11px] leading-3 opacity-80">{account.balanceCents > 0 ? 'A favor' : 'Deuda'}</span>}
-              <AmountDisplay
-                cents={card ? Math.abs(account.balanceCents) : account.balanceCents}
-                className="whitespace-nowrap text-[17px] font-extrabold leading-tight"
-              />
+              {!balance.hidden && (
+                <>
+                  {card && <span className="block text-[11px] leading-3 opacity-80">{account.balanceCents > 0 ? 'A favor' : 'Deuda'}</span>}
+                  <AmountDisplay
+                    cents={card ? Math.abs(account.balanceCents) : account.balanceCents}
+                    className="whitespace-nowrap text-[17px] font-extrabold leading-tight"
+                  />
+                </>
+              )}
               {balance.caption && <span className={cn(SOLID_PILL, 'mt-0.5')}>{balance.caption}</span>}
             </span>
           </span>
@@ -165,11 +169,6 @@ function AccountCard({
                 <span className="rounded-full bg-[#FFE9A8] px-2 py-0.5 text-[12px] font-extrabold text-[#5A3B00]">
                   {balance.chip}
                 </span>
-              </span>
-            )}
-            {balance.mercadoPagoNote && (
-              <span className="rounded-lg bg-white/90 px-2 py-1 text-[12px] font-semibold leading-4 text-[#1F2A24]">
-                {balance.mercadoPagoNote}
               </span>
             )}
             {brand && <span className="truncate opacity-90">Entidad: {brand.name}</span>}
@@ -184,8 +183,12 @@ function AccountCard({
             )}
             {reserved > 0 && (
               <span className="font-semibold">
-                Reservado para metas <AmountDisplay cents={reserved} /> · {(reserve?.freeCents ?? 0) < 0 ? '⚠ ' : ''}libre{' '}
-                <AmountDisplay cents={reserve?.freeCents ?? 0} />
+                Reservado para metas <AmountDisplay cents={reserved} />
+                {!balance.hidden && (
+                  <>
+                    {' '}· {(reserve?.freeCents ?? 0) < 0 ? '⚠ ' : ''}libre <AmountDisplay cents={reserve?.freeCents ?? 0} />
+                  </>
+                )}
               </span>
             )}
             <span className="mt-0.5 self-end text-[12px] font-bold opacity-90">{front ? 'Ver detalle ›' : ''}</span>

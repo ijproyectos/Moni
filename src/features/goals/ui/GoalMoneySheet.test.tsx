@@ -26,7 +26,9 @@ describe('GoalMoneySheet', () => {
 
   it('reserves an amount and says it is not an expense', async () => {
     const { user, onClose } = setup('deposit')
-    expect(screen.getByText(/Libre en Galicia:/)).toHaveTextContent('$120.000')
+    expect(screen.getByText(/tenés registrado/)).toHaveTextContent(
+      'En Galicia tenés registrado $150.000 · libre para ahorrar $120.000',
+    )
     expect(screen.getByText(/reservar no es un gasto/)).toBeInTheDocument()
     await user.type(screen.getByLabelText('Monto a reservar'), '10000')
     await user.click(screen.getByRole('button', { name: /^Reservar/ }))
@@ -35,6 +37,13 @@ describe('GoalMoneySheet', () => {
     expect(call).toMatchObject({ goalId: 'g1', amountCents: 10_000_00 })
     expect(call.requestKey).toMatch(/^[0-9a-f-]{36}$/)
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('blocks a deposit above the free amount with the exact excess', async () => {
+    const { user } = setup('deposit')
+    await user.type(screen.getByLabelText('Monto a reservar'), '130000')
+    expect(screen.getByRole('alert')).toHaveTextContent('Te pasás por $10.000: solo tenés $120.000 libres en Galicia')
+    expect(screen.getByRole('button', { name: /^Reservar/ })).toBeDisabled()
   })
 
   it('starts from the suggested amount when there is one, and works without it', () => {
@@ -51,7 +60,7 @@ describe('GoalMoneySheet', () => {
   it('more than the free money: shows the free amount and corrects the importe with one tap', async () => {
     const { user } = setup('deposit', makeGoal(), makeSavingsAccount({ freeCents: 20_000_00 }))
     await user.type(screen.getByLabelText('Monto a reservar'), '50000')
-    expect(screen.getByRole('alert')).toHaveTextContent('te quedan $20.000 libres')
+    expect(screen.getByRole('alert')).toHaveTextContent('Te pasás por $30.000: solo tenés $20.000 libres')
     expect(screen.getByRole('button', { name: /^Reservar/ })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Usar $20.000' }))
     expect(screen.getByLabelText('Monto a reservar')).toHaveValue('20.000')

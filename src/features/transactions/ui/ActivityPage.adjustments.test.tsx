@@ -9,6 +9,9 @@ const today = todayIso()
 const voidPlan = vi.hoisted(() => vi.fn().mockResolvedValue(3))
 const future = '2999-12-25'
 
+vi.mock('@/features/dashboard/api/useMonthSummary', () => ({
+  useMonthSummary: () => ({ data: undefined }),
+}))
 vi.mock('../api/useTransactions', () => ({
   useTransactions: () => ({
     isLoading: false,

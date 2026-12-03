@@ -23,6 +23,8 @@ vi.mock('@/features/accounts/api/useAccounts', () => ({
   }),
 }))
 
+vi.mock('@/features/goals/api/useSavings', () => ({ useSavings: () => ({ data: undefined }) }))
+
 const entry = (over: Partial<AhorroEntry>): AhorroEntry => ({
   id: 'e', currency: 'ARS', kind: 'opening', amountCents: 100_00, occurredOn: '2026-11-01', note: null, accountId: null, status: 'posted', createdAt: '', ...over,
 })

@@ -54,3 +54,12 @@ Un cambio pasa a **Aplicado** cuando está publicado.
 - **Aviso push de "cuota lista para confirmar"**: un resumen por día, repite si cambió la cantidad o el total o pasaron 3 días.
 - **Entorno de tests**: `npx vitest run` funciona sin variables de entorno y la suite completa pasa.
 - Pendiente: push por cambio de puntaje (#8), card del colchón y globo de cierre de cobro en el asistente, y rotar los secretos expuestos.
+
+## Ajustes pedidos el 03/12 (publicados el 03/12)
+
+- **Billeteras sin saldo**: las cuentas de tipo billetera no muestran saldo ni "Según tus movimientos"; solo lo reservado para metas. Efectivo y banco no cambian.
+- **Insignia del usuario**: la corona pasa a una etiqueta "Plus"; la campanita de notificaciones queda en la esquina superior derecha.
+- **Editar un gasto**: ya no aparece "Te falta saldo"; editar solo guarda o cancela. Las verificaciones de fondos corren solo al crear.
+- **Grupos compartidos**: se puede quitar a una persona mientras se crea el grupo; todos los grupos dividen por partes iguales, porcentaje o monto, con validación en vivo y partes editables.
+- **Gasto compartido y egresos**: "Pagado desde" viene con la cuenta predeterminada, se muestra cuánto hay registrado y se avisa (sin bloquear) si el gasto lo supera. La comparación mensual y el calendario de Actividad incluyen la parte del gasto grupal. Limitación: con filtro de categoría o en Ingresos siguen mostrando solo movimientos personales.
+- **Ahorros y metas**: el formulario muestra "Tenés registrado $X · libre para ahorrar $Y" y no deja ahorrar más de lo libre, incluso sin cuenta elegida. Decisión: el ahorro no se registra como egreso (no cambia el "Margen del mes"); se limita contra el dinero libre. Pendiente: el mismo tope en la base de datos (hoy lo exigen solo los clientes actualizados) y `ContributeSheet`, que usa datos de ejemplo.

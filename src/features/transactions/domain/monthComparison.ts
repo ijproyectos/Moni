@@ -1,5 +1,6 @@
 import type { Cents } from '@/shared/lib/money'
 import { daysInMonth, monthStart, shiftMonth, type IsoDate } from '@/shared/lib/month'
+import type { DailyTotal } from '@/features/dashboard/domain/monthSummary'
 import { countsInStatistics, type EntryKind, type Transaction } from './transaction'
 
 export interface MonthComparison {
@@ -10,6 +11,8 @@ export interface MonthComparison {
   previousCents: Cents
   /** Whole-percent change versus the previous month; null when the previous month has nothing to compare to. */
   deltaPct: number | null
+  /** True when the expense figures come from the month summary, which also adds the person's own share of group expenses. */
+  includesGroupShare?: boolean
 }
 
 function sumUpTo(
@@ -55,4 +58,40 @@ export function compareMonths(
   const deltaPct =
     previousCents > 0 ? Math.round(((currentCents - previousCents) / previousCents) * 100) : null
   return { kind, currentMonth, previousMonth, currentCents, previousCents, deltaPct }
+}
+
+function dailyUpTo(daily: readonly DailyTotal[], lastDay: number): Cents {
+  let total = 0
+  for (const d of daily) if (Number(d.day.slice(8, 10)) <= lastDay) total += d.expenseCents
+  return total
+}
+
+/**
+ * Spending of a month against the previous one up to the same day, from the month summaries' daily totals. Unlike
+ * `compareMonths` these include the person's own share of group expenses, so the figures match Home. Only for the
+ * unfiltered expense view: the daily totals are not split by category.
+ */
+export function compareMonthsFromDaily(
+  currentDaily: readonly DailyTotal[],
+  previousDaily: readonly DailyTotal[],
+  month: IsoDate,
+  today: IsoDate,
+): MonthComparison {
+  const currentMonth = monthStart(month)
+  const previousMonth = shiftMonth(currentMonth, -1)
+  const lastDay =
+    currentMonth === monthStart(today) ? Number(today.slice(8, 10)) : daysInMonth(currentMonth)
+  const currentCents = dailyUpTo(currentDaily, lastDay)
+  const previousCents = dailyUpTo(previousDaily, Math.min(lastDay, daysInMonth(previousMonth)))
+  const deltaPct =
+    previousCents > 0 ? Math.round(((currentCents - previousCents) / previousCents) * 100) : null
+  return {
+    kind: 'expense',
+    currentMonth,
+    previousMonth,
+    currentCents,
+    previousCents,
+    deltaPct,
+    includesGroupShare: true,
+  }
 }

@@ -203,13 +203,11 @@ export function MovementSheet({
   async function saveTransaction(values: TransactionFormValues) {
     if (saving.current) return
     setSubmitError(null)
-    if (values.kind === 'expense') {
+    // Editing never asks about money: the balances are derived from recorded movements, so a correction
+    // (name, category, date, amount) must only need "Guardar", whatever the account currently shows.
+    if (values.kind === 'expense' && !transaction) {
       const account = (await currentAccounts()).find((a) => a.id === values.accountId)
-      // Editing: the movement's own amount is already inside the balance when the account is unchanged.
-      const released =
-        transaction?.kind === 'expense' && transaction.accountId === values.accountId
-          ? transaction.amountCents
-          : 0
+      const released = 0
       // A credit card runs on debt, not on money in hand: buying with it never "falls short".
       if (account && isCreditCard(account)) {
         // A card runs on credit, not on money in hand: the only limit is the credit limit.

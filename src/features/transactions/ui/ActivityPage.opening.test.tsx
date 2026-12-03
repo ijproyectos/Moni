@@ -24,6 +24,9 @@ const salary = makeTransaction({
   occurredOn: today,
 })
 
+vi.mock('@/features/dashboard/api/useMonthSummary', () => ({
+  useMonthSummary: () => ({ data: undefined }),
+}))
 vi.mock('../api/useTransactions', () => ({
   useTransactions: () => ({ isLoading: false, isError: false, data: [opening, salary] }),
   useTransfers: () => ({ isLoading: false, isError: false, data: [] }),

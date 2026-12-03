@@ -98,6 +98,18 @@ export function calendarDayTotals(
   return days
 }
 
+/**
+ * Replaces the expense of each calendar day with the month summary's daily expense, which also counts the person's own
+ * share of group expenses. Income is kept as it was. Days the summary does not list have no expense.
+ */
+export function withDailyExpense(
+  days: readonly CalendarDayTotal[],
+  daily: readonly { day: string; expenseCents: Cents }[],
+): CalendarDayTotal[] {
+  const byDay = new Map(daily.map((d) => [d.day, d.expenseCents]))
+  return days.map((d) => ({ ...d, expenseCents: byDay.get(d.date) ?? 0 }))
+}
+
 export function totalsOf(transactions: readonly Transaction[]): {
   incomeCents: Cents
   expenseCents: Cents

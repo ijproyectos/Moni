@@ -260,13 +260,17 @@ export function AccountDetail({
               )}
             </div>
             <div className="mt-8">
-              <p className="text-[15px] opacity-80">
-                {card ? (account.balanceCents > 0 ? 'A favor' : 'Deuda') : 'Saldo'}
-              </p>
-              <AmountDisplay
-                cents={card ? Math.abs(account.balanceCents) : account.balanceCents}
-                className="block font-display text-[clamp(30px,9vw,38px)] font-extrabold leading-tight"
-              />
+              {!balance.hidden && (
+                <>
+                  <p className="text-[15px] opacity-80">
+                    {card ? (account.balanceCents > 0 ? 'A favor' : 'Deuda') : 'Saldo'}
+                  </p>
+                  <AmountDisplay
+                    cents={card ? Math.abs(account.balanceCents) : account.balanceCents}
+                    className="block font-display text-[clamp(30px,9vw,38px)] font-extrabold leading-tight"
+                  />
+                </>
+              )}
               {balance.caption && (
                 <span className="mt-1 inline-block rounded-full bg-white/90 px-2.5 text-[13px] font-semibold leading-5 text-[#1F2A24]">
                   {balance.caption}
@@ -279,9 +283,12 @@ export function AccountDetail({
               )}
               {!card && reserve && reserve.reservedCents > 0 && (
                 <p className="mt-1 text-[14px] font-extrabold">
-                  Reservado para metas <AmountDisplay cents={reserve.reservedCents} /> ·{' '}
-                  {reserve.freeCents < 0 ? '⚠ ' : ''}libre{' '}
-                  <AmountDisplay cents={reserve.freeCents} />
+                  Reservado para metas <AmountDisplay cents={reserve.reservedCents} />
+                  {!balance.hidden && (
+                    <>
+                      {' '}· {reserve.freeCents < 0 ? '⚠ ' : ''}libre <AmountDisplay cents={reserve.freeCents} />
+                    </>
+                  )}
                 </p>
               )}
             </div>
@@ -309,38 +316,37 @@ export function AccountDetail({
             onDone={() => setMode('view')}
           />
 
+          {!balance.hidden && (
           <section className="rounded-[24px] border border-line bg-card p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-[10rem] flex-1">
-                <SectionLabel>{card ? 'Deuda actual' : 'Saldo actual'}</SectionLabel>
-                <AmountDisplay
-                  cents={card ? Math.abs(account.balanceCents) : account.balanceCents}
-                  className="block font-display text-[26px] font-extrabold leading-8"
-                />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-[10rem] flex-1">
+                  <SectionLabel>{card ? 'Deuda actual' : 'Saldo actual'}</SectionLabel>
+                  <AmountDisplay
+                    cents={card ? Math.abs(account.balanceCents) : account.balanceCents}
+                    className="block font-display text-[26px] font-extrabold leading-8"
+                  />
+                </div>
+                {mode !== 'balance' && (
+                  <button
+                    type="button"
+                    onClick={() => setMode('balance')}
+                    className="min-h-11 shrink-0 rounded-full bg-sand px-4 text-[16px] font-extrabold"
+                  >
+                    {card ? 'Ajustar deuda' : 'Ajustar saldo'}
+                  </button>
+                )}
               </div>
-              {mode !== 'balance' && (
-                <button
-                  type="button"
-                  onClick={() => setMode('balance')}
-                  className="min-h-11 shrink-0 rounded-full bg-sand px-4 text-[16px] font-extrabold"
-                >
-                  {card ? 'Ajustar deuda' : 'Ajustar saldo'}
-                </button>
+              {balance.caption && <p className="mt-1 text-[14px] text-text-muted">{balance.caption}</p>}
+              {mode === 'balance' && (
+                <div className="mt-3 flex flex-col gap-2">
+                  <AdjustBalanceSection account={account} onDone={() => setMode('view')} />
+                  <Button variant="ghost" onClick={() => setMode('view')}>
+                    Cancelar
+                  </Button>
+                </div>
               )}
-            </div>
-            {balance.caption && <p className="mt-1 text-[14px] text-text-muted">{balance.caption}</p>}
-            {balance.mercadoPagoNote && (
-              <p className="mt-2 text-[14px] font-semibold leading-5">{balance.mercadoPagoNote}</p>
-            )}
-            {mode === 'balance' && (
-              <div className="mt-3 flex flex-col gap-2">
-                <AdjustBalanceSection account={account} onDone={() => setMode('view')} />
-                <Button variant="ghost" onClick={() => setMode('view')}>
-                  Cancelar
-                </Button>
-              </div>
-            )}
-          </section>
+            </section>
+          )}
 
           {canSetDefault && <DefaultAccountSection account={account} />}
 

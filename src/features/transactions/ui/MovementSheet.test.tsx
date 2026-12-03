@@ -243,6 +243,35 @@ describe('MovementSheet overdraft warning', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
+  it('editing never warns about balance, credit limit or reserves, even on a negative account', async () => {
+    accountsData.current = [account(CASH, 'Efectivo', -50_000_00)]
+    const tx = makeTransaction({
+      id: 'e1',
+      accountId: CASH,
+      categoryId: FOOD,
+      amountCents: 7_000_00,
+    })
+    const { user, onClose } = renderSheet({ transaction: tx })
+    const amount = screen.getByLabelText('Monto')
+    await user.clear(amount)
+    await user.type(amount, '90000')
+    await user.click(screen.getByRole('button', { name: /^Guardar/ }))
+    await waitFor(() => expect(updateTx).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.queryByText('Te falta saldo')).toBeNull()
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('editing only the name on a negative account saves without any dialog', async () => {
+    accountsData.current = [account(CASH, 'Efectivo', -50_000_00)]
+    const tx = makeTransaction({ id: 'e1', accountId: CASH, categoryId: FOOD, amountCents: 7_000_00 })
+    const { user } = renderSheet({ transaction: tx })
+    await user.type(screen.getByLabelText('Nombre'), ' x')
+    await user.click(screen.getByRole('button', { name: /^Guardar/ }))
+    await waitFor(() => expect(updateTx).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
   describe('linking an existing expense to a trip', () => {
     const SALTA = {
       id: 'trip-salta',

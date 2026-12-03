@@ -48,7 +48,7 @@ describe('BottomNav', () => {
   })
 })
 
-describe('BottomNav: Moni Plus crown', () => {
+describe('BottomNav: Moni Plus pill', () => {
   function renderPlus(isPlus: boolean, onCrownClick = vi.fn()) {
     render(
       <MemoryRouter>
@@ -58,20 +58,22 @@ describe('BottomNav: Moni Plus crown', () => {
     return onCrownClick
   }
 
-  it('with Plus the crown sits centered on the profile avatar, outside the link, and opens the benefits', async () => {
+  it('with Plus the Plus pill sits centered on the profile avatar, outside the link, and opens the benefits', async () => {
     const onClick = renderPlus(true)
-    const crown = screen.getByRole('button', { name: /Moni Plus activo/ })
-    expect(crown).toHaveAttribute('data-plus-crown')
-    expect(crown).toHaveClass('left-1/2', '-translate-x-1/2')
-    expect(crown.closest('a')).toBeNull()
-    expect(crown.parentElement).toContainElement(screen.getByRole('link', { name: 'Perfil' }))
-    await userEvent.click(crown)
+    const pill = screen.getByRole('button', { name: /Moni Plus activo/ })
+    expect(pill).toHaveAttribute('data-plus-pill')
+    expect(pill).toHaveTextContent('PLUS')
+    expect(pill.querySelector('img')).toBeNull()
+    expect(pill).toHaveClass('left-1/2', '-translate-x-1/2')
+    expect(pill.closest('a')).toBeNull()
+    expect(pill.parentElement).toContainElement(screen.getByRole('link', { name: 'Perfil' }))
+    await userEvent.click(pill)
     expect(onClick).toHaveBeenCalled()
   })
 
-  it('on the free plan the avatar has no crown', () => {
+  it('on the free plan the avatar has no Plus pill', () => {
     renderPlus(false)
-    expect(document.querySelector('[data-plus-crown]')).toBeNull()
+    expect(document.querySelector('[data-plus-pill]')).toBeNull()
   })
 })
 

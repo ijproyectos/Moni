@@ -1,4 +1,4 @@
-import { compareMonths } from './monthComparison'
+import { compareMonths, compareMonthsFromDaily } from './monthComparison'
 import { makeTransaction } from './testing'
 
 const tx = (occurredOn: string, amountCents: number, extra = {}) =>
@@ -110,5 +110,29 @@ describe('compareMonths', () => {
       expect(result.currentCents).toBe(0)
       expect(result.previousCents).toBe(0)
     })
+  })
+})
+
+describe('compareMonthsFromDaily', () => {
+  const d = (day: string, expenseCents: number) => ({ day, expenseCents, incomeCents: 0 })
+
+  it('adds up the daily totals (shares included) up to the same day of the month in progress', () => {
+    const result = compareMonthsFromDaily(
+      [d('2026-11-03', 10_000), d('2026-11-09', 2_000), d('2026-11-20', 99_000)],
+      [d('2026-10-05', 4_000), d('2026-10-12', 7_000)],
+      '2026-11-01',
+      '2026-11-10',
+    )
+    expect(result.currentCents).toBe(12_000)
+    expect(result.previousCents).toBe(4_000)
+    expect(result.deltaPct).toBe(200)
+    expect(result.includesGroupShare).toBe(true)
+  })
+
+  it('compares a finished month whole and gives no percentage without a previous month', () => {
+    const result = compareMonthsFromDaily([d('2026-10-30', 5_000)], [], '2026-10-01', '2026-11-10')
+    expect(result.currentCents).toBe(5_000)
+    expect(result.previousCents).toBe(0)
+    expect(result.deltaPct).toBeNull()
   })
 })

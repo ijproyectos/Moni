@@ -170,6 +170,8 @@ function NewGroupSheet({ kind, onClose }: { kind: GroupKind; onClose: () => void
   const [upsell, setUpsell] = useState(false)
   const couple = kind === 'pareja'
   const partner = guests[0]
+  // Only people added during creation can be removed; the creator ("Vos") is always part of the group.
+  const removeGuest = (name: string) => setGuests((list) => list.filter((g) => g.name !== name))
 
   async function submit() {
     setError(null)
@@ -282,6 +284,7 @@ function NewGroupSheet({ kind, onClose }: { kind: GroupKind; onClose: () => void
                   <span className="rounded-full bg-tint-gold px-3 py-0.5 text-[13px] font-extrabold">
                     Sin cuenta
                   </span>
+                  <RemoveGuestButton name={partner.name} onRemove={() => removeGuest(partner.name)} />
                 </div>
               ) : (
                 <div className="flex items-center gap-3">
@@ -371,6 +374,7 @@ function NewGroupSheet({ kind, onClose }: { kind: GroupKind; onClose: () => void
                     <span className="rounded-full bg-tint-gold px-3 py-0.5 text-[13px] font-extrabold">
                       Sin cuenta
                     </span>
+                    <RemoveGuestButton name={g.name} onRemove={() => removeGuest(g.name)} />
                   </li>
                 ))}
               </ul>
@@ -404,6 +408,20 @@ function NewGroupSheet({ kind, onClose }: { kind: GroupKind; onClose: () => void
         </Button>
       </div>
     </BottomSheet>
+  )
+}
+
+/** Removes a person added during creation, before the group exists (44px target). */
+function RemoveGuestButton({ name, onRemove }: { name: string; onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Quitar a ${name}`}
+      onClick={onRemove}
+      className="flex size-11 shrink-0 items-center justify-center rounded-full bg-sand"
+    >
+      <X aria-hidden="true" className="size-5" />
+    </button>
   )
 }
 

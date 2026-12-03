@@ -37,14 +37,14 @@ function renderWith(list: unknown[]) {
 }
 
 describe('Medios de pago: derived balances on the tiles', () => {
-  it('captions cash, bank and wallet but not credit cards', () => {
+  it('captions cash and bank but not wallets or credit cards', () => {
     renderWith([
       makeAccount({ id: '1', name: 'Efectivo', kind: 'cash', balanceCents: 10_00 }),
       makeAccount({ id: '2', name: 'Santander', kind: 'bank', balanceCents: 10_00 }),
       makeAccount({ id: '3', name: 'Ualá', kind: 'wallet', balanceCents: 10_00 }),
       makeAccount({ id: '4', name: 'Visa', kind: 'credit_card', balanceCents: -10_00 }),
     ])
-    expect(screen.getAllByText('Según tus movimientos')).toHaveLength(3)
+    expect(screen.getAllByText('Según tus movimientos')).toHaveLength(2)
     expect(screen.queryByText('Revisá este saldo')).toBeNull()
   })
 
@@ -56,11 +56,15 @@ describe('Medios de pago: derived balances on the tiles', () => {
     expect(screen.getAllByText('Revisá este saldo')).toHaveLength(2)
   })
 
-  it('explains the Mercado Pago wallet on its tile only', () => {
+  it('shows no balance, caption, note or warning on wallet tiles', () => {
     renderWith([
-      makeAccount({ id: '1', name: 'Mercado Pago', kind: 'wallet', balanceCents: 10_00 }),
-      makeAccount({ id: '2', name: 'Ualá', kind: 'wallet', balanceCents: 10_00 }),
+      makeAccount({ id: '1', name: 'Mercado Pago', kind: 'wallet', balanceCents: 123_456_00 }),
+      makeAccount({ id: '2', name: 'Ualá', kind: 'wallet', balanceCents: -9_876_00 }),
     ])
-    expect(screen.getAllByText(/No es el saldo de tu cuenta de Mercado Pago/)).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Abrir Mercado Pago' })).toBeVisible()
+    expect(screen.queryByText('Según tus movimientos')).toBeNull()
+    expect(screen.queryByText('Revisá este saldo')).toBeNull()
+    expect(screen.queryByText(/No es el saldo de tu cuenta/)).toBeNull()
+    expect(document.body).not.toHaveTextContent(/123\.456|9\.876/)
   })
 })

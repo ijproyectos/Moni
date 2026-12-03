@@ -66,15 +66,14 @@ describe('AccountDetail: derived balance guidance', () => {
     expect(screen.queryByText(/Registraste más gastos/)).toBeNull()
   })
 
-  it('explains the Mercado Pago wallet, and only that one', () => {
-    const { unmount } = render(<></>)
-    unmount()
-    setup(makeAccount({ kind: 'wallet', name: 'Mercado Pago', balanceCents: 10_00 }))
-    expect(screen.getByText(/No es el saldo de tu cuenta de Mercado Pago/)).toBeVisible()
-  })
-
-  it('does not explain a non-Mercado Pago wallet that way', () => {
-    setup(makeAccount({ kind: 'wallet', name: 'Ualá', balanceCents: 10_00 }))
+  it('wallets show no balance, caption, warning or adjust action', () => {
+    setup(makeAccount({ kind: 'wallet', name: 'Mercado Pago', balanceCents: -123_456_00 }))
+    expect(screen.queryByText('Saldo')).toBeNull()
+    expect(screen.queryByText('Saldo actual')).toBeNull()
+    expect(screen.queryByText('Según tus movimientos')).toBeNull()
+    expect(screen.queryByText(/Registraste más gastos/)).toBeNull()
     expect(screen.queryByText(/No es el saldo de tu cuenta de Mercado Pago/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Ajustar/ })).toBeNull()
+    expect(document.body).not.toHaveTextContent(/123\.456/)
   })
 })

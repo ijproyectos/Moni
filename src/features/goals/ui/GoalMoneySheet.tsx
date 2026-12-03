@@ -78,7 +78,9 @@ export function GoalMoneySheet({
         <p className="text-[15px] leading-5 text-text-muted">
           {deposit ? (
             <>
-              Libre en {goal.accountName}: <strong className="text-ink">{formatArs(free)}</strong>
+              En {goal.accountName} tenés registrado{' '}
+              <strong className="text-ink">{formatArs(Math.max(0, account?.balanceCents ?? 0))}</strong> · libre para
+              ahorrar <strong className="text-ink">{formatArs(free)}</strong>
             </>
           ) : (
             <>
@@ -96,7 +98,7 @@ export function GoalMoneySheet({
             <span>
               {deposit
                 ? free > 0
-                  ? `En ${goal.accountName} te quedan ${formatArs(free)} libres: el resto ya está reservado para otras metas o no hay saldo.`
+                  ? `Te pasás por ${formatArs(amount - free)}: solo tenés ${formatArs(free)} libres en ${goal.accountName}. El resto ya está reservado o no hay saldo.`
                   : `${goal.accountName} no tiene dinero libre ahora: todo lo que hay ya está reservado o gastado.`
                 : `Esta meta tiene reservados ${formatArs(goal.reservedCents)}.`}
             </span>

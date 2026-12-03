@@ -37,6 +37,9 @@ const rows = [
   }),
 ]
 
+vi.mock('@/features/dashboard/api/useMonthSummary', () => ({
+  useMonthSummary: () => ({ data: undefined }),
+}))
 vi.mock('../api/useTransactions', () => ({
   useTransactions: (filters: unknown) => {
     useTransactionsSpy(filters)

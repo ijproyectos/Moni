@@ -23,6 +23,9 @@ import { CategoryChip } from '@/shared/ui/CategoryChip'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
 import { Avatar } from '@/shared/ui/kit'
+import { availableBalance, isCreditCard } from '@/features/accounts/domain/account'
+import { checkOverdraft, type OverdraftWarning } from '@/features/accounts/domain/overdraft'
+import { OverdraftSheet } from '@/features/accounts/ui/OverdraftSheet'
 import { SegmentedControl, type SegmentOption } from '@/shared/ui/SegmentedControl'
 import {
   memberLabel,
@@ -83,17 +86,33 @@ function methodOptions(
 ): readonly SegmentOption<UiMethod>[] {
   // "Según ingresos" still depends on a local-only setting; "Por monto" is stored with the group's records.
   const simulatedSplits = FEATURES.groupGuestsAndSimulatedSplits
+  const custom: SegmentOption<UiMethod>[] = [
+    { value: 'percent', label: 'Por porcentaje' },
+    ...(canStoreByAmount ? [{ value: 'amount' as const, label: 'Por monto' }] : []),
+  ]
   return kind === 'pareja'
     ? [
         { value: 'equal', label: '50/50' },
         ...(simulatedSplits ? [{ value: 'income' as const, label: 'Según ingresos' }] : []),
+        ...custom,
         { value: 'solo', label: 'Solo uno' },
       ]
-    : [
-        { value: 'equal', label: 'Iguales' },
-        { value: 'percent', label: 'Porcentaje' },
-        ...(canStoreByAmount ? [{ value: 'amount' as const, label: 'Montos' }] : []),
-      ]
+    : [{ value: 'equal', label: 'Partes iguales' }, ...custom]
+}
+
+/** Infers how an existing expense was split so editing starts on the right mode: equal when it matches the equal rule, else exact amounts. */
+function inferMethod(initial: LedgerExpense | undefined): UiMethod {
+  if (!initial || initial.payers.length !== 1) return 'equal'
+  const ids = initial.shares.map((s) => s.personId)
+  const equal = equalShares(initial.amountCents, ids, initial.payers[0]?.personId ?? '')
+  const same = initial.shares.every((s) => equal.find((e) => e.personId === s.personId)?.cents === s.cents)
+  return same ? 'equal' : 'amount'
+}
+
+/** "Faltan $X" / "Te pasás $X" / done, from the difference between the total and what is assigned. */
+function remainingText(diff: number, unit: (n: number) => string): string {
+  if (diff === 0) return 'Listo.'
+  return diff > 0 ? `Faltan ${unit(diff)}` : `Te pasás ${unit(-diff)}`
 }
 
 /** Mirrors the database: leftover cents go first to the payer, then by ascending id. */
@@ -174,7 +193,7 @@ export function SharedExpenseForm({
   const payerAccountId = watch('payerAccountId')
   const total = parseAmountInput(amountText ?? '') ?? 0
 
-  const [method, setMethod] = useState<UiMethod>('equal')
+  const [method, setMethod] = useState<UiMethod>(() => inferMethod(initial))
   const [selected, setSelected] = useState<string[]>(
     initial ? initial.shares.map((s) => s.personId) : allIds,
   )
@@ -184,7 +203,11 @@ export function SharedExpenseForm({
       ? Object.fromEntries(initial.payers.map((p) => [p.personId, formatAmountInput(p.cents)]))
       : {},
   )
-  const [amounts, setAmounts] = useState<Record<string, string>>({})
+  const [amounts, setAmounts] = useState<Record<string, string>>(() =>
+    initial && inferMethod(initial) === 'amount'
+      ? Object.fromEntries(initial.shares.map((x) => [x.personId, x.cents ? formatAmountInput(x.cents) : '']))
+      : {},
+  )
   const [details, setDetails] = useState(false)
   const [simError, setSimError] = useState<string | null>(null)
 
@@ -203,10 +226,37 @@ export function SharedExpenseForm({
   const payersTotal = payerList.reduce((s, p) => s + p.cents, 0)
   const iPay = payerList.some((p) => p.personId === meId)
 
-  // Only someone who paid can take the payment from their own account.
+  // Only someone who paid can take the payment from their own account. A preselected account (the person's
+  // default) comes back when they are the payer again, unless they already chose by hand.
+  const [accountTouched, setAccountTouched] = useState(false)
   useEffect(() => {
     if (!iPay) setValue('payerAccountId', null)
+    else if (!initial && !accountTouched && defaults?.payerAccountId) {
+      setValue('payerAccountId', defaults.payerAccountId)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [iPay, setValue])
+
+  // Create only: how much money the person has registered, and whether what they advance exceeds it.
+  // Wallet balances are never shown (they are derived), so a wallet gives no hint and no warning.
+  const chosenAccount = accounts.find((a) => a.id === payerAccountId)
+  const myPaidCents = payerList.find((p) => p.personId === meId)?.cents ?? 0
+  const balanceHint = (() => {
+    if (initial) return null
+    if (!chosenAccount) return `Tenés registrado ${formatArs(availableBalance(accounts))}`
+    if (chosenAccount.kind === 'wallet' || isCreditCard(chosenAccount)) return null
+    return `En ${chosenAccount.name} tenés ${formatArs(chosenAccount.balanceCents)}`
+  })()
+  const overdraft: OverdraftWarning | null =
+    !initial && iPay && chosenAccount && chosenAccount.kind !== 'wallet' && !isCreditCard(chosenAccount)
+      ? checkOverdraft({ balanceCents: chosenAccount.balanceCents, amountCents: myPaidCents })
+      : null
+  const [pendingSend, setPendingSend] = useState<(() => void) | null>(null)
+  /** Runs the save, or asks first when the payment leaves the chosen account in negative (never blocks). */
+  const guarded = (run: () => void) => {
+    if (overdraft) setPendingSend(() => run)
+    else run()
+  }
 
   const percentPreview = useMemo(
     () =>
@@ -265,9 +315,11 @@ export function SharedExpenseForm({
     setSimError(null)
     if (next === 'percent') setPercentsEqually(selected)
     if (next === 'amount') {
-      const eq = equalShares(total, selected, paidBy)
+      // Start from the current split (whatever the previous mode computed) so each share can be tweaked by hand.
+      const current = shares && shares.reduce((sum, x) => sum + x.cents, 0) === total ? shares : null
+      const seed = current ?? equalShares(total, selected, paidBy)
       setAmounts(
-        Object.fromEntries(eq.map((s) => [s.personId, s.cents ? formatAmountInput(s.cents) : ''])),
+        Object.fromEntries(seed.map((s) => [s.personId, s.cents ? formatAmountInput(s.cents) : ''])),
       )
     }
     if (next === 'solo') {
@@ -285,17 +337,20 @@ export function SharedExpenseForm({
     if (selected.length === 0) return setSimError('Elegí al menos una persona.')
     if (multiPayer && payersTotal !== total)
       return setSimError(`Lo que pagó cada uno tiene que sumar ${formatArs(total)}.`)
-    if (!shares || shares.reduce((s, x) => s + x.cents, 0) !== total)
+    const sharesSum = shares?.reduce((s, x) => s + x.cents, 0) ?? 0
+    if (!shares || sharesSum !== total)
       return setSimError(
         method === 'percent'
           ? 'Los porcentajes tienen que sumar 100.'
-          : `Las partes tienen que sumar ${formatArs(total)}.`,
+          : `${remainingText(total - sharesSum, formatArs)}: las partes tienen que sumar ${formatArs(total)}.`,
       )
-    onSubmitSimulated?.({
+    // A member with a zero share is intentionally excluded: only positive shares are stored.
+    const stored = shares.filter((x) => x.cents > 0)
+    guarded(() => onSubmitSimulated?.({
       description,
       amountCents: total,
       payers: payerList,
-      shares,
+      shares: stored,
       occurredOn: getValues('occurredOn'),
       templateSlug: getValues('templateSlug') ?? null,
       payerAccountId: getValues('payerAccountId') ?? null,
@@ -305,7 +360,7 @@ export function SharedExpenseForm({
           : method === 'percent'
             ? 'por %'
             : `entre ${selected.length}`,
-    })
+    }))
   }
 
   function submit(event: React.FormEvent) {
@@ -327,7 +382,7 @@ export function SharedExpenseForm({
     } else {
       setValue('splitMethod', method === 'percent' ? 'percent' : 'equal')
     }
-    void handleSubmit(onSubmit)()
+    void handleSubmit((values) => guarded(() => onSubmit(values)))()
   }
 
   const errorText =
@@ -371,6 +426,7 @@ export function SharedExpenseForm({
             {errors.amount.message}
           </p>
         )}
+        {balanceHint && <p className="text-[13px] font-semibold text-text-muted">{balanceHint}</p>}
         <input
           type="text"
           aria-label="Descripción"
@@ -571,14 +627,21 @@ export function SharedExpenseForm({
           text={
             percentPreview.percentTotalBp === 10000
               ? 'Suman 100%. Listo.'
-              : `Suman ${formatPercentTotal(percentPreview.percentTotalBp)}% de 100%`
+              : `Suman ${formatPercentTotal(percentPreview.percentTotalBp)}% de 100%. ${remainingText(
+                  10000 - percentPreview.percentTotalBp,
+                  (bp) => `${formatPercentTotal(bp)}%`,
+                )}`
           }
         />
       )}
       {method === 'amount' && !multiPayer && (
         <SumLine
           ok={amountsSum === total && total > 0}
-          text={`Suman ${formatArs(amountsSum)} de ${formatArs(total)}.${amountsSum === total && total > 0 ? ' Listo.' : ''}`}
+          text={
+            total <= 0
+              ? 'Ingresá el monto para repartirlo.'
+              : `Suman ${formatArs(amountsSum)} de ${formatArs(total)}. ${remainingText(total - amountsSum, formatArs)}`
+          }
         />
       )}
       {moniNote && (
@@ -650,7 +713,10 @@ export function SharedExpenseForm({
               <select
                 className={fieldClass}
                 value={payerAccountId ?? ''}
-                onChange={(event) => setValue('payerAccountId', event.target.value || null)}
+                onChange={(event) => {
+                  setAccountTouched(true)
+                  setValue('payerAccountId', event.target.value || null)
+                }}
               >
                 <option value="">Sin cuenta</option>
                 {accounts.map((a) => (
@@ -714,6 +780,19 @@ export function SharedExpenseForm({
           {isSubmitting ? 'Guardando…' : submitLabel}
         </button>
       </div>
+      {pendingSend && overdraft && chosenAccount && (
+        <OverdraftSheet
+          accountName={chosenAccount.name}
+          warning={overdraft}
+          isBusy={isSubmitting}
+          onCancel={() => setPendingSend(null)}
+          onContinue={() => {
+            const run = pendingSend
+            setPendingSend(null)
+            run()
+          }}
+        />
+      )}
     </form>
   )
 }

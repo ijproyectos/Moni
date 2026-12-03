@@ -1,5 +1,5 @@
 import type { Category } from '@/features/categories/domain/category'
-import { calendarDayTotals, filterTransactions, groupByDay, totalsOf } from './transactionQueries'
+import { calendarDayTotals, filterTransactions, groupByDay, totalsOf, withDailyExpense } from './transactionQueries'
 import { makeTransaction } from './testing'
 
 const comida: Category = {
@@ -106,5 +106,20 @@ describe('calendarDayTotals', () => {
 describe('totalsOf', () => {
   it('excludes voided and reserved kinds', () => {
     expect(totalsOf(list)).toEqual({ incomeCents: 50000, expenseCents: 3600 })
+  })
+})
+
+describe('withDailyExpense', () => {
+  it('takes each day expense from the summary (group share included) and keeps income', () => {
+    const base = calendarDayTotals([], '2026-10-15')
+    const first = base[0]
+    if (!first) throw new Error('no days')
+    const days = withDailyExpense([{ ...first, incomeCents: 500 }, ...base.slice(1)], [
+      { day: '2026-10-01', expenseCents: 3_000 },
+      { day: '2026-10-09', expenseCents: 1_000 },
+    ])
+    expect(days[0]).toMatchObject({ expenseCents: 3_000, incomeCents: 500 })
+    expect(days[8]?.expenseCents).toBe(1_000)
+    expect(days[1]?.expenseCents).toBe(0)
   })
 })

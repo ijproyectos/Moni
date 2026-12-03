@@ -1,5 +1,5 @@
 import { House } from 'lucide-react'
-import plusCrown from '@/assets/brand/corona_moni.svg'
+import { PlusPill } from '@/features/plus/ui/PlusPill'
 import type { ComponentType } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { cn } from './cn'
@@ -94,7 +94,7 @@ export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; 
         {NAV_ITEMS.map((item) => (
           <NavTab key={item.to} {...item} />
         ))}
-        {/* The crown is not inside the link (a button in a link is invalid): both share this box and the crown sits over the avatar. */}
+        {/* The Plus pill is not inside the link (a button in a link is invalid): both share this box and the pill sits over the avatar. */}
         <div className="relative aspect-square h-full shrink-0">
           <NavLink
             to="/perfil"
@@ -115,19 +115,13 @@ export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; 
               onClick={onCrownClick}
               aria-label="Moni Plus activo, ver beneficios"
               aria-haspopup="dialog"
-              data-plus-crown
+              data-plus-pill
               className={cn(
-                'absolute -top-[14px] left-1/2 z-10 flex h-[19px] w-[28px] -translate-x-1/2 items-end justify-center rounded-sm before:absolute before:-inset-x-3 before:-inset-y-2 before:content-[\'\']',
+                'absolute -top-[10px] left-1/2 z-10 -translate-x-1/2 rounded-full before:absolute before:-inset-x-3 before:-inset-y-2 before:content-[\'\']',
                 RING,
               )}
             >
-              <img
-                src={plusCrown}
-                alt=""
-                aria-hidden="true"
-                draggable={false}
-                className="h-[19px] w-[28px] drop-shadow-[0_1px_1px_rgba(90,60,0,0.35)]"
-              />
+              <PlusPill className="h-5 px-2 text-[10px] tracking-[0.06em]" />
             </button>
           )}
         </div>

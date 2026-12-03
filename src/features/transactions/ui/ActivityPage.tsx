@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import mascotAlert from '@/assets/mascot/expresion_atento.svg'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
 import { useMyGroups } from '@/features/groups/api/useGroups'
+import { useMonthSummary } from '@/features/dashboard/api/useMonthSummary'
 import { useTrips } from '@/features/trips/api/useTrips'
 import { useVoidInstallmentPlan } from '@/features/cards/api/useCards'
 import { ConfirmInstallment, type InstallmentToConfirm } from '@/features/cards/ui/ConfirmInstallment'
@@ -24,8 +25,8 @@ import { buildActivity, groupByCategory, type ActivityEntry } from '../domain/ac
 import type { ActivityPeriod } from '../domain/activityPeriod'
 import { loadActivityView, saveActivityView, type ActivityView } from '../domain/activityView'
 import type { EntryKind, Transaction } from '../domain/transaction'
-import { compareMonths } from '../domain/monthComparison'
-import { calendarDayTotals } from '../domain/transactionQueries'
+import { compareMonths, compareMonthsFromDaily } from '../domain/monthComparison'
+import { calendarDayTotals, withDailyExpense } from '../domain/transactionQueries'
 import { ActivityScreen } from './ActivityScreen'
 import { useMovementSheet } from './movementSheetContext'
 
@@ -108,22 +109,34 @@ export function ActivityPage() {
     ],
   )
   const groups = useMemo(() => groupByCategory(days, categoriesById), [days, categoriesById])
-  const calendarDays = useMemo(
-    () => calendarDayTotals(transactions.data ?? [], month, categoryId),
-    [transactions.data, month, categoryId],
-  )
+  // The month summaries (same source as Home) also count my share of group expenses; they are not split by category,
+  // so with a category filter the personal movements alone are shown.
+  const comparisonMonth = monthScoped ? month : latestMonth
+  const summary = useMonthSummary(month)
+  const comparisonSummary = useMonthSummary(comparisonMonth)
+  const previousSummary = useMonthSummary(shiftMonth(comparisonMonth, -1))
+  const calendarDays = useMemo(() => {
+    const personal = calendarDayTotals(transactions.data ?? [], month, categoryId)
+    return categoryId === null && summary.data ? withDailyExpense(personal, summary.data.daily) : personal
+  }, [transactions.data, month, categoryId, summary.data])
   // Spending (or income, when that filter is on) of the month against the previous one up to the same day.
-  const comparison = useMemo(
-    () =>
-      compareMonths(
-        transactions.data ?? [],
-        kind === 'income' ? 'income' : 'expense',
-        monthScoped ? month : latestMonth,
+  const comparison = useMemo(() => {
+    if (kind !== 'income' && categoryId === null && comparisonSummary.data && previousSummary.data) {
+      return compareMonthsFromDaily(
+        comparisonSummary.data.daily,
+        previousSummary.data.daily,
+        comparisonMonth,
         todayIso(),
-        categoryId,
-      ),
-    [transactions.data, kind, monthScoped, month, latestMonth, categoryId],
-  )
+      )
+    }
+    return compareMonths(
+      transactions.data ?? [],
+      kind === 'income' ? 'income' : 'expense',
+      comparisonMonth,
+      todayIso(),
+      categoryId,
+    )
+  }, [transactions.data, kind, comparisonMonth, categoryId, comparisonSummary.data, previousSummary.data])
 
   function changeView(next: ActivityView) {
     setView(next)

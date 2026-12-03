@@ -8,7 +8,7 @@ import type { LedgerExpense } from '../domain/ledger'
 import { SharedExpenseSheet } from './SharedExpenseSheet'
 
 vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
-  useDefaultAccountId: () => ({ defaultAccountId: null, isLoading: false }),
+  useDefaultAccountId: () => ({ defaultAccountId: state.defaultId, isLoading: false }),
   useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   createShared: vi.fn(),
   createGuest: vi.fn(),
   convert: vi.fn(),
+  defaultId: null as string | null,
 }))
 
 const member = (userId: string, displayName: string): GroupMember => ({
@@ -123,6 +124,7 @@ function setup(editing?: LedgerExpense) {
 
 beforeEach(() => {
   state.txs = []
+  state.defaultId = null
   state.createShared.mockReset().mockResolvedValue('new')
   state.createGuest.mockReset().mockResolvedValue('new')
   state.convert.mockReset().mockResolvedValue('tx')
@@ -259,5 +261,24 @@ describe('Pasar a gasto individual', () => {
     await user.click(screen.getByRole('button', { name: 'Pasar a gasto individual' }))
     await user.click(screen.getByRole('button', { name: /Cerrar|Volver/ }))
     expect(state.convert).not.toHaveBeenCalled()
+  })
+})
+
+describe('Cuenta de pago por defecto', () => {
+  it('a new expense starts on the default account, and the person can still pick "Sin cuenta"', async () => {
+    state.defaultId = ACCOUNT
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: /Fecha, categoría y cuenta/ }))
+    const select = screen.getByRole('combobox', { name: /Pagado desde/ })
+    expect(select).toHaveValue(ACCOUNT)
+    await user.selectOptions(select, '')
+    expect(select).toHaveValue('')
+  })
+
+  it('an edited expense without a stored payment does not get the default account', async () => {
+    state.defaultId = ACCOUNT
+    const { user } = setup(real())
+    await user.click(screen.getByRole('button', { name: /Fecha, categoría y cuenta/ }))
+    expect(screen.getByRole('combobox', { name: /Pagado desde/ })).toHaveValue('')
   })
 })

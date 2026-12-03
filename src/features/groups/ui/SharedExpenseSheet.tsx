@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react'
 import mascotAlert from '@/assets/mascot/expresion_atento.svg'
 import mascotGroup from '@/assets/mascot/personaje_gastos-en-grupo.svg'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
+import { isCreditCard } from '@/features/accounts/domain/account'
+import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { useAuth } from '@/features/auth/api/authContext'
 import { useCategoryTemplates } from '@/features/categories/api/useCategories'
 import { toUserMessage } from '@/shared/lib/errors'
@@ -43,6 +46,7 @@ export function SharedExpenseSheet({
   const membersQuery = useGroupMembers(groupId)
   const templatesQuery = useCategoryTemplates()
   const accountsQuery = useAccounts()
+  const { defaultAccountId, isLoading: defaultLoading } = useDefaultAccountId()
   const overlay = useGroupOverlay(groupId)
   const create = useCreateSharedExpense()
   const createGuest = useCreateGuestExpense()
@@ -64,6 +68,7 @@ export function SharedExpenseSheet({
   const isLoading =
     membersQuery.isLoading ||
     accountsQuery.isLoading ||
+    defaultLoading ||
     templatesQuery.isLoading ||
     Boolean(editing && transactionsQuery.isLoading)
   const loadFailed = membersQuery.isError || accountsQuery.isError || templatesQuery.isError
@@ -79,6 +84,14 @@ export function SharedExpenseSheet({
           : t.guestExpenseId === editing.id,
       )
     : undefined
+  // New expense: the person's default account (never archived or a credit card) saves the payment where the money left.
+  const defaultPayerAccountId =
+    pickDefaultAccountId({
+      defaultAccountId,
+      accounts: (accountsQuery.data ?? []).filter((a) => !isCreditCard(a)),
+      fallback: 'none',
+    }) || null
+  const fundingAccountId = funding && funding.source !== 'external' ? funding.accountId : null
   const iPaid =
     Boolean(editing) && editing?.payers.length === 1 && editing.payers[0]?.personId === user?.id
 
@@ -155,7 +168,9 @@ export function SharedExpenseSheet({
           onSubmitSimulated={(expense) => void submitSimulated(expense)}
           initial={editing}
           defaults={{
-            payerAccountId: paymentOf?.accountId ?? (funding && funding.source !== 'external' ? funding.accountId : null),
+            payerAccountId: editing
+              ? (paymentOf?.accountId ?? fundingAccountId)
+              : (fundingAccountId ?? defaultPayerAccountId),
             ...(booking && !editing
               ? { description: `Pago · ${booking.title}`, amount: booking.pendingCents > 0 ? formatAmountInput(booking.pendingCents) : '' }
               : {}),

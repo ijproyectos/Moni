@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { useSavings } from '@/features/goals/api/useSavings'
+import { formatArs } from '@/shared/lib/money'
 import { parseAmountInput } from '@/shared/lib/amountInput'
 import { toUserMessage } from '@/shared/lib/errors'
 import { todayIso } from '@/shared/lib/month'
@@ -11,6 +13,7 @@ import { FIELD_CLASS as fieldClass } from '@/shared/ui/fieldStyles'
 import { useToast } from '@/shared/ui/toastContext'
 import { useAhorros, useCreateAhorro } from '../api/useAhorros'
 import { useSecondaryCurrency } from '@/features/settings/api/useSecondaryCurrency'
+import { accountRoom, overSavingMessage, totalSavingsRoom } from '../domain/freeToSave'
 import { KIND_LABELS, visibleCurrencies, type AhorroCurrency, type AhorroKind } from '../domain/ahorros'
 
 const TITLES: Record<AhorroKind, string> = {
@@ -58,12 +61,22 @@ export function AhorroSheet({
   const usable = (accounts.data ?? []).filter(
     (a) => a.kind !== 'credit_card' && !a.archivedAt && (kind !== 'withdrawal' || reservedIn(a.id) > 0),
   )
+  const overview = useSavings().data
+  // Only pesos deposits are capped; with no room figure yet (loading or failed) nothing is shown or blocked.
+  const capped = currency === 'ARS' && kind === 'deposit'
+  const room = capped
+    ? accountId
+      ? accountRoom(overview, accountId)
+      : totalSavingsRoom(accounts.data, overview, entries)
+    : null
+  const overMessage = room && cents > 0 ? overSavingMessage(cents, room.freeCents) : null
   const canPickAccount = currency === 'ARS' && kind !== 'opening' && usable.length > 0
 
   async function save() {
     if (create.isPending) return
     setError(null)
     if (cents <= 0) return setError('Poné un importe.')
+    if (overMessage) return setError(overMessage)
     try {
       await create.mutateAsync({
         currency,
@@ -105,6 +118,18 @@ export function AhorroSheet({
           value={amountText}
           onChange={(e) => setAmountText(e.target.value)}
         />
+        {room && (
+          <p className="text-[15px] leading-5 text-text-muted">
+            {accountId ? 'En esta cuenta tenés' : 'Tenés'} registrado{' '}
+            <strong className="text-ink">{formatArs(room.registeredCents)}</strong> · libre para ahorrar{' '}
+            <strong className="text-ink">{formatArs(room.freeCents)}</strong>
+          </p>
+        )}
+        {overMessage && (
+          <p role="alert" className="text-sm text-expense">
+            {overMessage}
+          </p>
+        )}
         {canPickAccount && (
           <>
             <SectionLabel>{kind === 'deposit' ? 'Sale de la cuenta' : 'Vuelve a la cuenta'}</SectionLabel>
@@ -137,7 +162,7 @@ export function AhorroSheet({
             {error}
           </p>
         )}
-        <Button onClick={() => void save()} disabled={create.isPending}>
+        <Button onClick={() => void save()} disabled={create.isPending || overMessage !== null}>
           {create.isPending ? 'Guardando…' : kind === 'withdrawal' ? 'Retirar' : 'Guardar'}
         </Button>
         <p className="sr-only">{KIND_LABELS[kind]}</p>

@@ -218,6 +218,7 @@ function ComparisonCard({
       )}
       {!emptyCategory && (
         <p className="text-[12px] text-text-muted">
+          {comparison.includesGroupShare ? 'Incluye tu parte del gasto grupal. ' : ''}
           {inProgress ? 'Comparado al mismo día del mes' : 'Comparado con el mes completo anterior'}
         </p>
       )}

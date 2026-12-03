@@ -82,6 +82,12 @@ vi.mock('@/features/categories/api/useCategories', () => ({
     ],
   }),
 }))
+vi.mock('@/features/dashboard/api/useMonthSummary', () => ({
+  // Server daily totals: today has the 22.000 dinner plus 3.000 of the person's share of a group expense.
+  useMonthSummary: (month: string) => ({
+    data: { daily: month.slice(0, 7) === today.slice(0, 7) ? [{ day: today, expenseCents: 2_500_000, incomeCents: 0 }] : [] },
+  }),
+}))
 vi.mock('@/features/groups/api/useGroups', () => ({ useMyGroups: () => ({ data: [] }) }))
 vi.mock('@/features/trips/api/useTrips', () => ({ useTrips: () => ({ data: [{ id: 'trip1', name: 'Brasil' }] }) }))
 vi.mock('@/features/accounts/api/useAccounts', () => ({ useAccounts: () => ({ data: [] }) }))
@@ -170,7 +176,9 @@ describe('ActivityPage', () => {
   it('compares the spending of the month with the previous one', async () => {
     const user = setup()
     const card = screen.getByRole('region', { name: /^Gastos: .* contra/ })
-    expect(card).toHaveTextContent('$22.000')
+    // 22.000 of the dinner plus 3.000 of my share of a group expense, as Home counts it.
+    expect(card).toHaveTextContent('$25.000')
+    expect(card).toHaveTextContent('Incluye tu parte del gasto grupal')
     // Nothing spent the month before: no percentage is invented.
     expect(card).not.toHaveTextContent('%')
     expect(card).toHaveTextContent('Comparado al mismo día del mes')
