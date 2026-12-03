@@ -5,6 +5,7 @@ import {
   addsToBalance,
   isAdjustment,
   isOpening,
+  isSavingsMove,
   isScheduled,
   signedAmount,
   type EntryKind,
@@ -110,7 +111,7 @@ export function countEntries(days: readonly ActivityDay[]): number {
   return days.reduce((sum, d) => sum + d.entries.length, 0)
 }
 
-export type CategoryGroupType = 'category' | 'uncategorized' | 'opening' | 'adjustment' | 'transfer'
+export type CategoryGroupType = 'category' | 'uncategorized' | 'opening' | 'adjustment' | 'savings' | 'transfer'
 
 export interface CategoryGroup {
   /** Category id, or the bucket name for kinds without a category. Stable React key. */
@@ -132,6 +133,7 @@ const BUCKET_LABELS: Record<Exclude<CategoryGroupType, 'category'>, string> = {
   uncategorized: 'Sin categoría',
   opening: 'Saldo inicial',
   adjustment: 'Ajustes de saldo',
+  savings: 'Ahorro',
   transfer: 'Transferencias',
 }
 
@@ -143,6 +145,7 @@ function bucketOf(
   const { kind, categoryId } = entry.transaction
   if (isOpening(kind)) return { key: 'opening', type: 'opening', category: undefined }
   if (isAdjustment(kind)) return { key: 'adjustment', type: 'adjustment', category: undefined }
+  if (isSavingsMove(kind)) return { key: 'savings', type: 'savings', category: undefined }
   const category = categoryId ? categoriesById.get(categoryId) : undefined
   if (!category) return { key: 'uncategorized', type: 'uncategorized', category: undefined }
   return { key: category.id, type: 'category', category }

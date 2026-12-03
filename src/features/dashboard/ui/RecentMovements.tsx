@@ -256,7 +256,7 @@ export function RecentMovements({
                       cents={isIncome ? m.amountCents : -m.amountCents}
                       signed
                       className={
-                        isAdjustment(m.kind) || isOpening(m.kind)
+                        isAdjustment(m.kind) || isOpening(m.kind) || m.kind === 'savings_in'
                           ? 'text-[16px] font-bold text-ink'
                           : `text-[16px] font-bold ${isIncome ? 'text-income' : 'text-expense'}`
                       }

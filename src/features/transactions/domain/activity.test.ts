@@ -225,3 +225,20 @@ describe('scheduled installments in the activity', () => {
     expect(group?.totalCents).toBe(70_000_00)
   })
 })
+
+describe('savings movements in activity', () => {
+  const saved = makeTransaction({ id: 'so', kind: 'savings_out', categoryId: null, amountCents: 5000, occurredOn: '2026-10-10' })
+  const back = makeTransaction({ id: 'si', kind: 'savings_in', categoryId: null, amountCents: 2000, occurredOn: '2026-10-10' })
+  const filters: ActivityFilters = { search: '', kind: 'all', categoryId: null, day: null }
+
+  it('shows the day net with savings_out as minus and savings_in neutral for statistics', () => {
+    const days = buildActivity({ transactions: [saved, back], transfers: [], filters, categoriesById: categories, accountNamesById: new Map() })
+    expect(days[0]?.netCents).toBe(-5000)
+  })
+
+  it('groups them in an Ahorro bucket whose direction follows the balance (out minus in)', () => {
+    const days = buildActivity({ transactions: [saved, back], transfers: [], filters, categoriesById: categories, accountNamesById: new Map() })
+    const [group] = groupByCategory(days, categories)
+    expect(group).toMatchObject({ key: 'savings', type: 'savings', label: 'Ahorro', totalCents: 3000, direction: 'out', count: 2 })
+  })
+})

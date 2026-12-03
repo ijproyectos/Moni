@@ -1,7 +1,7 @@
 import { Minus, Plus } from 'lucide-react'
 import { useState } from 'react'
 import mascotAssistant from '@/assets/mascot/expresion_feliz.svg'
-import { toUserMessage } from '@/shared/lib/errors'
+import { savingsErrorMessage } from '@/features/ahorros/domain/savingsErrors'
 import { formatRelativeDay } from '@/shared/lib/dates'
 import { todayIso } from '@/shared/lib/month'
 import { Button } from '@/shared/ui/Button'
@@ -49,7 +49,7 @@ export function AhorrosPage() {
       toast.show('Movimiento eliminado')
       setPending(null)
     } catch (e) {
-      toast.show(toUserMessage(e), { tone: 'error' })
+      toast.show(savingsErrorMessage(e), { tone: 'error' })
       setPending(null)
     }
   }

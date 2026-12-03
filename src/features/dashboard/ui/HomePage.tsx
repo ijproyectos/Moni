@@ -11,7 +11,7 @@ import {
   useTransactions,
   useVoidTransaction,
 } from '@/features/transactions/api/useTransactions'
-import { groupKindLabel } from '@/features/transactions/domain/transaction'
+import { groupKindLabel, isSavingsMove } from '@/features/transactions/domain/transaction'
 import { MovementSummarySheet } from '@/features/transactions/ui/MovementSummarySheet'
 import { useMovementSheet } from '@/features/transactions/ui/movementSheetContext'
 import { toUserMessage } from '@/shared/lib/errors'
@@ -89,8 +89,8 @@ export function HomePage() {
         const t = find(m)
         return Boolean(t && (t.kind === 'expense' || t.kind === 'income') && !t.installmentPlanId)
       },
-      // Group records (expense, payment, collection) are changed from the group, where their rules and permissions live.
-      canVoid: (m) => Boolean(find(m)) && m.kind !== 'opening_in' && !groupKindLabel(m.kind),
+      // Savings movements are managed only from Ahorros y metas. Group records (expense, payment, collection) are changed from the group, where their rules and permissions live.
+      canVoid: (m) => Boolean(find(m)) && m.kind !== 'opening_in' && !groupKindLabel(m.kind) && !isSavingsMove(m.kind),
       isInstallment: (m) => Boolean(find(m)?.installmentPlanId),
       onEdit: (m) => {
         const t = find(m)

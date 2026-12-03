@@ -258,7 +258,8 @@ function categoryAmounts(summary: unknown): CategoryAmount[] {
   const out: CategoryAmount[] = []
   for (const row of Array.isArray(list) ? list : []) {
     const r = row as { category_id?: unknown; name?: unknown; amount?: unknown }
-    if (typeof r.category_id !== 'string') continue
+    // Money moved to savings is not spending: it must never be suggested as an unusual category to cut.
+    if (typeof r.category_id !== 'string' || r.category_id === 'savings:out') continue
     out.push({ category_id: r.category_id, category_name: cleanText(r.name), amount: money(r.amount) })
   }
   return out
@@ -333,11 +334,18 @@ async function gatherSnapshot(db: Db, today: string): Promise<SnapshotInput> {
       return { subscriptions, charges }
     }),
   ])
-  const currentRecord = current as { income?: unknown; expense?: unknown } | null
+  const currentRecord = current as { income?: unknown; expense?: unknown; savings_out?: unknown } | null
   return {
     today,
     incomeRows,
-    monthToDate: currentRecord === null ? null : { income: money(currentRecord.income), expense: money(currentRecord.expense) },
+    // Consumption: the summary's expense includes money moved to savings, which is not spent.
+    monthToDate:
+      currentRecord === null
+        ? null
+        : {
+            income: money(currentRecord.income),
+            expense: Math.max(0, money(money(currentRecord.expense) - money(currentRecord.savings_out))),
+          },
     categoryMonths: current === null || previous === null ? null : [...previous.map(categoryAmounts), categoryAmounts(current)],
     liquidBalance: cardData?.liquidBalance ?? null,
     debt: cardData === null || inst === null ? null : toDebtInputs(cardData.cards, inst),

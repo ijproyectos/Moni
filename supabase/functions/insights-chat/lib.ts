@@ -276,7 +276,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'get_period_summary',
     description:
-      'Totals of the user\'s own income, expenses and balance (ARS) between two dates (inclusive), plus the top expense categories and the biggest spending days. Includes the user\'s share of group expenses. Use it for "cuanto gaste / cobre / me quedo". Defaults: from the first day of the current month to today. Max range 400 days.',
+      'Totals of the user\'s own income, expenses and balance (ARS) between two dates (inclusive), plus the top expense categories and the biggest spending days. Includes the user\'s share of group expenses. `expense` INCLUDES money the user moved to savings (shown as the "Ahorro" category), which is reported separately in `savings_out`; consumption (what they actually spent) is expense minus savings_out. `savings_in` is money withdrawn from savings back to an account: it is NOT income. Use it for "cuanto gaste / cobre / me quedo". Defaults: from the first day of the current month to today. Max range 400 days.',
     input_schema: {
       type: 'object',
       properties: { from: DATE_PROP, to: DATE_PROP },
@@ -286,7 +286,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'list_transactions',
     description:
-      'Lists the user\'s individual income/expense movements (newest first, max 50) with optional filters. Does NOT include group share rows, transfers or settlements: use get_period_summary for totals and get_group_balances for groups. Returns total_matching so you can say when more exist; if truncated is true some rows were dropped to fit the size cap.',
+      'Lists the user\'s individual income/expense movements (newest first, max 50) with optional filters. Does NOT include group share rows, transfers, settlements or movements to/from savings (those only show in get_period_summary as savings_out / savings_in): use get_period_summary for totals and get_group_balances for groups. Returns total_matching so you can say when more exist; if truncated is true some rows were dropped to fit the size cap.',
     input_schema: {
       type: 'object',
       properties: {
@@ -361,7 +361,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'get_financial_snapshot',
     description:
-      'The user\'s current money picture, computed by code from their own data: estimated next payday with a confidence level (confidence none/low/medium/high from how many months of income it is based on), month-to-date income and expenses with the projected end-of-month total and savings, the liquid balance of non-card ARS accounts, the payday risk (severity none/watch/risk, daily pace so far, daily budget, projected shortfall), spending pace versus last month and the 3-month average, card and installment debt, small-expense (gasto hormiga) total and suggested actions with their potential monthly savings. Use it for "llego a fin de mes", "llego al día de cobro", "cómo vengo", and to get real balances before using the other planning tools. No input. Sections that could not be read are listed in `unavailable`. The interest cost of the debt is unknown (no rate is stored): never state one from this tool.',
+      'The user\'s current money picture, computed by code from their own data: estimated next payday with a confidence level (confidence none/low/medium/high from how many months of income it is based on), month-to-date income and expenses (consumption: money moved to savings is NOT counted as spent) with the projected end-of-month total and savings, the liquid balance of non-card ARS accounts, the payday risk (severity none/watch/risk, daily pace so far, daily budget, projected shortfall), spending pace versus last month and the 3-month average, card and installment debt, small-expense (gasto hormiga) total and suggested actions with their potential monthly savings. Use it for "llego a fin de mes", "llego al día de cobro", "cómo vengo", and to get real balances before using the other planning tools. No input. Sections that could not be read are listed in `unavailable`. The interest cost of the debt is unknown (no rate is stored): never state one from this tool.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -861,6 +861,9 @@ export function shapePeriodSummary(raw: unknown, from: string, to: string) {
     to,
     income: money(data.income),
     expense: money(data.expense),
+    // Part of `expense` that was moved to savings (absent in older responses = 0), and savings withdrawn back (never income).
+    savings_out: money(data.savings_out),
+    savings_in: money(data.savings_in),
     balance: money(data.balance),
     top_expense_categories: categories,
     biggest_spending_days: days,

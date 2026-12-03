@@ -13,6 +13,8 @@ export type TransactionKind =
   | 'adjustment_in'
   | 'adjustment_out'
   | 'opening_in'
+  | 'savings_out'
+  | 'savings_in'
 export type RowStatus = 'posted' | 'voided'
 /** Transactions also have 'scheduled': a later installment of a card plan, waiting to be confirmed (migration 20261226000000). */
 export type TransactionStatus = RowStatus | 'scheduled'

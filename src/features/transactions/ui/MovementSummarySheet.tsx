@@ -1,4 +1,4 @@
-import { Pencil, Trash2, Users } from 'lucide-react'
+import { Pencil, PiggyBank, Trash2, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import type { Category } from '@/features/categories/domain/category'
 import { useGroupLedger } from '@/features/groups/api/useGroupLedger'
@@ -8,7 +8,8 @@ import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
-import { addsToBalance, groupKindLabel, isAdjustment, isOpening, isSavingsFunded, type Transaction } from '../domain/transaction'
+import { addsToBalance, groupKindLabel, isAdjustment, isOpening, isSavingsFunded, isSavingsMove, type Transaction } from '../domain/transaction'
+import { SavingsManagedNote } from './SavingsManagedNote'
 
 interface MovementSummarySheetProps {
   transaction: Transaction
@@ -26,6 +27,8 @@ function typeLabel(kind: string): string {
   if (kind === 'income' || kind === 'opening_in') return kind === 'income' ? 'Ingreso' : 'Saldo inicial'
   if (kind === 'expense') return 'Gasto'
   if (kind === 'transfer_in' || kind === 'transfer_out') return 'Transferencia'
+  if (kind === 'savings_out') return 'Ahorro'
+  if (kind === 'savings_in') return 'Retiro de ahorro'
   if (kind === 'adjustment_in' || kind === 'adjustment_out') return 'Ajuste de saldo'
   return groupKindLabel(kind) ?? 'Movimiento'
 }
@@ -46,7 +49,8 @@ export function MovementSummarySheet({ transaction, category, accountName, group
       : (category?.name ?? null)
   const note = transaction.note?.trim() || null
   const title = note ?? groupLabel ?? categoryName ?? typeLabel(transaction.kind)
-  const Icon = getCategoryIcon(adjustment ? null : category?.icon)
+  const savingsMove = isSavingsMove(transaction.kind)
+  const Icon = savingsMove ? PiggyBank : getCategoryIcon(adjustment ? null : category?.icon)
   const editable = (transaction.kind === 'expense' || transaction.kind === 'income') && transaction.installmentPlanId === null && (transaction.accountId !== null || isSavingsFunded(transaction))
   const deletable = !isOpening(transaction.kind) && !groupLabel
   const groupId = transaction.groupId ?? null
@@ -75,7 +79,7 @@ export function MovementSummarySheet({ transaction, category, accountName, group
           <AmountDisplay
             cents={income ? transaction.amountCents : -transaction.amountCents}
             signed
-            className={cn('whitespace-nowrap text-[24px] font-extrabold tracking-[-0.02em]', income ? 'text-income' : 'text-ink')}
+            className={cn('whitespace-nowrap text-[24px] font-extrabold tracking-[-0.02em]', income && transaction.kind !== 'savings_in' ? 'text-income' : 'text-ink')}
           />
         </div>
 
@@ -87,6 +91,8 @@ export function MovementSummarySheet({ transaction, category, accountName, group
             </div>
           ))}
         </dl>
+
+        {savingsMove && <SavingsManagedNote onNavigate={onClose} />}
 
         {groupId && transaction.sharedExpenseId && <SharedBreakdown groupId={groupId} expenseId={transaction.sharedExpenseId} />}
 

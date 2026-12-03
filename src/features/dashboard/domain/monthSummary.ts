@@ -7,6 +7,10 @@ const cents = z.number().transform((value) => toCents(value))
 const rawSummarySchema = z.object({
   income: cents,
   expense: cents,
+  /** Money moved to savings this month; already INCLUDED in `expense`. Absent in older responses. */
+  savings_out: cents.optional().default(0),
+  /** Money withdrawn from savings back to an account; never income. */
+  savings_in: cents.optional().default(0),
   balance: cents,
   available_balance: cents,
   by_category: z.array(
@@ -27,7 +31,7 @@ const rawSummarySchema = z.object({
       amount: cents,
       occurred_on: z.string(),
       note: z.string().nullable(),
-      account_id: z.string(),
+      account_id: z.string().nullable(),
       account_name: z.string(),
       category_name: z.string().nullable(),
       category_color: z.string().nullable(),
@@ -45,12 +49,15 @@ export interface CategorySlice {
   percent: number
 }
 
+/** Virtual bucket for money moved to savings (counted as expense). It has no row in `categories`. */
+export const SAVINGS_OUT_CATEGORY_ID = 'savings:out'
+
 /**
  * Shares of group expenses come back as virtual categories (`template:<slug>`, `template:none`) that have
  * no row in `categories`: they render from the payload but cannot be used to filter or drill down.
  */
 export function isVirtualCategoryId(categoryId: string): boolean {
-  return categoryId.startsWith('template:')
+  return categoryId.startsWith('template:') || categoryId === SAVINGS_OUT_CATEGORY_ID
 }
 
 export interface DailyTotal {
@@ -76,7 +83,12 @@ export interface RecentMovement {
 
 export interface MonthSummary {
   incomeCents: Cents
+  /** Includes `savingsOutCents`. */
   expenseCents: Cents
+  /** Money moved to savings (part of expenseCents). Missing = 0. */
+  savingsOutCents?: Cents
+  /** Money withdrawn from savings back to an account (never income). Missing = 0. */
+  savingsInCents?: Cents
   balanceCents: Cents
   /** Sum of active ARS account balances, independent of the selected month. */
   availableBalanceCents: Cents
@@ -91,6 +103,8 @@ export function parseMonthSummary(payload: unknown): MonthSummary {
   return {
     incomeCents: raw.income,
     expenseCents: raw.expense,
+    savingsOutCents: raw.savings_out,
+    savingsInCents: raw.savings_in,
     balanceCents: raw.balance,
     availableBalanceCents: raw.available_balance,
     byCategory: raw.by_category.map((c) => ({

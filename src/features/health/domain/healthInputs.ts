@@ -9,7 +9,15 @@ import type { HealthMonthInput } from './healthScore'
 
 export interface MonthFigures {
   incomeCents: Cents
+  /** Gross expenses of the month, INCLUDING money moved to savings. */
   expenseCents: Cents
+  /** Part of `expenseCents` that was moved to savings (Ahorro). Missing = 0. */
+  savingsOutCents?: Cents
+}
+
+/** What the person consumed in the month: expenses without the money moved to savings (saving is not spending). */
+export function consumptionCents(figures: MonthFigures): Cents {
+  return Math.max(0, figures.expenseCents - (figures.savingsOutCents ?? 0))
 }
 
 export interface HealthSources {
@@ -42,17 +50,17 @@ export function budgetCompliance(budgets: readonly Pick<BudgetStatus, 'state'>[]
 }
 
 /**
- * Months of expenses the savings balance covers: balance / average monthly expense of the months that have expenses.
- * Null without savings records or without any expense to average; never below 0.
+ * Months of consumption the savings balance covers: balance / average monthly consumption (expenses without money moved
+ * to savings) of the months that have any. Null without savings records or without consumption to average; never below 0.
  */
 export function cushionMonths(
   balanceCents: Cents | null | undefined,
   summaries: readonly (MonthFigures | undefined)[],
 ): number | null {
   if (balanceCents === null || balanceCents === undefined) return null
-  const expenses = summaries.filter((s): s is MonthFigures => s !== undefined && s.expenseCents > 0)
-  if (expenses.length === 0) return null
-  const average = expenses.reduce((sum, s) => sum + s.expenseCents, 0) / expenses.length
+  const consumptions = summaries.flatMap((s) => (s ? [consumptionCents(s)] : [])).filter((c) => c > 0)
+  if (consumptions.length === 0) return null
+  const average = consumptions.reduce((sum, c) => sum + c, 0) / consumptions.length
   return Math.max(0, balanceCents) / average
 }
 
@@ -95,7 +103,8 @@ export function buildHealthInputs(src: HealthSources): HealthMonthInput[] {
     out.push({
       month,
       incomeCents: income,
-      expenseCents: figures.expenseCents,
+      // Consumption: the money moved to savings does not lower the month's margin.
+      expenseCents: consumptionCents(figures),
       installmentsCents: hasInstallments
         ? installmentRows.filter((r) => inMonth(r.closingOn, month)).reduce((s, r) => s + r.amountCents, 0)
         : null,

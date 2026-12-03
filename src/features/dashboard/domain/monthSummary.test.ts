@@ -43,4 +43,32 @@ describe('parseMonthSummary', () => {
     expect(isVirtualCategoryId('template:none')).toBe(true)
     expect(isVirtualCategoryId('0b6f4a52-0000-4000-8000-000000000000')).toBe(false)
   })
+
+  it('parses savings_out / savings_in and defaults them to 0 when absent', () => {
+    const base = { income: 0, expense: 5000, balance: 0, available_balance: 0, by_category: [], daily: [], recent: [] }
+    expect(parseMonthSummary(base)).toMatchObject({ savingsOutCents: 0, savingsInCents: 0 })
+    expect(parseMonthSummary({ ...base, savings_out: 1500.5, savings_in: 20 })).toMatchObject({
+      expenseCents: 500000,
+      savingsOutCents: 150050,
+      savingsInCents: 2000,
+    })
+  })
+
+  it('keeps the Ahorro bucket and accepts recent movements without an account', () => {
+    const summary = parseMonthSummary({
+      income: 0,
+      expense: 1000,
+      balance: 0,
+      available_balance: 0,
+      by_category: [{ category_id: 'savings:out', name: 'Ahorro', color: '#0EA5E9', icon: 'PiggyBank', amount: 1000, percent: 100 }],
+      daily: [],
+      recent: [{ id: 'r', kind: 'expense', amount: 10, occurred_on: '2026-10-01', note: null, account_id: null, account_name: 'Ahorros', category_name: null, category_color: null, category_icon: null }],
+    })
+    expect(summary.byCategory[0]).toMatchObject({ categoryId: 'savings:out', name: 'Ahorro', icon: 'PiggyBank' })
+    expect(summary.recent[0]?.accountId).toBeNull()
+  })
+
+  it('treats the savings bucket as non-navigable (virtual)', () => {
+    expect(isVirtualCategoryId('savings:out')).toBe(true)
+  })
 })

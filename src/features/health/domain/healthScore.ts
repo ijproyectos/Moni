@@ -5,7 +5,7 @@ import { SAVINGS_GOAL } from '@/shared/lib/savingsGoal'
 //
 // Formula (deterministic, documented here once):
 //   Five factors, each turned into a 0..100 sub-score and weighted:
-//     margen      (35)  margin = (income - expenses) / income (the month's margin, NOT recorded savings)           100 at >= 15%, linear down to 0 at <= 0%
+//     margen      (35)  margin = (income - consumption) / income (the month's margin, NOT recorded savings; money moved to savings is not consumption)           100 at >= 15%, linear down to 0 at <= 0%
 //     cuotas      (20)  installments / income                               100 at <= 20%, linear down to 0 at >= 50%
 //     fijos       (20)  fixed expenses + subscriptions / income             100 at <= 35%, linear down to 0 at >= 70%
 //     presupuesto (25)  share of the person's budgets not exceeded          100 at >= 80%, linear down to 0 at 0%
@@ -46,6 +46,7 @@ export interface HealthMonthInput {
   month: string
   /** Income to measure against; null/0 means the month has no income recorded. */
   incomeCents: Cents | null
+  /** Consumption of the month: expenses WITHOUT money moved to savings (see `consumptionCents`). */
   expenseCents: Cents
   /** Installments charged in the month; null when the person has no installment purchases at all. */
   installmentsCents: Cents | null

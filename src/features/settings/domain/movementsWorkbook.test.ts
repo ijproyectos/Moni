@@ -103,3 +103,19 @@ describe('parseMovementRows', () => {
     expect(result.rows[0]?.occurredOn).toBe('2026-11-10')
   })
 })
+
+describe('savings kinds in the export', () => {
+  it('labels them Ahorro and Retiro de ahorro', () => {
+    const row = (kind: 'savings_out' | 'savings_in') => ({
+      kind,
+      amountCents: 1000,
+      occurredOn: '2026-11-01' as const,
+      categoryId: null,
+      accountId: 'a',
+      note: null,
+    })
+    const rows = buildMovementRows([row('savings_out'), row('savings_in')], new Map(), new Map([['a', 'Banco']]))
+    expect(rows[1]?.[1]).toBe('Ahorro')
+    expect(rows[2]?.[1]).toBe('Retiro de ahorro')
+  })
+})

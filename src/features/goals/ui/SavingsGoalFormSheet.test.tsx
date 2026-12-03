@@ -92,8 +92,8 @@ describe('SavingsGoalFormSheet', () => {
     const options = within(select)
       .getAllByRole('option')
       .map((o) => o.textContent)
-    expect(options).toEqual(['Galicia · libre $120.000', 'Mercado Pago · libre $10.000'])
-    expect(screen.getByText(/no es un gasto ni una transferencia/)).toBeInTheDocument()
+    expect(options).toEqual(['Galicia · libre $120.000', 'Mercado Pago'])
+    expect(screen.getByText(/sale de tu cuenta y cuenta como egreso del mes/i)).toBeInTheDocument()
   })
 
   it('creates a goal with the minimum: name, target, account (everything else optional)', async () => {
@@ -121,10 +121,7 @@ describe('SavingsGoalFormSheet', () => {
   it('saves with an initial reserved amount, a target date, and another account', async () => {
     const { user } = setup()
     await fillBasics(user)
-    await user.selectOptions(
-      screen.getByLabelText('Cuenta de la meta'),
-      'Mercado Pago · libre $10.000',
-    )
+    await user.selectOptions(screen.getByLabelText('Cuenta de la meta'), 'Mercado Pago')
     await user.type(screen.getByLabelText('Monto inicial reservado'), '5000')
     await user.click(screen.getByRole('button', { name: '6 meses' }))
     await user.click(screen.getByRole('button', { name: 'Crear meta' }))
@@ -137,15 +134,11 @@ describe('SavingsGoalFormSheet', () => {
   it('an initial amount above the free money shows the free amount and corrects it with one tap', async () => {
     const { user } = setup()
     await fillBasics(user)
-    await user.selectOptions(
-      screen.getByLabelText('Cuenta de la meta'),
-      'Mercado Pago · libre $10.000',
-    )
-    await user.type(screen.getByLabelText('Monto inicial reservado'), '50000')
-    expect(screen.getByRole('alert')).toHaveTextContent('Mercado Pago tiene $10.000 libres')
+    await user.type(screen.getByLabelText('Monto inicial reservado'), '500000')
+    expect(screen.getByRole('alert')).toHaveTextContent('Galicia tiene $120.000 libres')
     expect(screen.getByRole('button', { name: 'Crear meta' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Usar $10.000' }))
-    expect(screen.getByLabelText('Monto inicial reservado')).toHaveValue('10.000')
+    await user.click(screen.getByRole('button', { name: 'Usar $120.000' }))
+    expect(screen.getByLabelText('Monto inicial reservado')).toHaveValue('120.000')
     expect(screen.getByRole('button', { name: 'Crear meta' })).toBeEnabled()
   })
 
@@ -233,7 +226,27 @@ describe('SavingsGoalFormSheet', () => {
     const { user } = setup()
     await fillBasics(user)
     await user.click(screen.getByRole('button', { name: 'Crear meta' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('No alcanza el dinero libre')
+    expect(await screen.findByRole('alert')).toHaveTextContent('no tiene dinero libre suficiente')
+  })
+
+  it.each([
+    ['account_required', 'Elegí de qué cuenta sale la plata'],
+    ['account_archived', 'Esa cuenta está archivada'],
+  ])('maps the %s error to a clear message', async (code, text) => {
+    create.mockRejectedValueOnce({ message: code })
+    const { user } = setup()
+    await fillBasics(user)
+    await user.click(screen.getByRole('button', { name: 'Crear meta' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+  })
+
+  it('a wallet shows no free figure and is not capped by the client (the server refuses)', async () => {
+    const { user } = setup()
+    await fillBasics(user)
+    await user.selectOptions(screen.getByLabelText('Cuenta de la meta'), 'Mercado Pago')
+    await user.type(screen.getByLabelText('Monto inicial reservado'), '500000')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Crear meta' })).toBeEnabled()
   })
 
   it('starts from what the installments calculator hands over', () => {

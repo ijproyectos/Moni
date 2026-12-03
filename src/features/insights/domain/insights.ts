@@ -1,4 +1,4 @@
-import type { CategorySlice } from '@/features/dashboard/domain/monthSummary'
+import { isVirtualCategoryId, type CategorySlice } from '@/features/dashboard/domain/monthSummary'
 import type { Subscription, SubscriptionCharge } from '@/features/subscriptions/domain/subscription'
 import type { Cents } from '@/shared/lib/money'
 import type { AntExpenses } from './ants'
@@ -101,7 +101,8 @@ export function unusualInsights(
 ): Insight[] {
   const out: Insight[] = []
   for (const slice of current) {
-    if (slice.categoryId.startsWith('template:')) continue
+    // Group-expense shares and money moved to savings are not categories the person chose to spend on.
+    if (isVirtualCategoryId(slice.categoryId)) continue
     const history = previousMonths
       .map((m) => m.find((c) => c.categoryId === slice.categoryId)?.amountCents ?? 0)
       .filter((c) => c > 0)

@@ -90,3 +90,18 @@ describe('MovementSummarySheet', () => {
     expect(screen.getAllByText('Ajuste de saldo').length).toBeGreaterThan(0)
   })
 })
+
+describe('MovementSummarySheet with savings movements', () => {
+  it.each([
+    ['savings_out', 'Ahorro'],
+    ['savings_in', 'Retiro de ahorro'],
+  ] as const)('%s is not editable or deletable and points to Ahorros y metas', (kind, label) => {
+    setup(tx({ kind, note: null, categoryId: null }))
+    const dialog = screen.getByRole('dialog', { name: 'Resumen del movimiento' })
+    expect(within(dialog).getAllByText(label).length).toBeGreaterThan(0)
+    expect(within(dialog).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument()
+    expect(within(dialog).getByText(/Se gestiona desde Ahorros y metas/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('link', { name: 'Ir a Ahorros y metas' })).toHaveAttribute('href', '/ahorros-y-metas')
+  })
+})

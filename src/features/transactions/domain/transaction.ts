@@ -116,10 +116,23 @@ export function countsInStatistics(tx: Pick<Transaction, 'kind' | 'status'>): bo
   return tx.status === 'posted' && (tx.kind === 'expense' || tx.kind === 'income')
 }
 
-/** Income positive, expense negative; 0 for anything that does not count in statistics. */
+/**
+ * How a movement counts in the totals that mirror the server summaries: posted expenses AND money moved to savings
+ * (`savings_out`, the "Ahorro" bucket) are expense; posted income is income; everything else (transfers, adjustments,
+ * `savings_in` withdrawals, group kinds, scheduled/voided) is neither. A savings withdrawal is never income.
+ */
+export function statisticsKind(tx: Pick<Transaction, 'kind' | 'status'>): EntryKind | null {
+  if (tx.status !== 'posted') return null
+  if (tx.kind === 'expense' || tx.kind === 'savings_out') return 'expense'
+  if (tx.kind === 'income') return 'income'
+  return null
+}
+
+/** Income positive, expense (savings included) negative; 0 for anything that is neither. */
 export function signedAmount(tx: Transaction): Cents {
-  if (!countsInStatistics(tx)) return 0
-  return tx.kind === 'income' ? tx.amountCents : -tx.amountCents
+  const kind = statisticsKind(tx)
+  if (kind === null) return 0
+  return kind === 'income' ? tx.amountCents : -tx.amountCents
 }
 
 /** Kinds that put money into the account; every other kind takes it out. Same rule as `account_balances`. */
@@ -128,8 +141,14 @@ export function addsToBalance(kind: string): boolean {
     kind === 'income' ||
     kind === 'settlement_in' ||
     kind === 'adjustment_in' ||
-    kind === 'opening_in'
+    kind === 'opening_in' ||
+    kind === 'savings_in'
   )
+}
+
+/** Money moved to / back from savings: managed only from Ahorros y metas, never edited or voided as a plain movement. */
+export function isSavingsMove(kind: string): boolean {
+  return kind === 'savings_out' || kind === 'savings_in'
 }
 
 /** Corrections of an account balance. They move the balance but are never income or expense. */
@@ -159,10 +178,12 @@ export function isConfirmable(
   return isScheduled(tx) && (tx.statementClosingOn ?? tx.occurredOn) <= today
 }
 
-/** What a group movement is, in words: the three kinds are told apart in Movimientos and Inicio. */
+/** What a group or savings movement is, in words: told apart in Movimientos and Inicio. Both families are managed away from the plain edit/void flows. */
 export function groupKindLabel(kind: string): string | null {
   if (kind === 'shared_payment') return 'Gasto grupal'
   if (kind === 'settlement_out') return 'Pago de deuda'
   if (kind === 'settlement_in') return 'Cobro de deuda'
+  if (kind === 'savings_out') return 'Ahorro'
+  if (kind === 'savings_in') return 'Retiro de ahorro'
   return null
 }

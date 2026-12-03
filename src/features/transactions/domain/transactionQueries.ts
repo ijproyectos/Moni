@@ -1,7 +1,7 @@
 import type { Category } from '@/features/categories/domain/category'
 import type { Cents } from '@/shared/lib/money'
 import { daysInMonth, monthStart, type IsoDate } from '@/shared/lib/month'
-import { countsInStatistics, signedAmount, type EntryKind, type Transaction } from './transaction'
+import { signedAmount, statisticsKind, type EntryKind, type Transaction } from './transaction'
 
 export interface TransactionFilters {
   /** Case- and accent-insensitive match on note or category name. */
@@ -30,7 +30,9 @@ export function filterTransactions(
   const search = filters.search ? normalize(filters.search) : ''
 
   return transactions.filter((tx) => {
-    if (filters.kind && tx.kind !== filters.kind) return false
+    // The expense view also lists money moved to savings (it is an expense, as in Home).
+    if (filters.kind && !(tx.kind === filters.kind || (filters.kind === 'expense' && tx.kind === 'savings_out')))
+      return false
     if (filters.accountId && tx.accountId !== filters.accountId) return false
     if (
       filters.categoryIds?.length &&
@@ -88,11 +90,12 @@ export function calendarDayTotals(
   }))
 
   for (const tx of transactions) {
-    if (!countsInStatistics(tx) || !tx.occurredOn.startsWith(prefix)) continue
+    const kind = statisticsKind(tx)
+    if (kind === null || !tx.occurredOn.startsWith(prefix)) continue
     if (categoryId !== null && tx.categoryId !== categoryId) continue
     const day = days[Number(tx.occurredOn.slice(8, 10)) - 1]
     if (!day) continue
-    if (tx.kind === 'expense') day.expenseCents += tx.amountCents
+    if (kind === 'expense') day.expenseCents += tx.amountCents
     else day.incomeCents += tx.amountCents
   }
   return days
@@ -117,9 +120,9 @@ export function totalsOf(transactions: readonly Transaction[]): {
   let incomeCents = 0
   let expenseCents = 0
   for (const tx of transactions) {
-    if (!countsInStatistics(tx)) continue
-    if (tx.kind === 'income') incomeCents += tx.amountCents
-    else expenseCents += tx.amountCents
+    const kind = statisticsKind(tx)
+    if (kind === 'income') incomeCents += tx.amountCents
+    else if (kind === 'expense') expenseCents += tx.amountCents
   }
   return { incomeCents, expenseCents }
 }

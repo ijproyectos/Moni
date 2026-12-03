@@ -2,7 +2,7 @@ import { MoniPiggy } from './MoniPiggy'
 import { BellRing, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { formatCompactDate, formatDayMonth, formatShortDate } from '@/shared/lib/dates'
-import { toUserMessage } from '@/shared/lib/errors'
+import { savingsErrorMessage } from '@/features/ahorros/domain/savingsErrors'
 import { formatArs } from '@/shared/lib/money'
 import { Button } from '@/shared/ui/Button'
 import { Archive, CircleCheck, Unlock } from 'lucide-react'
@@ -68,7 +68,7 @@ export function SavingsGoalDetail({
       await setStatus.mutateAsync({ id: goal.id, status, release })
       toast.show(done)
     } catch (e) {
-      toast.show(toUserMessage(e), { tone: 'error' })
+      toast.show(savingsErrorMessage(e), { tone: 'error' })
     }
     setDialog(null)
   }
@@ -81,7 +81,7 @@ export function SavingsGoalDetail({
       await voidMovement.mutateAsync(movement.id)
       toast.show('Movimiento anulado')
     } catch (e) {
-      toast.show(toUserMessage(e), { tone: 'error' })
+      toast.show(savingsErrorMessage(e), { tone: 'error' })
     }
   }
 
@@ -234,7 +234,7 @@ export function SavingsGoalDetail({
           </ul>
         )}
         <p className="mt-2 text-[13px] leading-4 text-text-muted">
-          Reservar o retirar no es un gasto ni un ingreso y no cambia el saldo de tu cuenta.
+          Lo que reservás sale de tu cuenta y cuenta como egreso del mes. Si lo retirás, vuelve a tu cuenta sin sumar como ingreso.
         </p>
       </Panel>
 
@@ -353,8 +353,7 @@ export function SavingsGoalDetail({
           ]}
         >
           <p>
-            Los {formatArs(reserved)} dejan de estar apartados y vuelven a figurar libres en{' '}
-            {goal.accountName}. No se mueve plata.
+            Los {formatArs(reserved)} vuelven a {goal.accountName} sin sumar como ingreso.
           </p>
         </DecisionSheet>
       )}
@@ -375,7 +374,7 @@ export function SavingsGoalDetail({
         >
           <p>
             {reserved > 0
-              ? `Tiene ${formatArs(reserved)} reservados. Al archivarla se liberan: una meta archivada no deja plata apartada. Queda todo el historial y la podés reactivar.`
+              ? `Tiene ${formatArs(reserved)} reservados. Al archivarla se liberan y vuelven a tu cuenta sin sumar como ingreso: una meta archivada no deja plata apartada. Queda todo el historial y la podés reactivar.`
               : 'La meta deja de aparecer entre las activas. Conservás todo el historial y la podés reactivar.'}
           </p>
         </DecisionSheet>
@@ -410,7 +409,7 @@ export function SavingsGoalDetail({
       })
       toast.show('Reserva liberada')
     } catch (e) {
-      toast.show(toUserMessage(e), { tone: 'error' })
+      toast.show(savingsErrorMessage(e), { tone: 'error' })
     }
   }
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/amountInput'
-import { toUserMessage } from '@/shared/lib/errors'
+import { savingsErrorMessage } from '@/features/ahorros/domain/savingsErrors'
 import { formatArs } from '@/shared/lib/money'
 import { AmountInput } from '@/shared/ui/AmountInput'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
@@ -11,9 +11,10 @@ import { useAddDeposit, useWithdrawReserve } from '../api/useSavings'
 import type { SavingsAccount, SavingsGoal } from '../domain/savings'
 
 /**
- * Add money to a goal or take it out. Both are reservations on paper: the account keeps its real balance and
- * nothing is spent, so neither shows up as an expense or an income. A deposit cannot exceed what is free in the
- * account; if it does, the free amount is shown and can be used with one tap.
+ * Add money to a goal or take it out. A deposit leaves the goal's account (it counts as the month's expense) and a
+ * withdrawal goes back to it without counting as income. A deposit cannot exceed what is free in the account (the
+ * figure the savings overview reports); if it does, the free amount is shown and can be used with one tap.
+ * Wallet balances are not shown by design, so a wallet has no figure and no client-side cap: the server refuses.
  */
 export function GoalMoneySheet({
   goal,
@@ -32,11 +33,14 @@ export function GoalMoneySheet({
   const requestKey = useRef(crypto.randomUUID())
   const saving = useRef(false)
   const deposit = mode === 'deposit'
+  const hideFigures = account?.kind === 'wallet'
   const free = Math.max(0, account?.freeCents ?? 0)
-  const max = deposit ? free : goal.reservedCents
+  const max = deposit ? (hideFigures ? Number.POSITIVE_INFINITY : free) : goal.reservedCents
   const [text, setText] = useState(
     deposit && goal.suggestedCents !== null
-      ? formatAmountInput(Math.min(goal.suggestedCents, free) || goal.suggestedCents)
+      ? formatAmountInput(
+          hideFigures ? goal.suggestedCents : Math.min(goal.suggestedCents, free) || goal.suggestedCents,
+        )
       : '',
   )
   const [error, setError] = useState<string | null>(null)
@@ -55,7 +59,7 @@ export function GoalMoneySheet({
       toast.show(deposit ? `Reservaste ${formatArs(amount)}` : `Liberaste ${formatArs(amount)}`)
       onClose()
     } catch (e) {
-      setError(toUserMessage(e))
+      setError(savingsErrorMessage(e))
       saving.current = false
       requestKey.current = crypto.randomUUID()
     }
@@ -77,11 +81,11 @@ export function GoalMoneySheet({
         />
         <p className="text-[15px] leading-5 text-text-muted">
           {deposit ? (
-            <>
-              En {goal.accountName} tenés registrado{' '}
-              <strong className="text-ink">{formatArs(Math.max(0, account?.balanceCents ?? 0))}</strong> · libre para
-              ahorrar <strong className="text-ink">{formatArs(free)}</strong>
-            </>
+            hideFigures ? null : (
+              <>
+                En {goal.accountName} tenés <strong className="text-ink">{formatArs(free)}</strong> libres
+              </>
+            )
           ) : (
             <>
               Reservado en esta meta:{' '}
@@ -116,9 +120,7 @@ export function GoalMoneySheet({
         )}
 
         <MoniSays>
-          {deposit
-            ? `reservar no es un gasto: ${goal.accountName} mantiene su saldo y este dinero queda apartado para la meta.`
-            : 'retirar solo libera la reserva. No mueve plata de tu cuenta ni cuenta como ingreso.'}
+          Sale de tu cuenta y cuenta como egreso del mes. Si lo retirás, vuelve a tu cuenta sin sumar como ingreso.
         </MoniSays>
         {error && (
           <p role="alert" className="text-center text-sm text-expense">

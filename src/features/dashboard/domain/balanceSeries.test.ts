@@ -140,3 +140,20 @@ describe('buildBalanceSeries', () => {
     expect(buildBalanceSeries({ ...reaches, truncated: { transactions: true } })).not.toBeNull()
   })
 })
+
+describe('buildBalanceSeries with savings movements', () => {
+  it('undoes savings_in (it added money) and savings_out (it took money) in the right direction', () => {
+    const series = buildBalanceSeries({
+      ...base,
+      currentCents: 1_000,
+      accounts: [acc('a')],
+      transactions: [
+        tx({ kind: 'savings_out', amountCents: 300, occurredOn: '2026-11-03' }),
+        tx({ kind: 'savings_in', amountCents: 500, occurredOn: '2026-11-01' }),
+      ],
+      days: 5,
+    })
+    // Same shape as the expense/income case above: out behaves like an expense, in like an income.
+    expect(series?.map((p) => p.cents)).toEqual([800, 1300, 1300, 1000, 1000])
+  })
+})

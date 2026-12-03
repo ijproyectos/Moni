@@ -50,9 +50,9 @@ function percentText(value: number): string {
   return `${Math.round(value * 100)}%`
 }
 
-/** The margin factor in plain words: what is left of the income, not money recorded as saved. */
+/** The margin factor in plain words: what is left of the income. Money moved to savings is not an expense here. */
 function marginHint(value: number): string {
-  return value >= 0 ? `Te sobró ${percentText(value)} de tus ingresos` : 'Gastaste más de lo que ingresó'
+  return value >= 0 ? `Te sobró ${percentText(value)} de tus ingresos (el ahorro no cuenta como gasto)` : 'Gastaste más de lo que ingresó'
 }
 
 /** The factor's measured value as text: months of expenses for the cushion, a percentage for the rest. */

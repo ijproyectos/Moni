@@ -134,6 +134,12 @@ describe('unusualInsights', () => {
       unusualInsights([slice('template:none', 900_000_00)], [[slice('template:none', 1_00)], [slice('template:none', 1_00)]], '2026-11-01'),
     ).toEqual([])
   })
+
+  it('never flags money moved to savings as unusual spending', () => {
+    expect(
+      unusualInsights([slice('savings:out', 900_000_00)], [[slice('savings:out', 1_00)], [slice('savings:out', 1_00)]], '2026-11-01'),
+    ).toEqual([])
+  })
 })
 
 describe('dismissals', () => {

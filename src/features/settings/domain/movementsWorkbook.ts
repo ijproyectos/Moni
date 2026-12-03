@@ -22,6 +22,8 @@ const KIND_LABELS: Record<TransactionKind, string> = {
   adjustment_in: 'Ajuste a favor',
   adjustment_out: 'Ajuste en contra',
   opening_in: 'Saldo inicial',
+  savings_out: 'Ahorro',
+  savings_in: 'Retiro de ahorro',
 }
 
 /** The only labels an imported row can turn back into a movement. */

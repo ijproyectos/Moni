@@ -64,6 +64,7 @@ import {
   serializeToolResult,
   stripMarkdown,
   shapeAnts,
+  shapePeriodSummary,
   shapeBudgets,
   shapeGoalsAndSavings,
   shapeGroupBalances,
@@ -1571,5 +1572,17 @@ describe('planning tools', () => {
       ] as const) await executeTool(db, name, args, { today: TODAY, userId: 'me' })
       expect(calls.filter((c) => /\.(insert|update|upsert|delete)\(/.test(c) || /rpc\.(save|delete)_assistant_memory/.test(c))).toEqual([])
     })
+  })
+})
+
+describe('shapePeriodSummary savings', () => {
+  it('reports savings_out / savings_in separately (default 0) and keeps expense as given', () => {
+    const base = { income: 100, expense: 80, balance: 20, by_category: [], daily: [] }
+    expect(shapePeriodSummary({ ...base, savings_out: 30, savings_in: 5 }, '2026-11-01', '2026-11-30')).toMatchObject({
+      expense: 80,
+      savings_out: 30,
+      savings_in: 5,
+    })
+    expect(shapePeriodSummary(base, '2026-11-01', '2026-11-30')).toMatchObject({ savings_out: 0, savings_in: 0 })
   })
 })

@@ -8,6 +8,8 @@ const cents = z.number().transform((value) => toCents(value))
 const rawPeriodSchema = z.object({
   income: cents,
   expense: cents,
+  savings_out: cents.optional().default(0),
+  savings_in: cents.optional().default(0),
   balance: cents,
   by_category: z.array(
     z.object({
@@ -24,7 +26,12 @@ const rawPeriodSchema = z.object({
 
 export interface PeriodSummary {
   incomeCents: Cents
+  /** Includes `savingsOutCents`. */
   expenseCents: Cents
+  /** Money moved to savings (part of expenseCents). Missing = 0. */
+  savingsOutCents?: Cents
+  /** Money withdrawn from savings back to an account (never income). Missing = 0. */
+  savingsInCents?: Cents
   balanceCents: Cents
   byCategory: CategorySlice[]
   /** Only days with activity. */
@@ -36,6 +43,8 @@ export function parsePeriodSummary(payload: unknown): PeriodSummary {
   return {
     incomeCents: raw.income,
     expenseCents: raw.expense,
+    savingsOutCents: raw.savings_out,
+    savingsInCents: raw.savings_in,
     balanceCents: raw.balance,
     byCategory: raw.by_category.map((c) => ({
       categoryId: c.category_id,

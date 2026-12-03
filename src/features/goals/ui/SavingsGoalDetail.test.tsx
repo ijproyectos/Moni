@@ -68,7 +68,7 @@ describe('SavingsGoalDetail', () => {
     expect(screen.getByText('-$10.000')).toBeInTheDocument()
     expect(screen.getByText(/anulado/)).toBeInTheDocument()
     expect(
-      screen.getByText(/no es un gasto ni un ingreso y no cambia el saldo/),
+      screen.getByText(/sale de tu cuenta y cuenta como egreso del mes/i),
     ).toBeInTheDocument()
   })
 
@@ -129,7 +129,7 @@ describe('SavingsGoalDetail', () => {
     const user = setup({ status: 'completed' })
     expect(screen.getByText('Meta completada')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Liberar los $30.000 reservados' }))
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('No se mueve plata')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('sin sumar como ingreso')
     await user.click(screen.getByRole('button', { name: 'Liberar' }))
     expect(withdraw).toHaveBeenCalledWith(
       expect.objectContaining({ goalId: 'g1', amountCents: 30_000_00 }),

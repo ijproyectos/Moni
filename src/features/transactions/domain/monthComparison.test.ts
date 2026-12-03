@@ -136,3 +136,15 @@ describe('compareMonthsFromDaily', () => {
     expect(result.deltaPct).toBeNull()
   })
 })
+
+describe('compareMonths with savings', () => {
+  it('counts savings_out as spending (like Home) and never savings_in as income', () => {
+    const rows = [
+      tx('2026-11-03', 1000),
+      tx('2026-11-04', 4000, { kind: 'savings_out', categoryId: null }),
+      tx('2026-11-05', 9000, { kind: 'savings_in', categoryId: null }),
+    ]
+    expect(compareMonths(rows, 'expense', '2026-11-01', '2026-11-10').currentCents).toBe(5000)
+    expect(compareMonths(rows, 'income', '2026-11-01', '2026-11-10').currentCents).toBe(0)
+  })
+})

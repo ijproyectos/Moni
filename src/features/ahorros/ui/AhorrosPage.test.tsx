@@ -80,13 +80,14 @@ describe('Ahorros', () => {
     expect(screen.getByRole('button', { name: 'Dólares' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('a withdrawal can only go back to an account that has savings reserved in it', async () => {
+  it('a withdrawal can go to any usable account, or to none', async () => {
     state.entries = [entry({ id: 'd', kind: 'deposit', amountCents: 30_000_00, accountId: 'a1' })]
     const user = setup()
     await user.click(screen.getByRole('button', { name: 'Retirar ahorro en pesos' }))
     const accounts = screen.getByRole('group', { name: 'Cuenta' })
     expect(within(accounts).getByRole('button', { name: 'Banco' })).toBeInTheDocument()
-    expect(within(accounts).queryByRole('button', { name: 'Efectivo' })).toBeNull()
+    expect(within(accounts).getByRole('button', { name: 'Efectivo' })).toBeInTheDocument()
+    expect(within(accounts).getByRole('button', { name: 'Ninguna' })).toBeInTheDocument()
   })
 
   it('adding offers every account (the server checks that the money is free)', async () => {
@@ -94,6 +95,28 @@ describe('Ahorros', () => {
     await user.click(screen.getByRole('button', { name: 'Agregar ahorro en pesos' }))
     const accounts = screen.getByRole('group', { name: 'Cuenta' })
     expect(within(accounts).getByRole('button', { name: 'Efectivo' })).toBeInTheDocument()
+  })
+
+  it('adding pesos requires an account (no "Ninguna") and offers "Lo que ya tenía" as the way to record existing savings', async () => {
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: 'Agregar ahorro en pesos' }))
+    const accounts = screen.getByRole('group', { name: 'Cuenta' })
+    expect(within(accounts).queryByRole('button', { name: 'Ninguna' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Lo que ya tenía' }))
+    expect(screen.queryByRole('group', { name: 'Cuenta' })).toBeNull()
+    expect(screen.getByText(/no sale de tus cuentas/)).toBeInTheDocument()
+  })
+
+  it('deleting a movement that would leave savings negative shows the clear message', async () => {
+    state.entries = [
+      entry({ id: 'a', currency: 'ARS', kind: 'opening', amountCents: 100_000_00 }),
+      entry({ id: 'c', currency: 'ARS', kind: 'deposit', amountCents: 50_000_00 }),
+    ]
+    state.voidEntry.mockRejectedValueOnce({ message: 'would_go_negative' })
+    const user = setup()
+    await user.click(screen.getByRole('button', { name: 'Eliminar aporte de $50.000' }))
+    await user.click(screen.getByRole('button', { name: 'Eliminar' }))
+    expect(await screen.findByText(/quedarían en negativo/)).toBeInTheDocument()
   })
 
   it('shows two cards, Pesos (ARS) and Dólares (USD), each with its balance, Agregar / Retirar and its own Historial', () => {

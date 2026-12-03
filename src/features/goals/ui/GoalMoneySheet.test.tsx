@@ -24,12 +24,10 @@ function setup(mode: 'deposit' | 'withdraw', goal = makeGoal(), account = makeSa
 describe('GoalMoneySheet', () => {
   beforeEach(() => [deposit, withdraw].forEach((f) => f.mockClear()))
 
-  it('reserves an amount and says it is not an expense', async () => {
+  it('reserves an amount and says it leaves the account as an expense', async () => {
     const { user, onClose } = setup('deposit')
-    expect(screen.getByText(/tenés registrado/)).toHaveTextContent(
-      'En Galicia tenés registrado $150.000 · libre para ahorrar $120.000',
-    )
-    expect(screen.getByText(/reservar no es un gasto/)).toBeInTheDocument()
+    expect(screen.getByText(/libres$/)).toHaveTextContent('En Galicia tenés $120.000 libres')
+    expect(screen.getByText(/cuenta como egreso del mes/)).toBeInTheDocument()
     await user.type(screen.getByLabelText('Monto a reservar'), '10000')
     await user.click(screen.getByRole('button', { name: /^Reservar/ }))
     await waitFor(() => expect(deposit).toHaveBeenCalledTimes(1))
@@ -78,6 +76,27 @@ describe('GoalMoneySheet', () => {
     expect(screen.queryByRole('button', { name: /^Usar/ })).toBeNull()
   })
 
+  it('a wallet shows no figure and is not capped by the client', async () => {
+    const { user } = setup('deposit', makeGoal(), makeSavingsAccount({ kind: 'wallet', freeCents: 1_000_00 }))
+    expect(screen.queryByText(/libres$/)).toBeNull()
+    await user.type(screen.getByLabelText('Monto a reservar'), '5000')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Reservar/ })).toBeEnabled()
+  })
+
+  it.each([
+    ['account_required', 'Elegí de qué cuenta sale la plata'],
+    ['account_archived', 'Esa cuenta está archivada'],
+    ['would_go_negative', 'quedarían en negativo'],
+    ['savings_movement_locked', 'no desde Actividad'],
+  ])('maps the %s error to a clear message', async (code, text) => {
+    deposit.mockRejectedValueOnce({ message: code })
+    const { user } = setup('deposit')
+    await user.type(screen.getByLabelText('Monto a reservar'), '1000')
+    await user.click(screen.getByRole('button', { name: /^Reservar/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+  })
+
   it('a double tap reserves once', async () => {
     const { user } = setup('deposit')
     await user.type(screen.getByLabelText('Monto a reservar'), '1000')
@@ -97,15 +116,15 @@ describe('GoalMoneySheet', () => {
     const { user } = setup('deposit')
     await user.type(screen.getByLabelText('Monto a reservar'), '1000')
     await user.click(screen.getByRole('button', { name: /^Reservar/ }))
-    expect(await screen.findByText(/No alcanza el dinero libre/)).toBeInTheDocument()
+    expect(await screen.findByText(/no tiene dinero libre suficiente/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^Reservar/ }))
     await waitFor(() => expect(deposit).toHaveBeenCalledTimes(2))
   })
 
-  it('withdraws up to what the goal has and explains that no money moves', async () => {
+  it('withdraws up to what the goal has and explains it goes back to the account', async () => {
     const { user } = setup('withdraw', makeGoal({ reservedCents: 30_000_00 }))
     expect(screen.getByText(/Reservado en esta meta:/)).toHaveTextContent('$30.000')
-    expect(screen.getByText(/retirar solo libera la reserva/)).toBeInTheDocument()
+    expect(screen.getByText(/vuelve a tu cuenta sin sumar como ingreso/)).toBeInTheDocument()
     await user.type(screen.getByLabelText('Monto a liberar'), '40000')
     expect(screen.getByRole('alert')).toHaveTextContent('reservados $30.000')
     await user.click(screen.getByRole('button', { name: 'Usar $30.000' }))

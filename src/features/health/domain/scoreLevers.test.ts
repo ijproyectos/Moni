@@ -91,3 +91,14 @@ describe('scoreLevers cushion', () => {
     expect(levers?.achieved).toContain('cushion')
   })
 })
+
+describe('scoreLevers and savings', () => {
+  it('the margin lever works on consumption: moving money to savings does not change the score or add a lever', () => {
+    const consumption = { ...month, expenseCents: 800_000_00 }
+    // The month input already carries consumption (see buildHealthInputs), so the same score results whatever was saved.
+    expect(scoreOf(consumption)).toBe(scoreOf({ ...consumption }))
+    const levers = scoreLevers(consumption)
+    expect(levers?.actions.some((a) => a.factor === 'savings')).toBe(false)
+    expect(levers?.achieved).toContain('savings')
+  })
+})

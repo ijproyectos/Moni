@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Pencil,
+  PiggyBank,
   Scale,
   Search,
   Trash2,
@@ -41,6 +42,7 @@ import {
   groupKindLabel,
   isAdjustment,
   isOpening,
+  isSavingsMove,
   isSavingsFunded,
   isConfirmable,
   isScheduled,
@@ -764,7 +766,9 @@ function TransactionRow({
     ? 'Saldo inicial'
     : adjustment
       ? 'Ajuste de saldo'
-      : (category?.name ?? 'Sin categoría')
+      : isSavingsMove(transaction.kind)
+        ? (groupKindLabel(transaction.kind) ?? 'Ahorro')
+        : (category?.name ?? 'Sin categoría')
   // Only expenses and incomes can be edited; an adjustment is undone by voiding it.
   const editable =
     (transaction.kind === 'expense' || transaction.kind === 'income') &&
@@ -781,7 +785,8 @@ function TransactionRow({
       : null
   const groupLabel = groupKindLabel(transaction.kind)
   const name = transaction.note?.trim() || (groupLabel ?? categoryName)
-  const Icon = adjustment ? Scale : getCategoryIcon(category?.icon)
+  const savingsMove = isSavingsMove(transaction.kind)
+  const Icon = adjustment ? Scale : savingsMove ? PiggyBank : getCategoryIcon(category?.icon)
   const day = formatRelativeDay(transaction.occurredOn, today)
   // The category goes in the detail line only when the title is something else (the note).
   // Group movements say what they are (gasto, pago o cobro de deuda), the group and the account used.
@@ -830,7 +835,8 @@ function TransactionRow({
           : undefined
       }
       actions={
-        opening
+        // Savings movements are managed only from Ahorros y metas: no swipe to void here.
+        opening || savingsMove
           ? []
           : [
               {
@@ -852,7 +858,7 @@ function TransactionRow({
             cents={isIncome ? transaction.amountCents : -transaction.amountCents}
             signed
             className={cn(
-              scheduled ? 'text-text-muted' : isIncome && !adjustment ? 'text-income' : 'text-ink',
+              scheduled ? 'text-text-muted' : isIncome && !adjustment && transaction.kind !== 'savings_in' ? 'text-income' : 'text-ink',
             )}
           />
         }

@@ -1,7 +1,10 @@
 import {
   addsToBalance,
   countsInStatistics,
+  groupKindLabel,
   isConfirmable,
+  isSavingsMove,
+  statisticsKind,
   isScheduled,
   signedAmount,
   transactionFormSchema,
@@ -106,5 +109,33 @@ describe('scheduled installments', () => {
     expect(isConfirmable(row, '2026-11-14')).toBe(false)
     expect(isConfirmable(row, '2026-11-15')).toBe(true)
     expect(isConfirmable({ ...row, status: 'posted' }, '2026-12-01')).toBe(false)
+  })
+})
+
+describe('savings movements', () => {
+  const out = makeTransaction({ kind: 'savings_out', amountCents: 5000 })
+  const back = makeTransaction({ kind: 'savings_in', amountCents: 3000 })
+
+  it('savings_in adds to the balance, savings_out takes from it', () => {
+    expect(addsToBalance('savings_in')).toBe(true)
+    expect(addsToBalance('savings_out')).toBe(false)
+  })
+
+  it('knows its kinds and labels them', () => {
+    expect(isSavingsMove('savings_out')).toBe(true)
+    expect(isSavingsMove('savings_in')).toBe(true)
+    expect(isSavingsMove('expense')).toBe(false)
+    expect(groupKindLabel('savings_out')).toBe('Ahorro')
+    expect(groupKindLabel('savings_in')).toBe('Retiro de ahorro')
+  })
+
+  it('never counts as plain statistics, but savings_out is expense and savings_in is not income', () => {
+    expect(countsInStatistics(out)).toBe(false)
+    expect(countsInStatistics(back)).toBe(false)
+    expect(statisticsKind(out)).toBe('expense')
+    expect(statisticsKind(back)).toBeNull()
+    expect(statisticsKind({ ...out, status: 'voided' })).toBeNull()
+    expect(signedAmount(out)).toBe(-5000)
+    expect(signedAmount(back)).toBe(0)
   })
 })

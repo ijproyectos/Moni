@@ -1,7 +1,7 @@
 import type { Cents } from '@/shared/lib/money'
 import { daysInMonth, monthStart, shiftMonth, type IsoDate } from '@/shared/lib/month'
 import type { DailyTotal } from '@/features/dashboard/domain/monthSummary'
-import { countsInStatistics, type EntryKind, type Transaction } from './transaction'
+import { statisticsKind, type EntryKind, type Transaction } from './transaction'
 
 export interface MonthComparison {
   kind: EntryKind
@@ -25,7 +25,7 @@ function sumUpTo(
   const prefix = month.slice(0, 7)
   let total = 0
   for (const tx of transactions) {
-    if (!countsInStatistics(tx) || tx.kind !== kind || !tx.occurredOn.startsWith(prefix)) continue
+    if (statisticsKind(tx) !== kind || !tx.occurredOn.startsWith(prefix)) continue
     if (categoryId !== null && tx.categoryId !== categoryId) continue
     if (Number(tx.occurredOn.slice(8, 10)) <= lastDay) total += tx.amountCents
   }

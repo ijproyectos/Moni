@@ -69,7 +69,13 @@ export function useFinancialHealth(): FinancialHealth {
     const inputs = buildHealthInputs({
       months,
       summaries: summaries.map((q) =>
-        q.data ? { incomeCents: q.data.incomeCents, expenseCents: q.data.expenseCents } : undefined,
+        q.data
+          ? {
+              incomeCents: q.data.incomeCents,
+              expenseCents: q.data.expenseCents,
+              savingsOutCents: q.data.savingsOutCents ?? 0,
+            }
+          : undefined,
       ),
       installments: installments.installments,
       fixedPayments: fixed.data?.payments ?? [],

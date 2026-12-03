@@ -5,7 +5,7 @@ import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
 import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/amountInput'
 import { formatCompactDate } from '@/shared/lib/dates'
-import { toUserMessage } from '@/shared/lib/errors'
+import { savingsErrorMessage } from '@/features/ahorros/domain/savingsErrors'
 import { formatArs } from '@/shared/lib/money'
 import {
   addDays,
@@ -54,8 +54,8 @@ function defaultFirstDate(frequency: GoalFrequency, today: IsoDate): IsoDate {
 }
 
 /**
- * Nueva meta / Editar meta. A goal reserves money that already is in one of the person's accounts: it never
- * spends or moves it. Reminders are optional, and so is the suggested amount per contribution.
+ * Nueva meta / Editar meta. A goal sets money aside from one of the person's accounts: what is reserved leaves it (an expense of the month)
+ * and comes back, without counting as income, when released. Reminders are optional, and so is the suggested amount per contribution.
  */
 export function SavingsGoalFormSheet({
   goal,
@@ -131,7 +131,8 @@ export function SavingsGoalFormSheet({
   const suggested = parseAmountInput(suggestedText) ?? 0
   // Money already reserved by this goal is not "free" for itself when it stays in the same account.
   const freeCents = account ? Math.max(0, account.freeCents) : 0
-  const initialTooMuch = !editing && initial > freeCents
+  // Wallet balances are not shown, so a wallet has no client-side cap: the server refuses.
+  const initialTooMuch = !editing && account?.kind !== 'wallet' && initial > freeCents
   const targetDate: IsoDate | null =
     horizon === 'none' ? null : horizon === 'date' ? date : addMonths(today, horizon)
   const remindOn = remind && frequency !== 'free'
@@ -192,7 +193,7 @@ export function SavingsGoalFormSheet({
       toast.show(goal ? 'Meta actualizada' : 'Meta creada')
       onClose()
     } catch (e) {
-      setError(toUserMessage(e))
+      setError(savingsErrorMessage(e))
       saving.current = false
     }
   }
@@ -259,18 +260,18 @@ export function SavingsGoalFormSheet({
           >
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} · libre {formatArs(Math.max(0, a.freeCents))}
+                {a.kind === 'wallet' ? a.name : `${a.name} · libre ${formatArs(Math.max(0, a.freeCents))}`}
               </option>
             ))}
           </select>
         )}
         <p className="text-[14px] leading-5 text-text-muted">
-          La plata sigue en tu cuenta: la meta solo la aparta, no es un gasto ni una transferencia.
+          Lo que reservás sale de tu cuenta y cuenta como egreso del mes. Si lo retirás, vuelve a tu cuenta sin sumar como ingreso.
         </p>
 
         {!editing && (
           <>
-            <SectionLabel className="mt-1">¿Ya apartás algo hoy? (opcional)</SectionLabel>
+            <SectionLabel className="mt-1">¿Cuánto reservás ahora? (opcional)</SectionLabel>
             <AmountInput
               scale="md"
               aria-label="Monto inicial reservado"

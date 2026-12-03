@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, Pencil, Trash2 } from 'lucide-react'
+import { Check, ChevronLeft, Pencil, PiggyBank, Trash2 } from 'lucide-react'
 import mascotAnalyst from '@/assets/mascot/expresion_analista.svg'
 import type { Category } from '@/features/categories/domain/category'
 import { formatDayMonth, formatLongDay, formatRelativeDay } from '@/shared/lib/dates'
@@ -10,12 +10,15 @@ import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
+import { SavingsManagedNote } from './SavingsManagedNote'
 import { categoryWeekInsight } from '../domain/movementInsight'
 import {
   addsToBalance,
   isAdjustment,
   isConfirmable,
   isOpening,
+  isSavingsMove,
+  groupKindLabel,
   isScheduled,
   isSavingsFunded,
   type Transaction,
@@ -75,14 +78,17 @@ export function MovementDetail({
   const today = todayIso()
   const income = addsToBalance(transaction.kind)
   const adjustment = isAdjustment(transaction.kind) || isOpening(transaction.kind)
+  const savingsMove = isSavingsMove(transaction.kind)
   const categoryName = isOpening(transaction.kind)
     ? 'Saldo inicial'
     : adjustment
       ? 'Ajuste de saldo'
-      : (category?.name ?? 'Sin categoría')
+      : savingsMove
+        ? (groupKindLabel(transaction.kind) ?? 'Ahorro')
+        : (category?.name ?? 'Sin categoría')
   const name = transaction.note?.trim() || categoryName
   const time = timeOf(transaction)
-  const Icon = getCategoryIcon(adjustment ? null : category?.icon)
+  const Icon = (savingsMove ? PiggyBank : getCategoryIcon(adjustment ? null : category?.icon))
   const editable =
     (transaction.kind === 'expense' || transaction.kind === 'income') &&
     transaction.installmentPlanId === null
@@ -178,7 +184,9 @@ export function MovementDetail({
           </div>
         )}
 
-        {!isOpening(transaction.kind) && (
+        {savingsMove && <SavingsManagedNote onNavigate={onClose} />}
+
+        {!isOpening(transaction.kind) && !savingsMove && (
           <div className="mt-auto flex flex-col gap-2 pt-2">
             {confirmable && onConfirm && (
               <button
