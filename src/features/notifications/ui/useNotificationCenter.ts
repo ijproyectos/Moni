@@ -38,14 +38,24 @@ export function useCenterPrefs() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const query = useQuery({ queryKey: centerKeys.prefs(user?.id), enabled: Boolean(user), queryFn: getCenterPrefs, retry: false })
-  const save = useMutation({
-    mutationFn: (prefs: CenterPrefs) => setCenterPrefs(prefs),
-    onMutate: async (prefs) => {
-      queryClient.setQueryData(centerKeys.prefs(user?.id), prefs)
+  const key = centerKeys.prefs(user?.id)
+  // Optimistic: the switch moves at once; if the save fails the previous value comes back.
+  const optimistic = {
+    onMutate: async (prefs: CenterPrefs) => {
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<CenterPrefs>(key)
+      queryClient.setQueryData(key, prefs)
+      return { previous }
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: centerKeys.prefs(user?.id) }),
-  })
-  return { prefs: query.data, isAvailable: query.isSuccess, save }
+    onError: (_e: unknown, _prefs: CenterPrefs, context?: { previous?: CenterPrefs }) => {
+      if (context?.previous) queryClient.setQueryData(key, context.previous)
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+  }
+  const save = useMutation({ mutationFn: (prefs: CenterPrefs) => setCenterPrefs(prefs), ...optimistic })
+  /** Same as `save`, but also sends the Mercado Pago switch (only that switch does). */
+  const saveMpImport = useMutation({ mutationFn: (prefs: CenterPrefs) => setCenterPrefs(prefs, { sendMpImportPush: true }), ...optimistic })
+  return { prefs: query.data, isAvailable: query.isSuccess, save, saveMpImport }
 }
 
 /**

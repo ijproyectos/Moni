@@ -6,9 +6,11 @@ export interface CenterPrefs {
   paymentsDue: boolean
   priceChanges: boolean
   budgets: boolean
+  /** Push when a Mercado Pago expense is registered (only between 8 and 23, decided by the server). */
+  mpImportPush: boolean
 }
 
-export const DEFAULT_CENTER_PREFS: CenterPrefs = { expenseAddedPush: true, paymentsDue: true, priceChanges: true, budgets: true }
+export const DEFAULT_CENTER_PREFS: CenterPrefs = { expenseAddedPush: true, paymentsDue: true, priceChanges: true, budgets: true, mpImportPush: true }
 
 /** PostgREST / Postgres answer these when the notices migration has not been applied yet. */
 export function isCenterNotEnabled(error: unknown): boolean {
@@ -81,26 +83,32 @@ export async function markNoticeRead(id: string): Promise<void> {
   if (error) throw error
 }
 
+/** Reads a `get_my_notice_prefs_extra()` row. A missing `mp_import_push` (older server) counts as on. */
+export function parseCenterPrefs(row: Record<string, unknown> | null | undefined): CenterPrefs {
+  if (!row) return DEFAULT_CENTER_PREFS
+  return {
+    expenseAddedPush: row.expense_added_push === true,
+    paymentsDue: row.center_payments_due === true,
+    priceChanges: row.center_price_changes === true,
+    budgets: row.center_budgets === true,
+    mpImportPush: row.mp_import_push !== false,
+  }
+}
+
 export async function getCenterPrefs(): Promise<CenterPrefs> {
   const { data, error } = await getSupabase().rpc('get_my_notice_prefs_extra')
   if (error) throw error
-  const row = data?.[0]
-  return row
-    ? {
-        expenseAddedPush: row.expense_added_push,
-        paymentsDue: row.center_payments_due,
-        priceChanges: row.center_price_changes,
-        budgets: row.center_budgets,
-      }
-    : DEFAULT_CENTER_PREFS
+  return parseCenterPrefs(data?.[0])
 }
 
-export async function setCenterPrefs(prefs: CenterPrefs): Promise<void> {
+/** `mpImportPush` is sent only when given (the person toggled that switch); otherwise the server keeps its value. */
+export async function setCenterPrefs(prefs: CenterPrefs, options: { sendMpImportPush?: boolean } = {}): Promise<void> {
   const { error } = await getSupabase().rpc('set_notice_prefs_extra', {
     p_expense_added_push: prefs.expenseAddedPush,
     p_center_payments_due: prefs.paymentsDue,
     p_center_price_changes: prefs.priceChanges,
     p_center_budgets: prefs.budgets,
+    ...(options.sendMpImportPush ? { p_mp_import_push: prefs.mpImportPush } : {}),
   })
   if (error) throw error
 }

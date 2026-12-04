@@ -9,6 +9,7 @@ import { usePlanAccess } from '@/features/plus/api/usePlanAccess'
 import type { PlusFeature } from '@/features/plus/domain/entitlements'
 import { PlusPromoDialog } from '@/features/plus/ui/PlusPromoDialog'
 import { PlusTag } from '@/features/plus/ui/PlusTag'
+import { useMpConnection } from '@/features/mpImport/api/useMpImport'
 import { useCenterPrefs } from '@/features/notifications/ui/useNotificationCenter'
 import type { CenterPrefs } from '@/features/notifications/api/centerRepository'
 import { GroupLabel, ProfileGroup } from './ProfilePage'
@@ -22,11 +23,19 @@ export function GroupNoticePrefs() {
   const prefs = useNoticePrefs()
   const save = useSetNoticePrefs()
   const center = useCenterPrefs()
+  const mpConnection = useMpConnection()
   const access = usePlanAccess()
   const [promo, setPromo] = useState<PlusFeature | null>(null)
   if (!prefs.data) return null
   const current = prefs.data
   const extra = center.prefs
+
+  const mpLinked = Boolean(mpConnection.data) && mpConnection.data?.status !== 'unlinked'
+
+  function changeMpImport(v: boolean) {
+    if (!extra) return
+    center.saveMpImport.mutate({ ...extra, mpImportPush: v }, { onError: (e) => toast.show(toUserMessage(e), { tone: 'error' }) })
+  }
 
   function changeExtra(patch: Partial<CenterPrefs>) {
     if (!extra) return
@@ -75,6 +84,13 @@ export function GroupNoticePrefs() {
             badge={<PlusTag />}
             subtitle="Cuando alguien carga un gasto compartido con vos"
             trailing={<Toggle label="Gastos en los que te incluyen" {...premium('smart_notices', extra.expenseAddedPush, (v) => changeExtra({ expenseAddedPush: v }))} />}
+          />
+        )}
+        {extra && mpLinked && (
+          <SettingRow
+            title="Avisos de gastos de Mercado Pago"
+            subtitle="Te avisamos cuando registremos un gasto hecho con Mercado Pago. Solo entre las 8 y las 23."
+            trailing={<Toggle label="Avisos de gastos de Mercado Pago" checked={extra.mpImportPush} onChange={changeMpImport} />}
           />
         )}
         <SettingRow

@@ -996,6 +996,7 @@ export interface Database {
           center_payments_due: boolean
           center_price_changes: boolean
           center_budgets: boolean
+          mp_import_push?: boolean
         }[]
       }
       set_notice_prefs_extra: {
@@ -1004,6 +1005,7 @@ export interface Database {
           p_center_payments_due: boolean
           p_center_price_changes: boolean
           p_center_budgets: boolean
+          p_mp_import_push?: boolean | null
         }
         Returns: undefined
       }
