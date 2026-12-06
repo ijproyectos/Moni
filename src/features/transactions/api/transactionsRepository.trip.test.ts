@@ -1,4 +1,4 @@
-import { createTransaction, updateTransaction } from './transactionsRepository'
+import { createTransaction, linkTransactionToTrip, updateTransaction } from './transactionsRepository'
 
 const sb = vi.hoisted(() => {
   const calls: { method: string; args: unknown[] }[] = []
@@ -51,5 +51,14 @@ describe('trip link of a movement', () => {
     sb.calls.length = 0
     await updateTransaction('e1', values)
     expect(payload('update')).not.toHaveProperty('trip_id')
+  })
+})
+
+describe('linkTransactionToTrip', () => {
+  it('sends ONLY trip_id (amount and account stay locked for savings-funded expenses)', async () => {
+    await linkTransactionToTrip('e1', 't1')
+    expect(sb.calls.map((c) => c.method)).toEqual(['update', 'eq'])
+    expect(payload('update')).toEqual({ trip_id: 't1' })
+    expect(sb.calls[1]?.args).toEqual(['id', 'e1'])
   })
 })

@@ -11,6 +11,7 @@ import {
   createTransfer,
   listTransactions,
   listTransfers,
+  linkTransactionToTrip,
   type ImportedTransaction,
   type NewTransaction,
   renameTransaction,
@@ -124,6 +125,14 @@ export function useUpdateTransaction() {
       values: Omit<TransactionFormValues, 'kind'>
       tripId?: string | null
     }) => updateTransaction(id, values, tripId),
+    onSuccess: invalidate,
+  })
+}
+
+export function useLinkTransactionToTrip() {
+  const invalidate = useInvalidateMoney()
+  return useMutation({
+    mutationFn: ({ id, tripId }: { id: string; tripId: string }) => linkTransactionToTrip(id, tripId),
     onSuccess: invalidate,
   })
 }

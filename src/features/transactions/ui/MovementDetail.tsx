@@ -10,6 +10,7 @@ import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
+import { AddToTripAction } from './AddToTripAction'
 import { SavingsManagedNote } from './SavingsManagedNote'
 import { categoryWeekInsight } from '../domain/movementInsight'
 import {
@@ -188,6 +189,7 @@ export function MovementDetail({
 
         {!isOpening(transaction.kind) && !savingsMove && (
           <div className="mt-auto flex flex-col gap-2 pt-2">
+            <AddToTripAction transaction={transaction} />
             {confirmable && onConfirm && (
               <button
                 type="button"

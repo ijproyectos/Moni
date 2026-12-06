@@ -46,6 +46,7 @@ vi.mock('../api/useTransactions', () => ({
     ],
   }),
   useTransfers: () => ({ isLoading: false, isError: false, data: [] }),
+  useLinkTransactionToTrip: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useVoidTransaction: () => ({ mutateAsync: voidTx, isPending: false }),
   useVoidTransfer: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
@@ -121,6 +122,20 @@ describe('ActivityPage', () => {
     const row = screen.getByRole('button', { name: 'Ver detalle de Cena' })
     expect(row).toHaveTextContent('Viaje · Brasil')
     expect(row).toHaveTextContent('Ahorros')
+  })
+
+  it('filters by trip with its own chip group and clears the category choice (and vice versa)', async () => {
+    const user = setup()
+    const trips = screen.getByRole('group', { name: 'Filtrar por viaje' })
+    expect(within(trips).getAllByRole('button')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(within(trips).getByRole('button', { name: 'Brasil' }))
+    expect(within(trips).getByRole('button', { name: 'Brasil' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('1 movimiento')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    expect(within(trips).getByRole('button', { name: 'Brasil' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('a push about a registered payment opens that movement\'s detail (?mov=<id>)', () => {

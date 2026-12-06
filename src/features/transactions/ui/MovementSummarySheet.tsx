@@ -9,6 +9,7 @@ import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
 import { addsToBalance, groupKindLabel, isAdjustment, isOpening, isSavingsFunded, isSavingsMove, type Transaction } from '../domain/transaction'
+import { AddToTripAction } from './AddToTripAction'
 import { SavingsManagedNote } from './SavingsManagedNote'
 
 interface MovementSummarySheetProps {
@@ -103,6 +104,7 @@ export function MovementSummarySheet({ transaction, category, accountName, group
               Ver en el grupo
             </Link>
           )}
+          <AddToTripAction transaction={transaction} />
           {editable && (
             <button type="button" onClick={onEdit} className={cn('flex h-12 items-center justify-center gap-2 rounded-full bg-forest text-[15px] font-extrabold text-cream', FOCUS_RING)}>
               <Pencil aria-hidden="true" className="size-[18px]" strokeWidth={2} />

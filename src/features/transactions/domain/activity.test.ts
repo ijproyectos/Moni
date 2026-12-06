@@ -50,7 +50,7 @@ const transactions = [
     occurredOn: '2026-10-10',
   }),
 ]
-const base: ActivityFilters = { search: '', kind: 'all', categoryId: null, day: null }
+const base: ActivityFilters = { search: '', kind: 'all', categoryId: null, tripId: null, day: null }
 const run = (filters: Partial<ActivityFilters>) =>
   buildActivity({
     transactions,
@@ -201,7 +201,7 @@ describe('scheduled installments in the activity', () => {
     buildActivity({
       transactions: list,
       transfers: [],
-      filters: { search: '', kind: 'all', categoryId: null, day: null },
+      filters: { search: '', kind: 'all', categoryId: null, tripId: null, day: null },
       categoriesById: categories,
       accountNamesById: new Map(),
     })
@@ -229,7 +229,7 @@ describe('scheduled installments in the activity', () => {
 describe('savings movements in activity', () => {
   const saved = makeTransaction({ id: 'so', kind: 'savings_out', categoryId: null, amountCents: 5000, occurredOn: '2026-10-10' })
   const back = makeTransaction({ id: 'si', kind: 'savings_in', categoryId: null, amountCents: 2000, occurredOn: '2026-10-10' })
-  const filters: ActivityFilters = { search: '', kind: 'all', categoryId: null, day: null }
+  const filters: ActivityFilters = { search: '', kind: 'all', categoryId: null, tripId: null, day: null }
 
   it('shows the day net with savings_out as minus and savings_in neutral for statistics', () => {
     const days = buildActivity({ transactions: [saved, back], transfers: [], filters, categoriesById: categories, accountNamesById: new Map() })
@@ -240,5 +240,30 @@ describe('savings movements in activity', () => {
     const days = buildActivity({ transactions: [saved, back], transfers: [], filters, categoriesById: categories, accountNamesById: new Map() })
     const [group] = groupByCategory(days, categories)
     expect(group).toMatchObject({ key: 'savings', type: 'savings', label: 'Ahorro', totalCents: 3000, direction: 'out', count: 2 })
+  })
+})
+
+describe('buildActivity trip filter', () => {
+  const trips = [
+    makeTransaction({ id: 'a', tripId: 'trip1', occurredOn: '2026-10-10' }),
+    makeTransaction({ id: 'b', tripId: null, occurredOn: '2026-10-10' }),
+    makeTransaction({ id: 'c', tripId: 'trip2', occurredOn: '2026-10-09' }),
+  ]
+  const runTrips = (tripId: string | null) =>
+    buildActivity({
+      transactions: trips,
+      transfers: [transfer],
+      filters: { ...base, tripId },
+      categoriesById: categories,
+      accountNamesById: new Map(),
+    })
+
+  it('keeps only the expenses linked to the trip and hides transfers', () => {
+    const days = runTrips('trip1')
+    expect(days.flatMap((d) => d.entries.map((e) => e.id))).toEqual(['a'])
+  })
+
+  it('without a trip filter nothing changes (transfers included)', () => {
+    expect(countEntries(runTrips(null))).toBe(4)
   })
 })

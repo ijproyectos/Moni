@@ -79,6 +79,10 @@ interface ActivityScreenProps {
   openTransactionId?: string | null
   categoryId: string | null
   onCategoryChange: (id: string | null) => void
+  /** Selected trip filter and the trips that can be picked (the ones with expenses linked to them). */
+  tripId?: string | null
+  tripOptions?: readonly { id: string; name: string }[]
+  onTripChange?: (id: string | null) => void
   selectedDay: IsoDate | null
   onSelectDay: (day: IsoDate | null) => void
   calendarDays: readonly CalendarDayTotal[]
@@ -250,6 +254,7 @@ export function ActivityScreen(props: ActivityScreenProps) {
   const today = todayIso()
   const count = countEntries(days)
   const chipCategories = kind === 'all' ? categories : categories.filter((c) => c.kind === kind)
+  const tripOptions = props.tripOptions ?? []
   const calendarView = props.view === 'calendar'
   const groupedView = props.view === 'list'
   // The day grid belongs to the calendar view; it opens from "Ver el mes completo".
@@ -265,6 +270,7 @@ export function ActivityScreen(props: ActivityScreenProps) {
   function changeKind(next: KindFilter) {
     props.onKindChange(next)
     props.onCategoryChange(null)
+    if (next === 'income') props.onTripChange?.(null)
   }
 
   async function confirmVoid() {
@@ -445,8 +451,11 @@ export function ActivityScreen(props: ActivityScreenProps) {
           className="no-scrollbar -mr-[18px] flex shrink-0 gap-2 overflow-x-auto pr-[18px]"
         >
           <FilterChip
-            selected={props.categoryId === null}
-            onClick={() => props.onCategoryChange(null)}
+            selected={props.categoryId === null && !props.tripId}
+            onClick={() => {
+              props.onCategoryChange(null)
+              props.onTripChange?.(null)
+            }}
           >
             Todas
           </FilterChip>
@@ -457,6 +466,24 @@ export function ActivityScreen(props: ActivityScreenProps) {
               onClick={() => props.onCategoryChange(props.categoryId === c.id ? null : c.id)}
             >
               {c.name}
+            </FilterChip>
+          ))}
+        </div>
+      )}
+
+      {tripOptions.length > 0 && props.onTripChange && (
+        <div
+          role="group"
+          aria-label="Filtrar por viaje"
+          className="no-scrollbar -mr-[18px] flex shrink-0 gap-2 overflow-x-auto pr-[18px]"
+        >
+          {tripOptions.map((t) => (
+            <FilterChip
+              key={t.id}
+              selected={props.tripId === t.id}
+              onClick={() => props.onTripChange?.(props.tripId === t.id ? null : t.id)}
+            >
+              {t.name}
             </FilterChip>
           ))}
         </div>

@@ -31,6 +31,7 @@ vi.mock('@/features/auth/api/authContext', () => ({ useAuth: () => ({ user: { id
 vi.mock('@/features/transactions/api/useTransactions', () => ({
   useTransactions: () => ({ data: [] }),
   useVoidTransaction: () => ({ mutateAsync: voidTx, isPending: false }),
+  useLinkTransactionToTrip: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),

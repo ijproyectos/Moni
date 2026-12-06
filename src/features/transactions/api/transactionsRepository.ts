@@ -178,6 +178,15 @@ export async function renameTransaction(id: string, note: string | null): Promis
   if (error) throw error
 }
 
+/**
+ * Links an existing expense to a trip. It sends ONLY `trip_id` (never the amount or the account), so it is accepted for a
+ * movement paid from savings too, where `sync_savings_funded` locks both.
+ */
+export async function linkTransactionToTrip(id: string, tripId: string): Promise<void> {
+  const { error } = await getSupabase().from('transactions').update({ trip_id: tripId }).eq('id', id)
+  if (error) throw error
+}
+
 export async function voidTransaction(id: string): Promise<void> {
   const { error } = await getSupabase()
     .from('transactions')

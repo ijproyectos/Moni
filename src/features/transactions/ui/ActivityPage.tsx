@@ -46,6 +46,7 @@ export function ActivityPage() {
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState<'all' | EntryKind>('all')
   const [categoryId, setCategoryId] = useState<string | null>(null)
+  const [tripId, setTripId] = useState<string | null>(null)
   const [selectedDay, setSelectedDay] = useState<IsoDate | null>(null)
   const [view, setView] = useState<ActivityView>(loadActivityView)
   const [confirming, setConfirming] = useState<InstallmentToConfirm | null>(null)
@@ -74,6 +75,17 @@ export function ActivityPage() {
     [myGroups.data],
   )
   const tripNamesById = useMemo(() => new Map((trips.data ?? []).map((t) => [t.id, t.name])), [trips.data])
+  // One chip per trip with at least one posted expense linked to it (ended trips included; archived ones only while selected).
+  const tripFilterOptions = useMemo(() => {
+    const linked = new Set<string>()
+    for (const tx of transactions.data ?? []) {
+      if (tx.tripId && tx.kind === 'expense' && tx.status === 'posted') linked.add(tx.tripId)
+    }
+    return (trips.data ?? [])
+      .filter((t) => linked.has(t.id) && (!t.archivedAt || t.id === tripId))
+      .sort((a, b) => (b.startsOn ?? '').localeCompare(a.startsOn ?? ''))
+      .map((t) => ({ id: t.id, name: t.name }))
+  }, [transactions.data, trips.data, tripId])
   // The calendar always shows one month; the summary and the list only narrow to it with the "Por mes" filter.
   const monthScoped = view === 'calendar' || period === 'month'
   const listFrom = period === 'month' ? monthRange(month).from : null
@@ -92,7 +104,7 @@ export function ActivityPage() {
         transactions: listTransactions,
         transfers: listTransfers,
         // The day filter belongs to the calendar; it is kept (not applied) while in list view.
-        filters: { search, kind, categoryId, day: view === 'calendar' ? selectedDay : null },
+        filters: { search, kind, categoryId, tripId, day: view === 'calendar' ? selectedDay : null },
         categoriesById,
         accountNamesById,
       }),
@@ -102,6 +114,7 @@ export function ActivityPage() {
       search,
       kind,
       categoryId,
+      tripId,
       selectedDay,
       view,
       categoriesById,
@@ -115,13 +128,19 @@ export function ActivityPage() {
   const summary = useMonthSummary(month)
   const comparisonSummary = useMonthSummary(comparisonMonth)
   const previousSummary = useMonthSummary(shiftMonth(comparisonMonth, -1))
+  // With a trip filter the month summaries (not split by trip) do not apply: the calendar and the comparison are computed from
+  // the personal movements of that trip alone, like a category filter, so they always agree with the list.
+  const scopedTransactions = useMemo(
+    () => (tripId === null ? (transactions.data ?? []) : (transactions.data ?? []).filter((tx) => tx.tripId === tripId)),
+    [transactions.data, tripId],
+  )
   const calendarDays = useMemo(() => {
-    const personal = calendarDayTotals(transactions.data ?? [], month, categoryId)
-    return categoryId === null && summary.data ? withDailyExpense(personal, summary.data.daily) : personal
-  }, [transactions.data, month, categoryId, summary.data])
+    const personal = calendarDayTotals(scopedTransactions, month, categoryId)
+    return categoryId === null && tripId === null && summary.data ? withDailyExpense(personal, summary.data.daily) : personal
+  }, [scopedTransactions, month, categoryId, tripId, summary.data])
   // Spending (or income, when that filter is on) of the month against the previous one up to the same day.
   const comparison = useMemo(() => {
-    if (kind !== 'income' && categoryId === null && comparisonSummary.data && previousSummary.data) {
+    if (kind !== 'income' && categoryId === null && tripId === null && comparisonSummary.data && previousSummary.data) {
       return compareMonthsFromDaily(
         comparisonSummary.data.daily,
         previousSummary.data.daily,
@@ -130,13 +149,13 @@ export function ActivityPage() {
       )
     }
     return compareMonths(
-      transactions.data ?? [],
+      scopedTransactions,
       kind === 'income' ? 'income' : 'expense',
       comparisonMonth,
       todayIso(),
       categoryId,
     )
-  }, [transactions.data, kind, comparisonMonth, categoryId, comparisonSummary.data, previousSummary.data])
+  }, [scopedTransactions, kind, comparisonMonth, categoryId, tripId, comparisonSummary.data, previousSummary.data])
 
   function changeView(next: ActivityView) {
     setView(next)
@@ -226,7 +245,11 @@ export function ActivityPage() {
         search={search}
         onSearchChange={setSearch}
         kind={kind}
-        onKindChange={setKind}
+        onKindChange={(next) => {
+          setKind(next)
+          // A trip holds expenses only.
+          if (next === 'income') setTripId(null)
+        }}
         categories={(categories.data ?? []).filter((c) => c.archivedAt === null)}
         categoriesById={categoriesById}
         accountNamesById={accountNamesById}
@@ -234,7 +257,19 @@ export function ActivityPage() {
         tripNamesById={tripNamesById}
         openTransactionId={params.get('mov')}
         categoryId={categoryId}
-        onCategoryChange={setCategoryId}
+        onCategoryChange={(id) => {
+          setCategoryId(id)
+          if (id !== null) setTripId(null)
+        }}
+        tripId={tripId}
+        tripOptions={tripFilterOptions}
+        onTripChange={(id) => {
+          setTripId(id)
+          if (id !== null) {
+            setCategoryId(null)
+            if (kind === 'income') setKind('all')
+          }
+        }}
         selectedDay={selectedDay}
         onSelectDay={setSelectedDay}
         calendarDays={calendarDays}

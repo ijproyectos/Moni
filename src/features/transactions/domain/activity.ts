@@ -31,6 +31,8 @@ export interface ActivityFilters {
   search: string
   kind: 'all' | EntryKind
   categoryId: string | null
+  /** Personal trip: keeps only the expenses linked to it (and hides transfers). */
+  tripId: string | null
   day: IsoDate | null
 }
 
@@ -61,9 +63,10 @@ export function buildActivity(input: {
     },
     categoriesById,
   ).filter((tx) => !filters.day || tx.occurredOn === filters.day)
+    .filter((tx) => filters.tripId === null || tx.tripId === filters.tripId)
 
   const search = normalize(filters.search)
-  const includeTransfers = filters.kind === 'all' && filters.categoryId === null
+  const includeTransfers = filters.kind === 'all' && filters.categoryId === null && filters.tripId === null
   const matchingTransfers = includeTransfers
     ? transfers.filter((tr) => {
         if (filters.day && tr.occurredOn !== filters.day) return false

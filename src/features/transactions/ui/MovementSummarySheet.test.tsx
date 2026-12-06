@@ -26,6 +26,9 @@ vi.mock('@/features/groups/api/useGroupLedger', () => ({
   }),
 }))
 
+vi.mock('@/features/trips/api/useTrips', () => ({ useTrips: () => ({ data: [] }) }))
+vi.mock('../api/useTransactions', () => ({ useLinkTransactionToTrip: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
+
 const tx = (over: Partial<Transaction> = {}): Transaction =>
   ({
     id: 't1', kind: 'expense', amountCents: 15_000_00, occurredOn: '2026-11-20', note: 'Coto', accountId: 'a', categoryId: 'c',
