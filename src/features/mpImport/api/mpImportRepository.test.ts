@@ -11,6 +11,7 @@ import {
   getDuplicates,
   getSubscriptionSuggestions,
   getUnimportedCount,
+  listMpImportedTransactionIds,
   rememberApiBase,
   syncNow,
   unlinkMp,
@@ -225,5 +226,43 @@ describe('mpImport repository', () => {
       invoke.mockResolvedValue({ data: null, error: httpError(400, { error: 'invalid_state' }) })
       await expect(finishPendingLink()).rejects.toMatchObject({ code: 'invalid_state' })
     })
+  })
+})
+
+describe('listMpImportedTransactionIds', () => {
+  const chain = (pages: Array<{ data: unknown; error: unknown }>) => {
+    const range = vi.fn()
+    pages.forEach((p) => range.mockResolvedValueOnce(p))
+    const q = { select: vi.fn(() => q), not: vi.fn(() => q), order: vi.fn(() => q), range }
+    from.mockReturnValue(q)
+    return range
+  }
+  const rows = (n: number, start = 0) =>
+    Array.from({ length: n }, (_, i) => ({ transaction_id: `t${start + i}` }))
+
+  beforeEach(() => from.mockReset())
+
+  it('reads a single short page', async () => {
+    const range = chain([{ data: rows(3), error: null }])
+    const ids = await listMpImportedTransactionIds()
+    expect([...ids]).toEqual(['t0', 't1', 't2'])
+    expect(range).toHaveBeenCalledWith(0, 999)
+  })
+
+  it('keeps paging while pages are full and stops at the short one', async () => {
+    const range = chain([
+      { data: rows(1000), error: null },
+      { data: rows(1000, 1000), error: null },
+      { data: rows(5, 2000), error: null },
+    ])
+    const ids = await listMpImportedTransactionIds()
+    expect(ids.size).toBe(2005)
+    expect(range).toHaveBeenNthCalledWith(2, 1000, 1999)
+    expect(range).toHaveBeenCalledTimes(3)
+  })
+
+  it('throws on error (the hook turns it into an empty set)', async () => {
+    chain([{ data: null, error: new Error('boom') }])
+    await expect(listMpImportedTransactionIds()).rejects.toThrow('boom')
   })
 })

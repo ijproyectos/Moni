@@ -40,6 +40,38 @@ function setup(
   return { full, user: userEvent.setup() }
 }
 
+const mpIds = vi.hoisted(() => ({ ids: new Set<string>() }))
+vi.mock('@/features/mpImport/api/useMpImport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/mpImport/api/useMpImport')>()),
+  useMpImportedIds: () => mpIds.ids,
+}))
+
+describe('RecentMovements: Mercado Pago avatar', () => {
+  afterEach(() => { mpIds.ids = new Set() })
+
+  it('shows the Mercado Pago logo for an imported expense and the category icon otherwise', () => {
+    mpIds.ids = new Set(['mp', 'adj'])
+    render(
+      <MemoryRouter>
+        <RecentMovements
+          variant="latest"
+          today="2026-11-05"
+          movements={[
+            movement({ id: 'mp', note: 'Kiosco' }),
+            movement({ id: 'plain', note: 'Cine' }),
+            movement({ id: 'adj', kind: 'adjustment_in', note: null, categoryName: null }),
+          ]}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getAllByLabelText('Mercado Pago')).toHaveLength(1)
+    const row = screen.getByText('Kiosco').closest('button') as HTMLElement
+    expect(within(row).getByLabelText('Mercado Pago')).toBeInTheDocument()
+    expect(within(row).getByText(/Suscripciones/)).toBeInTheDocument()
+    expect(within(screen.getByText('Cine').closest('button') as HTMLElement).queryByLabelText('Mercado Pago')).toBeNull()
+  })
+})
+
 describe('RecentMovements', () => {
   it('lists plain rows by day: concept, category and payment method, amount on the right', () => {
     setup(

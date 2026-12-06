@@ -15,6 +15,8 @@ export const transactionKeys = {
       'list',
       { ...filters, categoryIds: filters.categoryIds ? [...filters.categoryIds].sort() : null },
     ] as const,
+  /** Ids of the movements imported from Mercado Pago (they show its logo). Under `all`, so every money change refreshes it. */
+  mpImported: (userId: string | undefined) => ['transactions', userId, 'mp-imported'] as const,
   transfers: (userId: string | undefined, range: { from?: string; to?: string }) =>
     ['transactions', userId, 'transfers', range] as const,
 }

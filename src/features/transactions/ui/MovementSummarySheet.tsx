@@ -1,14 +1,16 @@
 import { Pencil, PiggyBank, Trash2, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import type { Category } from '@/features/categories/domain/category'
+import { useMpImportedIds } from '@/features/mpImport/api/useMpImport'
 import { useGroupLedger } from '@/features/groups/api/useGroupLedger'
 import { formatLongDay } from '@/shared/lib/dates'
 import { AmountDisplay } from '@/shared/ui/AmountDisplay'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
+import { MpAvatar } from '@/shared/ui/MpAvatar'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
-import { addsToBalance, groupKindLabel, isAdjustment, isOpening, isSavingsFunded, isSavingsMove, type Transaction } from '../domain/transaction'
+import { addsToBalance, canShowMpAvatar, groupKindLabel, isAdjustment, isOpening, isSavingsFunded, isSavingsMove, type Transaction } from '../domain/transaction'
 import { AddToTripAction } from './AddToTripAction'
 import { SavingsManagedNote } from './SavingsManagedNote'
 
@@ -51,6 +53,7 @@ export function MovementSummarySheet({ transaction, category, accountName, group
   const note = transaction.note?.trim() || null
   const title = note ?? groupLabel ?? categoryName ?? typeLabel(transaction.kind)
   const savingsMove = isSavingsMove(transaction.kind)
+  const fromMp = useMpImportedIds().has(transaction.id) && canShowMpAvatar(transaction.kind)
   const Icon = savingsMove ? PiggyBank : getCategoryIcon(adjustment ? null : category?.icon)
   const editable = (transaction.kind === 'expense' || transaction.kind === 'income') && transaction.installmentPlanId === null && (transaction.accountId !== null || isSavingsFunded(transaction))
   const deletable = !isOpening(transaction.kind) && !groupLabel
@@ -70,9 +73,13 @@ export function MovementSummarySheet({ transaction, category, accountName, group
     <BottomSheet title="Resumen del movimiento" onClose={onClose}>
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full bg-sand text-ink">
-            <Icon className="size-6" strokeWidth={1.9} />
-          </span>
+          {fromMp ? (
+            <MpAvatar className="size-12 rounded-full" />
+          ) : (
+            <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full bg-sand text-ink">
+              <Icon className="size-6" strokeWidth={1.9} />
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-[17px] font-extrabold">{title}</p>
             <p className="text-[13px] font-bold text-text-muted">{typeLabel(transaction.kind)}</p>

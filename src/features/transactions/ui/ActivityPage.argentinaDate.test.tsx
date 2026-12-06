@@ -34,6 +34,12 @@ vi.mock('@/features/groups/api/useGroups', () => ({ useMyGroups: () => ({ data: 
 vi.mock('@/features/trips/api/useTrips', () => ({ useTrips: () => ({ data: [] }) }))
 vi.mock('@/features/accounts/api/useAccounts', () => ({ useAccounts: () => ({ data: [] }) }))
 
+const mpIds = vi.hoisted(() => ({ ids: new Set<string>() }))
+vi.mock('@/features/mpImport/api/useMpImport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/mpImport/api/useMpImport')>()),
+  useMpImportedIds: () => mpIds.ids,
+}))
+
 describe('Activity: "Confirmar" follows the Argentina date', () => {
   const originalTz = process.env.TZ
   beforeEach(() => {

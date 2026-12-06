@@ -25,6 +25,7 @@ const extra = vi.hoisted(() => ({
 }))
 vi.mock('@/features/plus/api/usePlus', () => ({ usePlus: () => ({ isPlus: plus.isPlus, isFree: !plus.isPlus, isLoading: false }) }))
 vi.mock('@/features/ahorros/api/useAhorros', () => ({ useAhorros: () => ({ data: [] }) }))
+vi.mock('@/features/mpImport/api/useMpImport', () => ({ useMpImportedIds: () => new Set<string>() }))
 vi.mock('../api/useArsPerUsd', () => ({ useArsPerUsd: () => null }))
 vi.mock('@/features/accounts/api/useAccounts', () => ({ useAccounts: () => ({ data: [{ id: 'acc', name: 'Banco' }] }) }))
 vi.mock('@/features/auth/api/authContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))

@@ -151,6 +151,11 @@ export function isSavingsMove(kind: string): boolean {
   return kind === 'savings_out' || kind === 'savings_in'
 }
 
+/** Only plain expenses and incomes can wear the Mercado Pago avatar; adjustments, savings and group movements keep theirs. */
+export function canShowMpAvatar(kind: string): boolean {
+  return kind === 'expense' || kind === 'income'
+}
+
 /** Corrections of an account balance. They move the balance but are never income or expense. */
 export function isAdjustment(kind: string): boolean {
   return kind === 'adjustment_in' || kind === 'adjustment_out'

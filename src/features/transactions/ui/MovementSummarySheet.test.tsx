@@ -54,6 +54,31 @@ function setup(t: Transaction, over: { groupName?: string | null } = {}) {
   return { onEdit, onDelete, user: userEvent.setup() }
 }
 
+const mpIds = vi.hoisted(() => ({ ids: new Set<string>() }))
+vi.mock('@/features/mpImport/api/useMpImport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/mpImport/api/useMpImport')>()),
+  useMpImportedIds: () => mpIds.ids,
+}))
+
+describe('MovementSummarySheet: Mercado Pago avatar', () => {
+  afterEach(() => { mpIds.ids = new Set() })
+
+  it('shows the Mercado Pago logo for an imported expense, keeping the category row', () => {
+    mpIds.ids = new Set(['t1'])
+    setup(tx())
+    expect(screen.getByRole('img', { name: 'Mercado Pago' })).toBeInTheDocument()
+    expect(screen.getByText('Súper')).toBeInTheDocument()
+  })
+
+  it('keeps the category icon when it is not imported, and for savings moves', () => {
+    setup(tx())
+    expect(screen.queryByRole('img', { name: 'Mercado Pago' })).toBeNull()
+    mpIds.ids = new Set(['t1'])
+    setup(tx({ kind: 'savings_out' }))
+    expect(screen.queryAllByRole('img', { name: 'Mercado Pago' })).toHaveLength(0)
+  })
+})
+
 describe('MovementSummarySheet', () => {
   it('shows what the movement is with only real data, and Editar / Eliminar', async () => {
     const { onEdit, onDelete, user } = setup(tx())

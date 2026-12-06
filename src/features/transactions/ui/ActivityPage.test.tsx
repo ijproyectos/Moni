@@ -102,6 +102,12 @@ function setup() {
   return userEvent.setup()
 }
 
+const mpIds = vi.hoisted(() => ({ ids: new Set<string>() }))
+vi.mock('@/features/mpImport/api/useMpImport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/mpImport/api/useMpImport')>()),
+  useMpImportedIds: () => mpIds.ids,
+}))
+
 describe('ActivityPage', () => {
   beforeEach(() => {
     voidTx.mockClear()

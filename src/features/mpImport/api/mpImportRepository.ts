@@ -133,6 +133,32 @@ export async function getUnimportedCount(): Promise<number> {
   return count ?? 0
 }
 
+const MP_IDS_PAGE_SIZE = 1000
+const MP_IDS_MAX_PAGES = 50
+
+/**
+ * Ids of the person's movements that came from Mercado Pago (imported payments that still have a movement).
+ * PostgREST caps a response at 1000 rows, so it pages with `.range` until a short page (safety cap: 50 pages).
+ * Own rows only (RLS). Order by payment_id keeps the pages stable.
+ */
+export async function listMpImportedTransactionIds(): Promise<Set<string>> {
+  const ids = new Set<string>()
+  for (let page = 0; page < MP_IDS_MAX_PAGES; page++) {
+    const from = page * MP_IDS_PAGE_SIZE
+    const { data, error } = await getSupabase()
+      .from('mp_imported_payments')
+      .select('transaction_id')
+      .not('transaction_id', 'is', null)
+      .order('payment_id', { ascending: true })
+      .range(from, from + MP_IDS_PAGE_SIZE - 1)
+    if (error) throw error
+    const rows = data ?? []
+    for (const row of rows) if (row.transaction_id) ids.add(row.transaction_id)
+    if (rows.length < MP_IDS_PAGE_SIZE) break
+  }
+  return ids
+}
+
 export async function dismissDuplicate(paymentId: string): Promise<void> {
   assertOnline()
   const { error } = await getSupabase().rpc('dismiss_mp_import_duplicate', {
