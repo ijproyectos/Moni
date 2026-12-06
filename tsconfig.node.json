@@ -17,6 +17,7 @@
   },
   "include": [
     "vite.config.ts",
+    "src/shared/version/buildVersion.ts",
     "supabase/functions/parse-movements/lib.ts",
     "supabase/functions/parse-movements/lib.test.ts",
     "supabase/functions/_shared/http.ts",

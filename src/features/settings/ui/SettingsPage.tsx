@@ -21,6 +21,7 @@ import { FEATURES } from '@/shared/config/features'
 import { getCurrency } from '@/shared/lib/currencies'
 import { toUserMessage } from '@/shared/lib/errors'
 import { shareLink } from '@/shared/lib/share'
+import { UpdateCheck } from '@/shared/pwa/UpdateCheck'
 import { AppVersion } from '@/shared/ui/AppVersion'
 import { cn } from '@/shared/ui/cn'
 import { DecisionSheet } from '@/shared/ui/DecisionSheet'
@@ -283,6 +284,7 @@ export function SettingsPage() {
       </button>
 
       <AppVersion onSecretUnlock={() => setSheet('plus')} />
+      <UpdateCheck />
 
       {sheet === 'plus' && <PlusSheet onClose={() => setSheet(null)} />}
       {sheet === 'cancelPlus' && <CancelPlusSheet expiresAt={plus.expiresAt} onClose={() => setSheet(null)} />}

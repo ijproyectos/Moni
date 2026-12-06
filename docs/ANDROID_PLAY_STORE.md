@@ -2,7 +2,7 @@
 
 Moni es una app React + Vite envuelta con **Capacitor** (no React Native ni Expo/EAS). El shell nativo
 Android vive en `android/`, generado con `npx cap add android`. `versionCode`/`versionName` de
-`android/app/build.gradle` se sincronizan solos desde `package.json` vía `scripts/sync-android-version.mjs`
+`android/app/build.gradle` se derivan solos de `package.json` (el propio `build.gradle` lo lee al compilar)
 (ver `docs/RELEASING.md` para cómo se corta una versión).
 
 Package name (`applicationId`): **`moni.app`** — coincide con `appId` en `capacitor.config.ts` y con el

@@ -23,6 +23,13 @@
     Cache-Control = "no-cache, no-store, must-revalidate"
     Service-Worker-Allowed = "/"
 
+# Release check (src/shared/pwa/UpdateCheck.tsx): must never be served from any cache. Netlify serves a real
+# file before applying the /* -> /index.html rewrite (no `force = true` on it), so this is not swallowed.
+[[headers]]
+  for = "/version.json"
+  [headers.values]
+    Cache-Control = "no-store, max-age=0"
+
 [[headers]]
   for = "/index.html"
   [headers.values]

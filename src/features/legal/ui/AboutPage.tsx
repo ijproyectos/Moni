@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { UpdateCheck } from '@/shared/pwa/UpdateCheck'
 import { AppVersion } from '@/shared/ui/AppVersion'
 import { LegalLayout, LegalSection } from './LegalLayout'
 
@@ -28,6 +29,7 @@ export function AboutPage() {
       </LegalSection>
 
       <AppVersion />
+      <UpdateCheck />
     </LegalLayout>
   )
 }

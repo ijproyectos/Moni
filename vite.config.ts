@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { buildVersionPayload, composeAppVersion } from './src/shared/version/buildVersion.ts'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string
@@ -28,6 +29,25 @@ function shortSha(): string {
 
 const sha = shortSha()
 
+/** Publishes /version.json (build and dev server) so the app can tell whether a newer release is live. */
+function versionJsonPlugin(): Plugin {
+  const payload = () => JSON.stringify(buildVersionPayload(pkg.version, sha))
+  return {
+    name: 'moni-version-json',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split('?')[0] !== '/version.json') return next()
+        res.setHeader('Content-Type', 'application/json')
+        res.setHeader('Cache-Control', 'no-store, max-age=0')
+        res.end(payload())
+      })
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: payload() })
+    },
+  }
+}
+
 // Supabase (REST, RPC, auth, edge functions, storage, realtime) must always hit the network: money and
 // sessions are never served from a service-worker cache.
 const isSupabaseRequest = ({ url }: { url: URL }) =>
@@ -35,10 +55,11 @@ const isSupabaseRequest = ({ url }: { url: URL }) =>
   /^\/(rest|auth|functions|storage|realtime)\/v1\//.test(url.pathname)
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(sha ? `${pkg.version}+${sha}` : pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(composeAppVersion(pkg.version, sha)) },
   plugins: [
     react(),
     tailwindcss(),
+    versionJsonPlugin(),
     VitePWA({
       // Prompt before swapping versions ("Hay una versión nueva · Actualizar"); registered by UpdatePrompt.
       registerType: 'prompt',
@@ -71,7 +92,11 @@ export default defineConfig({
       },
       workbox: {
         // Precache the app shell (HTML, JS, CSS, images, latin fonts) so it opens offline.
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}', '**/*latin-*.woff2', '**/fredoka-*.woff2'],
+        globPatterns: [
+          '**/*.{js,css,html,svg,png,ico,webmanifest}',
+          '**/*latin-*.woff2',
+          '**/fredoka-*.woff2',
+        ],
         // The admin panel is a lazy chunk named after its entry module (src/features/admin/ui/AdminApp.tsx). It is
         // not precached, so regular users never download it; only /adminmoni fetches it.
         globIgnores: ['**/AdminApp-*.js'],
@@ -84,8 +109,17 @@ export default defineConfig({
           /^\/auth\/callback/,
           /^\/mp\/callback\.html/,
           /^\/(rest|auth|functions|storage|realtime)\/v1\//,
+          // The release check must always reach the network.
+          /^\/version\.json/,
         ],
-        runtimeCaching: [{ urlPattern: isSupabaseRequest, handler: 'NetworkOnly' }],
+        runtimeCaching: [
+          { urlPattern: isSupabaseRequest, handler: 'NetworkOnly' },
+          // /version.json is not in the precache (globPatterns skip .json); this keeps it off any runtime cache too.
+          {
+            urlPattern: ({ url }: { url: URL }) => url.pathname === '/version.json',
+            handler: 'NetworkOnly',
+          },
+        ],
         // Web push handlers (public/push-sw.js), loaded inside the generated service worker. The glob above also
         // precaches it with a content revision, so a change to the file changes the worker and ships to users.
         importScripts: ['push-sw.js'],

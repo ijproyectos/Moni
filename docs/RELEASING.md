@@ -14,3 +14,7 @@ git push --follow-tags
 
 `npm version` bumps `package.json`, commits and tags. Do not edit the version by hand or anywhere
 else in the UI.
+
+The build also publishes `/version.json` (`{ version, commit, builtAt }`, never cached) and Settings
+("Buscar actualización") compares it with the installed build. Android `versionName`/`versionCode`
+derive from `package.json` inside `android/app/build.gradle` (`major*10000 + minor*100 + patch`).

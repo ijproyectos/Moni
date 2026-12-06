@@ -15,5 +15,6 @@ Estas reglas valen para todas las personas (y asistentes) que trabajen en el rep
 
 ## Convenciones
 
-- No se agregan notas de versión ni un sistema de versionado dentro de la app.
+- La versión de la app sale de `package.json` (fuente única, más el commit del despliegue) y se publica en `/version.json`; Ajustes permite verificar si la app está al día. No se agregan notas de versión dentro de la app.
+- Cada publicación a producción se etiqueta en git (`vX.Y.Z`). Se sube la versión de `package.json` al cerrar un hito de cambios (mismo número que Android: versionName/versionCode derivan de él); entre hitos, el commit del despliegue distingue las compilaciones.
 - Los cambios en Supabase (migraciones, funciones, cron) se aplican solo con autorización explícita y siempre con respaldo previo.

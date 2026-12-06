@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { setSwRegistration } from './swUpdate'
 
 const UPDATE_CHECK_MS = 60 * 60 * 1000
 
@@ -8,7 +9,7 @@ const UPDATE_CHECK_MS = 60 * 60 * 1000
  */
 export function UpdatePrompt() {
   const [needsRefresh, setNeedsRefresh] = useState(false)
-  const applyUpdate = useRef<(() => Promise<void>) | null>(null)
+  const applyUpdate = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null)
 
   useEffect(() => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
@@ -17,20 +18,31 @@ export function UpdatePrompt() {
     void import('virtual:pwa-register')
       .then(({ registerSW }) => {
         if (cancelled) return
-        applyUpdate.current = registerSW({
+        let registered: ServiceWorkerRegistration | undefined
+        const apply = registerSW({
           onNeedRefresh: () => setNeedsRefresh(true),
           onRegisteredSW: (_url, registration) => {
+            registered = registration
             if (registration) {
               interval = window.setInterval(() => void registration.update(), UPDATE_CHECK_MS)
             }
           },
           onRegisterError: () => undefined,
         })
+        applyUpdate.current = apply
+        // Shared with Ajustes ("Buscar actualización" -> "Actualizar") through swUpdate.ts.
+        setSwRegistration({
+          get registration() {
+            return registered
+          },
+          applyWaiting: () => apply(true),
+        })
       })
       .catch(() => undefined)
     return () => {
       cancelled = true
       if (interval) window.clearInterval(interval)
+      setSwRegistration(null)
     }
   }, [])
 
