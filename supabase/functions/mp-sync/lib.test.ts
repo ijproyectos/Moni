@@ -11,10 +11,12 @@ import { rawPayment } from './fixtures.ts'
 import {
   emptyStats,
   filterPayments,
+  MAX_DROPPED_PER_CALL,
   runSyncBatch,
   runUserSync,
   SyncStageError,
   verifyCronSecret,
+  type DroppedPayment,
   type SyncConnection,
   type SyncDeps,
 } from './lib.ts'
@@ -139,6 +141,68 @@ describe('filterPayments (D10, R2.2)', () => {
     const since = new Date('2026-11-10T20:00:00.000Z')
     expect(filterPayments([pm()], { ...ctx, importSince: since })).toEqual([])
     expect(ids([pm(), pm()])).toEqual(['1001'])
+  })
+})
+
+describe('filterPayments dropped diagnostic', () => {
+  const base = { mpUserId: '111', importSince: null, seenIds: new Set<string>() }
+
+  it('collects technical fields of diagnostic reasons without changing kept', () => {
+    const list = [
+      pm({ id: 1 }),
+      pm({ id: 2, operation_type: 'account_fund' }),
+      pm({ id: 3, status: 'pending' }),
+      pm({ id: 4, payer: { id: 999 } }),
+      pm({ id: 5, collector: { id: 111 } }),
+      pm({ id: 6, currency_id: 'USD' }),
+    ]
+    const dropped: DroppedPayment[] = []
+    const withDropped = filterPayments(list, { ...base, dropped })
+    expect(withDropped.map((p) => p.paymentId)).toEqual(filterPayments(list, base).map((p) => p.paymentId))
+    expect(dropped.map((d) => [d.paymentId, d.reason])).toEqual([
+      ['2', 'operation_type'],
+      ['3', 'status'],
+      ['4', 'not_payer'],
+      ['5', 'collector_is_me'],
+    ])
+    expect(dropped[0]).toMatchObject({ operationType: 'account_fund', payerIsMe: true, collectorIsMe: false, currency: 'ARS' })
+  })
+
+  it('skips before_import_since, not_ars and duplicates; stores no merchant or free text', () => {
+    const dropped: DroppedPayment[] = []
+    filterPayments([pm({ id: 1 }), pm({ id: 1 }), pm({ id: 2, currency_id: 'USD' })], {
+      ...base,
+      importSince: new Date('2026-11-10T20:00:00.000Z'),
+      dropped,
+    })
+    expect(dropped).toEqual([])
+    const d2: DroppedPayment[] = []
+    filterPayments([pm({ operation_type: 'account_fund' })], { ...base, dropped: d2 })
+    expect(Object.keys(d2[0]!).sort()).toEqual(
+      ['amount', 'collectorIsMe', 'currency', 'dateCreated', 'operationType', 'payerIsMe', 'paymentId', 'poiType', 'reason', 'status'],
+    )
+  })
+
+  it('keeps at most 50 per call', () => {
+    const dropped: DroppedPayment[] = []
+    filterPayments(
+      Array.from({ length: 60 }, (_, i) => pm({ id: 100 + i, operation_type: 'account_fund' })),
+      { ...base, dropped },
+    )
+    expect(dropped).toHaveLength(MAX_DROPPED_PER_CALL)
+  })
+})
+
+describe('runUserSync dropped diagnostic wiring', () => {
+  it('passes dropped rows to recordDropped and never fails the import when it throws', async () => {
+    const recordDropped = vi.fn(async () => {
+      throw new Error('boom')
+    })
+    const deps = makeDeps({ recordDropped })
+    deps.mp.get.mockResolvedValueOnce(page([rawPayment({ id: 7, operation_type: 'account_fund' })], 1))
+    const out = await run(deps)
+    expect(recordDropped).toHaveBeenCalledTimes(1)
+    expect(out.result).toBe('ok')
   })
 })
 

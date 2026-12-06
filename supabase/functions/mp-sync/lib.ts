@@ -70,6 +70,30 @@ export type DropReason =
   | 'before_import_since'
   | 'other'
 
+/** Technical fields of a dropped payment (diagnostic only): no merchant, no free text, no counterparty ids. */
+export interface DroppedPayment {
+  paymentId: string
+  reason: DropReason
+  operationType: string
+  status: string
+  poiType: string
+  payerIsMe: boolean
+  collectorIsMe: boolean
+  currency: string
+  amount: number
+  dateCreated: string | null
+}
+
+/** Reasons worth diagnosing; before_import_since and not_ars are expected noise. */
+const DIAGNOSTIC_REASONS: ReadonlySet<DropReason> = new Set<DropReason>([
+  'operation_type',
+  'status',
+  'not_payer',
+  'collector_is_me',
+  'other',
+])
+export const MAX_DROPPED_PER_CALL = 50
+
 /** Counts only (privacy-safe, never persisted): explains zero-import runs. */
 export interface SyncStats {
   fetched: number
@@ -144,6 +168,8 @@ export interface SyncDeps {
   /** Merchant text of purchases only (never a money_transfer's free text). Returns paymentId -> category id (null = let the RPC fall back). Must not throw. */
   categorize(items: { paymentId: string; merchant: string }[]): Promise<Map<string, string | null>>
   importPayments(rows: RpcPayment[]): Promise<ImportSummary>
+  /** Optional diagnostic sink for dropped payments (technical fields only). Best-effort: callers swallow its failures. */
+  recordDropped?(rows: DroppedPayment[]): Promise<void>
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -151,24 +177,45 @@ export interface SyncDeps {
 
 export function filterPayments(
   payments: readonly MpPayment[],
-  ctx: { mpUserId: string; importSince: Date | null; seenIds: ReadonlySet<string>; stats?: SyncStats },
+  ctx: {
+    mpUserId: string
+    importSince: Date | null
+    seenIds: ReadonlySet<string>
+    stats?: SyncStats
+    dropped?: DroppedPayment[]
+  },
 ): MpPayment[] {
   const out: MpPayment[] = []
   const taken = new Set<string>()
-  const drop = (reason: DropReason) => {
+  const drop = (reason: DropReason, p?: MpPayment) => {
     if (ctx.stats) ctx.stats.dropped[reason]++
+    if (p && ctx.dropped && DIAGNOSTIC_REASONS.has(reason) && ctx.dropped.length < MAX_DROPPED_PER_CALL) {
+      ctx.dropped.push({
+        paymentId: p.paymentId,
+        reason,
+        operationType: p.operationType,
+        status: p.status,
+        poiType: p.poiType,
+        payerIsMe: p.payerId === ctx.mpUserId,
+        collectorIsMe: p.collectorId === ctx.mpUserId,
+        currency: p.currency,
+        amount: p.amount,
+        dateCreated: p.dateCreated,
+      })
+    }
   }
   for (const p of payments) {
     if (taken.has(p.paymentId)) {
+      // Same payment twice in one list: the kept copy is the real one, so it is not reported.
       drop('other')
       continue
     }
     if (p.payerId !== ctx.mpUserId) {
-      drop('not_payer')
+      drop('not_payer', p)
       continue
     }
     if (p.collectorId === ctx.mpUserId) {
-      drop('collector_is_me')
+      drop('collector_is_me', p)
       continue
     }
     if (p.currency !== HOME_CURRENCY) {
@@ -177,7 +224,7 @@ export function filterPayments(
     }
     const kind = classifyOperation(p)
     if (kind === 'other') {
-      drop('operation_type')
+      drop('operation_type', p)
       continue
     }
     if (ctx.importSince && p.dateCreated && new Date(p.dateCreated).getTime() < ctx.importSince.getTime()) {
@@ -187,7 +234,7 @@ export function filterPayments(
     const approved = p.status === STATUS_APPROVED
     const voidsSeen = kind === 'import' && VOID_STATUSES.includes(p.status) && ctx.seenIds.has(p.paymentId)
     if (!approved && !voidsSeen) {
-      drop('status')
+      drop('status', p)
       continue
     }
     taken.add(p.paymentId)
@@ -318,7 +365,15 @@ export async function runUserSync(
     stats.dropped.other += results.length - normalized.length
     if (normalized.length === 0) return true
     const seen = await deps.findSeenIds(normalized.map((p) => p.paymentId))
-    const candidates = filterPayments(normalized, { mpUserId: conn.mpUserId, importSince, seenIds: seen, stats })
+    const dropped: DroppedPayment[] = []
+    const candidates = filterPayments(normalized, { mpUserId: conn.mpUserId, importSince, seenIds: seen, stats, dropped })
+    if (dropped.length > 0 && deps.recordDropped) {
+      try {
+        await deps.recordDropped(dropped)
+      } catch {
+        console.error('mp-sync: dropped diagnostic failed')
+      }
+    }
     if (candidates.length === 0) return true
     const fresh = candidates.filter(
       (p) =>

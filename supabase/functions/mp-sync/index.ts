@@ -233,6 +233,24 @@ async function handle(req: Request): Promise<Response> {
         (data ?? []) as { id: string; name: string }[],
       )
     },
+    recordDropped: async (rows) => {
+      const { error } = await admin.rpc('record_mp_dropped_payments', {
+        p_owner: conn.userId,
+        p_rows: rows.map((r) => ({
+          payment_id: r.paymentId,
+          reason: r.reason,
+          operation_type: r.operationType,
+          status: r.status,
+          poi_type: r.poiType,
+          payer_is_me: r.payerIsMe,
+          collector_is_me: r.collectorIsMe,
+          currency: r.currency,
+          amount: r.amount,
+          date_created: r.dateCreated,
+        })),
+      })
+      if (error) throw new Error('dropped_diagnostic_failed')
+    },
     importPayments: async (payments) => {
       const { data, error } = await admin.rpc('import_mp_payments', {
         p_owner: conn.userId,
