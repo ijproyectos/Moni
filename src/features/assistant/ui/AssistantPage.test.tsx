@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { FunctionsHttpError } from '@supabase/supabase-js'
+import { HOLIDAY_MESSAGES } from '@/shared/lib/holiday'
+import { HOLIDAY_THINKING, THINKING } from '../domain/holidayCopy'
 import { AssistantPage } from './AssistantPage'
 
 const invoke = vi.hoisted(() => vi.fn())
@@ -105,5 +107,51 @@ describe('AssistantPage', () => {
     expect(screen.getByRole('dialog', { name: 'Conocé a tu asistente financiero' })).toBeInTheDocument()
     // The upsell sheet reads the billing state (plus-subscription); the assistant function itself is never called.
     expect(invoke.mock.calls.filter(([name]) => name === 'insights-chat')).toHaveLength(0)
+  })
+})
+
+describe('AssistantPage: holiday season', () => {
+  beforeEach(() => {
+    invoke.mockReset()
+    Object.assign(plusState, { isFree: false, isPlus: true })
+  })
+  afterEach(() => vi.useRealTimers())
+  const pin = (iso: string) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(iso))
+  }
+
+  it('in season: hat on the avatar, a festive bubble after the greeting, and festive waiting lines every other question', async () => {
+    pin('2026-12-02T15:00:00Z')
+    let resolve: (v: unknown) => void = () => {}
+    invoke.mockImplementation(() => new Promise((r) => (resolve = r)))
+    const user = setup()
+    expect(screen.getByTestId('holiday-hat')).toHaveAttribute('aria-hidden', 'true')
+    const log = screen.getByRole('log', { name: 'Conversación con Moni' })
+    // Dec 2 is the second day of the season: the second holiday message.
+    expect(log).toHaveTextContent(HOLIDAY_MESSAGES[1])
+    expect(log).toHaveTextContent(/Contame qué querés comprar/)
+
+    await user.click(screen.getByRole('button', { name: '¿Qué vence esta semana?' }))
+    expect(screen.getByRole('status')).toHaveTextContent(THINKING)
+    resolve({ data: { reply: 'Nada' }, error: null })
+    expect(await screen.findByText('Nada')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Tu pregunta'), '¿Y la otra semana?')
+    await user.click(screen.getByRole('button', { name: 'Enviar' }))
+    expect(screen.getByRole('status')).toHaveTextContent(HOLIDAY_THINKING[0])
+    resolve({ data: { reply: 'Tampoco' }, error: null })
+    expect(await screen.findByText('Tampoco')).toBeInTheDocument()
+  })
+
+  it('out of season: no hat, no festive bubble, the usual waiting line', async () => {
+    pin('2027-01-07T15:00:00Z')
+    invoke.mockReturnValue(new Promise(() => {}))
+    const user = setup()
+    expect(screen.queryByTestId('holiday-hat')).toBeNull()
+    const log = screen.getByRole('log', { name: 'Conversación con Moni' })
+    for (const message of HOLIDAY_MESSAGES) expect(log).not.toHaveTextContent(message)
+    await user.click(screen.getByRole('button', { name: '¿Qué vence esta semana?' }))
+    expect(screen.getByRole('status')).toHaveTextContent(THINKING)
   })
 })

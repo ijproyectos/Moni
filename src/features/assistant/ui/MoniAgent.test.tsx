@@ -6,6 +6,8 @@ import type { Category } from '@/features/categories/domain/category'
 import { MovementSheetContext } from '@/features/transactions/ui/movementSheetContext'
 import { MoniAgent } from '@/features/assistant/ui/MoniAgent'
 import { clearAssistantMemory } from '@/features/assistant/api/useAssistantChat'
+import { MONI_PHRASES } from '@/features/assistant/domain/moniPhrases'
+import { HOLIDAY_MESSAGES } from '@/shared/lib/holiday'
 
 const ACCOUNT_ID = '11111111-1111-4111-8111-111111111111'
 const FOOD_ID = '22222222-2222-4222-8222-222222222222'
@@ -471,5 +473,45 @@ describe('Moni chat (opened from the cat)', () => {
     await user.click(cat())
     expect(screen.getByRole('dialog', { name: 'Moni' })).toBeInTheDocument()
     expect(document.querySelectorAll('[data-plus-promo]')).toHaveLength(0)
+  })
+})
+
+describe('Moni Agent: holiday season', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('in season it wears a Santa hat (on the floating cat and in the chat header) and alternates festive phrases', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-08T15:00:00Z'))
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    renderAgent()
+    const hat = within(cat()).getByTestId('holiday-hat')
+    expect(hat).toHaveAttribute('aria-hidden', 'true')
+    expect(hat).toHaveClass('pointer-events-none')
+    const said: string[] = []
+    for (let i = 0; i < 4; i++) {
+      act(() => void vi.advanceTimersByTime(i === 0 ? 8100 : 13_500))
+      said.push(screen.getByTestId('moni-bubble').textContent ?? '')
+    }
+    expect(MONI_PHRASES).toContain(said[0])
+    expect(said[1]).toBe(HOLIDAY_MESSAGES[0])
+    expect(MONI_PHRASES).toContain(said[2])
+    expect(said[3]).toBe(HOLIDAY_MESSAGES[1])
+    vi.useRealTimers()
+    fireEvent.pointerDown(cat(), { pointerId: 7, clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(cat(), { pointerId: 7, clientX: 10, clientY: 10 })
+    fireEvent.click(cat())
+    const dialog = screen.getByRole('dialog', { name: 'Moni' })
+    expect(within(dialog).getByTestId('holiday-hat')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('out of season: no hat and only the usual phrases', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-11-30T15:00:00Z'))
+    renderAgent()
+    expect(screen.queryByTestId('holiday-hat')).toBeNull()
+    for (let i = 0; i < 4; i++) {
+      act(() => void vi.advanceTimersByTime(i === 0 ? 8100 : 15_000))
+      expect(MONI_PHRASES).toContain(screen.getByTestId('moni-bubble').textContent)
+    }
   })
 })

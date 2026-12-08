@@ -6,6 +6,10 @@ import { SUSPENDED_MESSAGE } from '@/features/support/domain/support'
 import { MessageCircle, Sun, UsersRound } from 'lucide-react'
 import { cn } from '@/shared/ui/cn'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
+import { HolidayGarland } from '@/shared/ui/HolidayGarland'
+import { HolidayHat } from '@/shared/ui/HolidayHat'
+import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { APPLE_PILL, MINT_PILL } from '@/shared/ui/mentaStyles'
 
 /** Logo de Apple (glyph oficial, trazo simple) para el botón "Continuar con Apple". */
@@ -23,11 +27,15 @@ const BENEFITS = [
   { icon: UsersRound, title: 'Gastos compartidos', text: 'Dividí con tu pareja, familia o amigos.', tile: 'bg-[#FFF0B8] text-[#5A4300]' },
 ]
 
+const MASCOT =
+  'size-[132px] rounded-full max-[380px]:size-[104px] border-[5px] border-lilac bg-card object-contain p-2'
+
 // Screen 016 — Bienvenida (Menta).
 export function WelcomePage() {
   const [isRedirecting, setIsRedirecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [suspended, setSuspended] = useState(readSuspendedNotice)
+  const festive = useHolidaySeason()
 
   async function handleSignIn() {
     clearSuspendedNotice()
@@ -58,12 +66,24 @@ export function WelcomePage() {
   return (
     <main className="min-h-dvh bg-canvas text-ink">
       <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col gap-4 px-[18px] pb-[max(env(safe-area-inset-bottom),20px)]">
-        <header className="-mx-[18px] flex flex-col items-center gap-4 rounded-b-[40px] bg-mint px-6 pb-8 pt-[max(env(safe-area-inset-top),30px)] text-white">
-          <img
-            src={mascotUrl}
-            alt="Moni"
-            className="size-[132px] rounded-full max-[380px]:size-[104px] border-[5px] border-lilac bg-card object-contain p-2"
-          />
+        <header
+          className={cn(
+            '-mx-[18px] flex flex-col items-center gap-4 rounded-b-[40px] bg-mint px-6 pb-8 pt-[max(env(safe-area-inset-top),30px)] text-white',
+            festive && 'relative',
+          )}
+        >
+          {festive ? (
+            // Holiday season: a garland on the header's top-right corner and a Santa hat on Moni.
+            <>
+              <HolidayGarland tone="onDark" className="right-0 top-[env(safe-area-inset-top)]" />
+              <div className="relative flex">
+                <img src={mascotUrl} alt="Moni" className={MASCOT} />
+                <HolidayHat className={HAT_PLACEMENT.framedCharacter} />
+              </div>
+            </>
+          ) : (
+            <img src={mascotUrl} alt="Moni" className={MASCOT} />
+          )}
           <h1 className="text-balance text-center font-display text-[34px] font-bold leading-[1.05] tracking-[-0.03em]">
             Hola, soy Moni
           </h1>

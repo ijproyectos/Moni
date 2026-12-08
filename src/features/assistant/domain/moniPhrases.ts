@@ -1,3 +1,5 @@
+import { holidayMessage } from '@/shared/lib/holiday'
+
 /** What the floating Moni says in its speech bubble. */
 export const MONI_PHRASES = [
   // Ahorro y metas
@@ -56,6 +58,20 @@ export function nextInterval(random: () => number = Math.random): number {
 export function nextPhrase(previous: string | null, random: () => number = Math.random): string {
   const options = MONI_PHRASES.filter((p) => p !== previous)
   return options[Math.min(options.length - 1, Math.floor(random() * options.length))] as string
+}
+
+/**
+ * The phrase for bubble number `turn` (0, 1, 2…). Out of the holiday season it is just `nextPhrase`; in season the odd
+ * turns say the holiday messages in order, so Moni alternates its usual lines with festive ones (deterministic by turn).
+ */
+export function nextSeasonalPhrase(
+  turn: number,
+  previous: string | null,
+  inSeason: boolean,
+  random: () => number = Math.random,
+): string {
+  if (inSeason && turn % 2 === 1) return holidayMessage((turn - 1) / 2)
+  return nextPhrase(previous, random)
 }
 
 /**

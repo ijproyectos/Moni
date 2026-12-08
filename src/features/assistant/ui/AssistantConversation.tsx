@@ -19,6 +19,7 @@ import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
 import { Panel } from '@/shared/ui/kit'
+import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { useAssistantChat } from '../api/useAssistantChat'
 import { useAssistantSuggestions } from '../api/useAssistantSuggestions'
 import {
@@ -27,6 +28,7 @@ import {
   isSendable,
   type ChatMessage,
 } from '../domain/chat'
+import { holidayGreeting, thinkingPhrase } from '../domain/holidayCopy'
 import { parsePurchaseQuestion } from '../domain/purchaseVerdict'
 import { AssistantCards } from './AssistantCards'
 import { MemoryNote } from './MemoryNote'
@@ -100,6 +102,9 @@ export function AssistantConversation({
   const chat = useAssistantChat(memoryKey)
   const chips = useAssistantSuggestions(chat.messages, suggestions)
   const [draft, setDraft] = useState(initialDraft ?? '')
+  const festive = useHolidaySeason()
+  /** Holiday season only: a festive bubble after the greeting (one per day, fixed while the chat is open). */
+  const [festiveGreeting] = useState(() => holidayGreeting(festive))
   const [upsell, setUpsell] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   /** What was written when the dictation started: the dictation goes after it and "Cancelar" gives it back. */
@@ -252,6 +257,7 @@ export function AssistantConversation({
             className="flex flex-col gap-2"
           >
             {chat.messages.length === 0 && greeting && <MoniBubble>{greeting}</MoniBubble>}
+            {chat.messages.length === 0 && greeting && festiveGreeting && <MoniBubble>{festiveGreeting}</MoniBubble>}
             {chat.messages.map((m) => {
               const purchase = m.role === 'user' ? parsePurchaseQuestion(m.content) : null
               return (
@@ -287,7 +293,10 @@ export function AssistantConversation({
                 <span className="size-2 animate-pulse rounded-full bg-text-muted [animation-delay:150ms]" />
                 <span className="size-2 animate-pulse rounded-full bg-text-muted [animation-delay:300ms]" />
               </span>
-              {parse.isPending ? 'Moni está leyendo tu movimiento…' : 'Moni está mirando tus datos…'}
+              {parse.isPending
+                ? 'Moni está leyendo tu movimiento…'
+                : // In the holiday season every other question gets a festive waiting line (the first one never).
+                  thinkingPhrase(Math.max(0, chat.messages.filter((m) => m.role === 'user').length - 1), festive)}
             </p>
           )}
 

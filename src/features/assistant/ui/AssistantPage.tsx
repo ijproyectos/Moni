@@ -4,11 +4,22 @@ import { useGoBack } from '@/shared/lib/useGoBack'
 import { MENTA_CIRCLE } from '@/shared/ui/mentaStyles'
 import mascot from '@/assets/mascot/expresion_feliz.svg'
 import { Page } from '@/shared/ui/kit'
+import { HolidayHat } from '@/shared/ui/HolidayHat'
+import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { SUGGESTIONS } from '../domain/chat'
 import { AssistantConversation } from './AssistantConversation'
 
 /** Header of the assistant: the cat, "¿Me conviene?", who it is, and the Plus chip. */
 export function AssistantHeader({ onBack }: { onBack?: () => void }) {
+  const festive = useHolidaySeason()
+  const avatar = (
+    <img
+      src={mascot}
+      alt=""
+      className="size-[42px] shrink-0 rounded-full border-2 border-lilac bg-card object-contain p-0.5"
+    />
+  )
   return (
     <header className="flex items-center gap-3 border-b border-line pb-2.5">
       {onBack && (
@@ -16,11 +27,15 @@ export function AssistantHeader({ onBack }: { onBack?: () => void }) {
           <ChevronLeft aria-hidden="true" className="size-5" strokeWidth={2.2} />
         </button>
       )}
-      <img
-        src={mascot}
-        alt=""
-        className="size-[42px] shrink-0 rounded-full border-2 border-lilac bg-card object-contain p-0.5"
-      />
+      {festive ? (
+        // Holiday season: the avatar wears a Santa hat.
+        <span className="relative flex shrink-0">
+          {avatar}
+          <HolidayHat className={HAT_PLACEMENT.framedHead} />
+        </span>
+      ) : (
+        avatar
+      )}
       <div className="min-w-0 flex-1">
         <h1 className="text-[19px] font-semibold leading-tight tracking-[-0.02em]">¿Me conviene?</h1>
         <p className="flex items-center gap-1.5 text-[12.5px] text-text-muted">

@@ -1,4 +1,5 @@
-import { CAT_VISIBLE, clampToArea, MONI_PHRASES, nextInterval, nextPhrase } from './moniPhrases'
+import { HOLIDAY_MESSAGES } from '@/shared/lib/holiday'
+import { CAT_VISIBLE, clampToArea, MONI_PHRASES, nextInterval, nextPhrase, nextSeasonalPhrase } from './moniPhrases'
 
 describe('MONI_PHRASES', () => {
   it('has at least 30 different, short phrases', () => {
@@ -54,5 +55,21 @@ describe('nextInterval', () => {
     expect(nextInterval(() => 0)).toBe(12_000)
     expect(nextInterval(() => 1)).toBe(15_000)
     expect(nextInterval(() => 0.5)).toBe(13_500)
+  })
+})
+
+describe('nextSeasonalPhrase', () => {
+  it('out of season it is always one of the usual phrases', () => {
+    for (let turn = 0; turn < 6; turn++) expect(MONI_PHRASES).toContain(nextSeasonalPhrase(turn, null, false, () => 0.5))
+  })
+
+  it('in season the odd turns say the holiday messages in order, the even ones the usual phrases', () => {
+    const said = [0, 1, 2, 3, 4, 5].map((turn) => nextSeasonalPhrase(turn, null, true, () => 0.5))
+    expect(MONI_PHRASES).toContain(said[0])
+    expect(said[1]).toBe(HOLIDAY_MESSAGES[0])
+    expect(MONI_PHRASES).toContain(said[2])
+    expect(said[3]).toBe(HOLIDAY_MESSAGES[1])
+    expect(MONI_PHRASES).toContain(said[4])
+    expect(said[5]).toBe(HOLIDAY_MESSAGES[2])
   })
 })

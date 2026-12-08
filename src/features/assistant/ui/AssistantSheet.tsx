@@ -1,6 +1,9 @@
 import moniCat from '@/assets/mascot/moni-gato-fortuna-animado.svg'
 import { useAuth } from '@/features/auth/api/authContext'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
+import { HolidayHat } from '@/shared/ui/HolidayHat'
+import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { SHEET_SUGGESTIONS } from '../domain/chat'
 import { AssistantConversation } from './AssistantConversation'
 
@@ -22,12 +25,24 @@ export function AssistantSheet({
   onClose: () => void
 }) {
   const { user } = useAuth()
+  const festive = useHolidaySeason()
+  const cat = <img src={moniCat} alt="" draggable={false} className="size-12 shrink-0 object-contain" />
   return (
     <BottomSheet
       variant="chat"
       title="Moni"
       subtitle="Preguntame o contame un gasto"
-      icon={<img src={moniCat} alt="" draggable={false} className="size-12 shrink-0 object-contain" />}
+      icon={
+        festive ? (
+          // Holiday season: the little cat wears a Santa hat.
+          <span className="relative flex shrink-0">
+            {cat}
+            <HolidayHat className={HAT_PLACEMENT.fortuneCat} />
+          </span>
+        ) : (
+          cat
+        )
+      }
       onClose={onClose}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-2">

@@ -4,8 +4,10 @@ import { distributionLabel, type HomeBalance } from '../domain/homeBalance'
 import { convertArsCents } from '@/shared/lib/exchangeRates'
 import { formatMoney, type Cents } from '@/shared/lib/money'
 import { AmountDisplay, MASK } from '@/shared/ui/AmountDisplay'
+import { HolidayGarland } from '@/shared/ui/HolidayGarland'
 import { useDisplayCurrency } from '@/shared/ui/displayCurrencyContext'
 import { useHiddenAmounts } from '@/shared/ui/hiddenAmountsContext'
+import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 
 /**
  * "Lo que tenés": the real total of the payment methods in one line, the eye that hides it, and the bar that shows how
@@ -13,6 +15,7 @@ import { useHiddenAmounts } from '@/shared/ui/hiddenAmountsContext'
  */
 export function HomeHero({ balance }: { balance: HomeBalance }) {
   const { hidden, toggle } = useHiddenAmounts()
+  const festive = useHolidaySeason()
   const Eye_ = hidden ? EyeOff : Eye
   const percent = balance.top?.percent ?? 0
   return (
@@ -55,6 +58,8 @@ export function HomeHero({ balance }: { balance: HomeBalance }) {
         </div>
         <p className="text-[14px] font-semibold text-[#D4DCCB]">{distributionLabel(balance)}</p>
       </div>
+      {/* Holiday season only: on the card's top-right corner (the card starts 12 px down), over it but clear of the eye. */}
+      {festive && <HolidayGarland tone="onDark" className="right-0 top-0.5 z-10" />}
     </section>
   )
 }

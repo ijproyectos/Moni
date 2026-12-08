@@ -850,3 +850,14 @@ html.dark .bg-lime {
     transform: translateY(0);
   }
 }
+
+/* Holiday garland: the hanging star sways a little (only under motion-safe, see HolidayGarland). */
+@keyframes holiday-sway {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}

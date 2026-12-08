@@ -77,3 +77,27 @@ describe('WelcomePage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos conectarte con Apple')
   })
 })
+
+describe('WelcomePage: holiday season', () => {
+  afterEach(() => vi.useRealTimers())
+  const pin = (iso: string) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(iso))
+  }
+
+  it('decorates the header with a garland and puts a Santa hat on Moni in season', () => {
+    pin('2026-12-24T15:00:00Z')
+    render(<WelcomePage />)
+    expect(screen.getByTestId('holiday-garland')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('holiday-hat')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByRole('img', { name: 'Moni' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Hola, soy Moni' })).toBeInTheDocument()
+  })
+
+  it('stays as always out of season', () => {
+    pin('2026-11-30T15:00:00Z')
+    render(<WelcomePage />)
+    expect(screen.queryByTestId('holiday-garland')).toBeNull()
+    expect(screen.queryByTestId('holiday-hat')).toBeNull()
+  })
+})

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { MoniCatLive } from './MoniCatLive'
 import { cn } from '@/shared/ui/cn'
-import { CAT_VISIBLE, clampToArea, nextInterval, nextPhrase } from '../domain/moniPhrases'
+import { CAT_VISIBLE, clampToArea, nextInterval, nextSeasonalPhrase } from '../domain/moniPhrases'
+import { HolidayHat } from '@/shared/ui/HolidayHat'
+import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { usePlus } from '@/features/plus/api/usePlus'
 import { PlusPromoDialog } from '@/features/plus/ui/PlusPromoDialog'
 import { AssistantSheet } from './AssistantSheet'
@@ -62,6 +65,9 @@ export function MoniAgent({ name = null }: { name?: string | null }) {
   const [phrase, setPhrase] = useState<string | null>(null)
   const [bubbleOn, setBubbleOn] = useState(false)
   const lastPhrase = useRef<string | null>(null)
+  /** How many phrases Moni has said: in the holiday season the odd ones are festive. */
+  const turn = useRef(0)
+  const festive = useHolidaySeason()
   /** A tap (down and up without moving) waits for its own `click` to open the chat: opening on `pointerup` lets the browser's follow-up click land on the sheet that just appeared. */
   const tapped = useRef(false)
   const catEl = useRef<HTMLDivElement>(null)
@@ -155,7 +161,7 @@ export function MoniAgent({ name = null }: { name?: string | null }) {
         schedule(nextInterval())
         return
       }
-      const next = nextPhrase(lastPhrase.current)
+      const next = nextSeasonalPhrase(turn.current++, lastPhrase.current, festive)
       lastPhrase.current = next
       setPhrase(next)
       setBubbleOn(true)
@@ -179,7 +185,7 @@ export function MoniAgent({ name = null }: { name?: string | null }) {
       clearTimeout(hideTimer)
       setBubbleOn(false)
     }
-  }, [open])
+  }, [open, festive])
 
   function onPointerDown(event: PointerEvent<HTMLButtonElement>) {
     if (!pos) return
@@ -300,9 +306,12 @@ export function MoniAgent({ name = null }: { name?: string | null }) {
                 // Aligned to the drawn cat (not to its box, which has empty space), so it never reaches the screen edge.
                 style={onRight ? { right: (1 - CAT_VISIBLE.right) * SIZE } : { left: CAT_VISIBLE.left * SIZE }}
                 className={cn(
-                  'pointer-events-none absolute w-max min-w-[84px] max-w-[176px] rounded-2xl text-center border border-line bg-card px-3 py-1.5 text-[13px] font-bold leading-tight text-ink shadow-[0_6px_18px_rgba(17,34,24,0.16)] transition-opacity duration-500 ease-in-out motion-reduce:transition-none',
+                  'pointer-events-none absolute w-max min-w-[84px] rounded-2xl text-center border border-line bg-card px-3 py-1.5 text-[13px] font-bold leading-tight text-ink shadow-[0_6px_18px_rgba(17,34,24,0.16)] transition-opacity duration-500 ease-in-out motion-reduce:transition-none',
+                  // The festive lines are longer: a wider bubble keeps them to a few lines.
+                  phrase.length > 40 ? 'max-w-[212px]' : 'max-w-[176px]',
                   // Clear of the cat: a small gap above the ears (or below the paws) that the tail crosses.
-                  above ? 'bottom-full mb-3.5' : 'top-full mt-px',
+                  // (In the holiday season the hat pokes out above the ears, so the bubble sits a little higher.)
+                  above ? (festive ? 'bottom-full mb-7' : 'bottom-full mb-3.5') : 'top-full mt-px',
                   bubbleOn && !dragging && !open ? 'opacity-100' : 'opacity-0',
                 )}
               >
@@ -340,6 +349,7 @@ export function MoniAgent({ name = null }: { name?: string | null }) {
                 )}
               >
                 <MoniCatLive className="pointer-events-none size-full object-contain drop-shadow-[0_8px_10px_rgba(17,34,24,0.22)]" />
+                {festive && <HolidayHat className={HAT_PLACEMENT.fortuneCat} />}
               </span>
             </button>
           </div>
