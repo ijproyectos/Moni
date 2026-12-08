@@ -251,6 +251,10 @@ async function handle(req: Request): Promise<Response> {
       })
       if (error) throw new Error('dropped_diagnostic_failed')
     },
+    recordSkippedFunds: async (rows) => {
+      const { error } = await admin.rpc('record_mp_skipped_funds', { p_owner: conn.userId, p_rows: rows })
+      if (error) throw new Error('skipped_funds_failed')
+    },
     importPayments: async (payments) => {
       const { data, error } = await admin.rpc('import_mp_payments', {
         p_owner: conn.userId,

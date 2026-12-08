@@ -14,6 +14,12 @@ export const PAGE_SIZE = 50
 export const RANGE_FIELD = 'date_last_updated'
 /** UNVERIFIED against live MP (task 0.2): operation types that become expenses (D10). */
 export const IMPORT_OPERATION_TYPES: readonly string[] = ['regular_payment', 'money_transfer']
+/**
+ * Seen in production diagnostics: a "Transferencia enviada" paid "Con transferencia" (bank DEBIN) is returned by
+ * payments/search ONLY as this funding leg into the owner's own MP account (payer = collector = owner); the outgoing
+ * leg to the recipient's CVU/CBU never appears.
+ */
+export const FUND_OPERATION_TYPE = 'operation_fund'
 /** UNVERIFIED against live MP (task 0.2): recurring feed only feeds the subscription check (D10). */
 export const RECURRING_OPERATION_TYPES: readonly string[] = ['recurring_payment']
 /** UNVERIFIED against live MP (task 0.2): point_of_interaction.type values that mark a subscription charge. */
@@ -90,6 +96,19 @@ export function classifyOperation(p: Pick<MpPayment, 'operationType' | 'poiType'
     return 'recurring'
   }
   return IMPORT_OPERATION_TYPES.includes(p.operationType) ? 'import' : 'other'
+}
+
+/**
+ * Funding leg of a transfer the owner sent with money from a bank (see FUND_OPERATION_TYPE): payer and collector are
+ * both the owner. Currency and status are checked by the filter like any other payment.
+ */
+export function isFundTransfer(
+  p: Pick<MpPayment, 'operationType' | 'payerId' | 'collectorId'>,
+  mpUserId: string,
+): boolean {
+  return (
+    p.operationType === FUND_OPERATION_TYPE && mpUserId !== '' && p.payerId === mpUserId && p.collectorId === mpUserId
+  )
 }
 
 /**

@@ -3,6 +3,7 @@ import { MpApiError, MpServerError } from '../_shared/mpApi.ts'
 import {
   buildSearchQuery,
   classifyOperation,
+  isFundTransfer,
   isSkipRunError,
   isWindowTooLarge,
   normalizePayment,
@@ -60,6 +61,18 @@ describe('classifyOperation', () => {
     expect(c('recurring_payment')).toBe('recurring')
     expect(c('account_fund')).toBe('other')
     expect(c('regular_payment', 'SUBSCRIPTIONS')).toBe('recurring')
+  })
+})
+
+describe('isFundTransfer', () => {
+  const f = (over: Partial<{ operationType: string; payerId: string; collectorId: string }> = {}) =>
+    isFundTransfer({ operationType: 'operation_fund', payerId: '111', collectorId: '111', ...over }, '111')
+  it('is an operation_fund whose payer and collector are both the owner', () => {
+    expect(f()).toBe(true)
+    expect(f({ collectorId: '222' })).toBe(false)
+    expect(f({ payerId: '999' })).toBe(false)
+    expect(f({ operationType: 'account_fund' })).toBe(false)
+    expect(isFundTransfer({ operationType: 'operation_fund', payerId: '', collectorId: '' }, '')).toBe(false)
   })
 })
 

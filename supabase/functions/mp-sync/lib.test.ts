@@ -11,12 +11,15 @@ import { rawPayment } from './fixtures.ts'
 import {
   emptyStats,
   filterPayments,
+  matchFundsToSpends,
   MAX_DROPPED_PER_CALL,
   runSyncBatch,
   runUserSync,
   SyncStageError,
   verifyCronSecret,
   type DroppedPayment,
+  type RpcPayment,
+  type SkippedFund,
   type SyncConnection,
   type SyncDeps,
 } from './lib.ts'
@@ -63,6 +66,7 @@ function makeDeps(over: Partial<SyncDeps> = {}) {
     findSeenIds: vi.fn(async () => new Set<string>()),
     categorize: vi.fn(async () => new Map<string, string | null>()),
     importPayments: vi.fn(async () => ({ posted: 0, voided: 0, skipped: 0, needsReview: 0, failed: 0 })),
+    recordSkippedFunds: vi.fn(async () => {}),
     ...over,
   } as SyncDeps & {
     mp: { get: ReturnType<typeof vi.fn>; refreshToken: ReturnType<typeof vi.fn> }
@@ -71,6 +75,7 @@ function makeDeps(over: Partial<SyncDeps> = {}) {
     importPayments: ReturnType<typeof vi.fn>
     categorize: ReturnType<typeof vi.fn>
     findSeenIds: ReturnType<typeof vi.fn>
+    recordSkippedFunds: ReturnType<typeof vi.fn>
   }
   return deps
 }
@@ -105,6 +110,7 @@ describe('sync stats (counts only)', () => {
         before_import_since: 1,
         other: 1,
       },
+      held: 0,
     })
   })
 })
@@ -560,6 +566,288 @@ describe('runUserSync backoff and token handling (D12, D13)', () => {
     expect(logged).not.toContain('enc-at')
     expect(logged).not.toContain('AT-new')
     spy.mockRestore()
+  })
+})
+
+
+// ---------------------------------------------------------------------------------------------------------
+// Fund transfers (operation_fund, payer = collector = owner)
+
+const FUND_AT = '2026-11-10T15:00:00.000Z'
+const MIN = 60 * 1000
+/** ISO time `offsetMin` minutes after the default fund time. */
+const at = (offsetMin: number) => new Date(new Date(FUND_AT).getTime() + offsetMin * MIN).toISOString()
+const fundRaw = (over: Record<string, unknown> = {}) =>
+  rawPayment({
+    id: 9001,
+    operation_type: 'operation_fund',
+    collector: { id: 111 },
+    description: 'Juan Perez CBU 0000003100',
+    transaction_amount: 25000,
+    date_created: FUND_AT,
+    date_approved: FUND_AT,
+    ...over,
+  })
+/** A purchase by the owner `offsetMin` minutes after the default fund time. */
+const spendAt = (id: number, offsetMin: number, over: Record<string, unknown> = {}) =>
+  rawPayment({ id, transaction_amount: 25000, date_created: at(offsetMin), date_approved: at(offsetMin), ...over })
+const allRows = (deps: ReturnType<typeof makeDeps>) =>
+  deps.importPayments.mock.calls.flatMap(
+    (c) => c[0] as { payment_id: string; operation_type: string; merchant: string; status: string }[],
+  )
+const importedIds = (deps: ReturnType<typeof makeDeps>) => allRows(deps).map((r) => r.payment_id)
+
+/** In-memory mp_imported_payments ids shared by several runs (posted by import, or recorded as skipped funds). */
+function fakeStore(options: { failSkipRecord?: boolean } = {}) {
+  const ids = new Set<string>()
+  return {
+    ids,
+    deps: () =>
+      makeDeps({
+        findSeenIds: vi.fn(async (list: string[]) => new Set(list.filter((id) => ids.has(id)))),
+        importPayments: vi.fn(async (rows: RpcPayment[]) => {
+          for (const r of rows) if (r.status === 'approved') ids.add(r.payment_id)
+          return { posted: rows.length, voided: 0, skipped: 0, needsReview: 0, failed: 0 }
+        }),
+        recordSkippedFunds: vi.fn(async (rows: SkippedFund[]) => {
+          if (options.failSkipRecord) throw new Error('down')
+          for (const r of rows) ids.add(r.payment_id)
+        }),
+      }),
+  }
+}
+
+describe('filterPayments fund transfers', () => {
+  const ctx = { mpUserId: '111', importSince: null, seenIds: new Set<string>() }
+  const ids = (list: MpPayment[]) => filterPayments(list, ctx).map((p) => p.paymentId)
+
+  it('keeps an approved ARS fund transfer (payer = collector = owner)', () => {
+    expect(ids([pm(fundRaw())])).toEqual(['9001'])
+  })
+  it('still drops every other collector-is-me row as collector_is_me', () => {
+    const dropped: DroppedPayment[] = []
+    filterPayments(
+      [
+        pm({ id: 1, collector: { id: 111 } }),
+        pm({ id: 2, collector: { id: 111 }, operation_type: 'money_transfer' }),
+        pm({ id: 3, collector: { id: 111 }, operation_type: 'account_fund' }),
+      ],
+      { ...ctx, dropped },
+    )
+    expect(dropped.map((d) => [d.paymentId, d.reason])).toEqual([
+      ['1', 'collector_is_me'],
+      ['2', 'collector_is_me'],
+      ['3', 'collector_is_me'],
+    ])
+    // An operation_fund paid by someone else is not the owner's fund.
+    expect(ids([pm(fundRaw({ payer: { id: 999 } }))])).toEqual([])
+  })
+  it('drops non-ARS and non-approved funds, but passes a refund of an already imported fund (void)', () => {
+    expect(ids([pm(fundRaw({ currency_id: 'USD' }))])).toEqual([])
+    expect(ids([pm(fundRaw({ status: 'pending' }))])).toEqual([])
+    expect(ids([pm(fundRaw({ status: 'refunded' }))])).toEqual([])
+    expect(
+      filterPayments([pm(fundRaw({ status: 'refunded' }))], { ...ctx, seenIds: new Set(['9001']) }).map((p) => p.paymentId),
+    ).toEqual(['9001'])
+  })
+})
+
+describe('matchFundsToSpends', () => {
+  it('is one-to-one, nearest first', () => {
+    const used = new Set<string>()
+    const f1 = pm(fundRaw({ id: 1, date_created: at(-10), date_approved: at(-10) }))
+    const f2 = pm(fundRaw({ id: 2, date_created: at(-1), date_approved: at(-1) }))
+    const s = pm(spendAt(10, 0))
+    expect([...matchFundsToSpends([f1, f2], [s], used)]).toEqual(['2'])
+    expect([...used]).toEqual(['10'])
+    // The used spend cannot neutralize another fund later in the run.
+    expect(matchFundsToSpends([f1], [s], used).size).toBe(0)
+  })
+})
+
+describe('runUserSync fund transfers', () => {
+  it('imports an accepted fund as a money_transfer with a fixed merchant and never categorizes it', async () => {
+    const deps = makeDeps()
+    deps.mp.get.mockResolvedValueOnce(page([fundRaw()], 1))
+    const out = await run(deps)
+    expect(out.result).toBe('ok')
+    expect(allRows(deps)).toEqual([
+      {
+        payment_id: '9001',
+        status: 'approved',
+        operation_type: 'money_transfer',
+        amount: 25000,
+        date_approved: FUND_AT,
+        date_created: FUND_AT,
+        merchant: 'Transferencia enviada',
+      },
+    ])
+    expect(deps.categorize).not.toHaveBeenCalled()
+    expect(deps.recordSkippedFunds).not.toHaveBeenCalled()
+  })
+
+  it('never sends fund rows or fund text to the categorizer next to a purchase', async () => {
+    const deps = makeDeps()
+    deps.mp.get.mockResolvedValueOnce(page([rawPayment({ id: 1 }), fundRaw()], 2))
+    await run(deps)
+    const items = deps.categorize.mock.calls.flatMap((c) => c[0] as { paymentId: string }[])
+    expect(items.map((i) => i.paymentId)).toEqual(['1'])
+    expect(JSON.stringify(deps.categorize.mock.calls)).not.toContain('Juan')
+    expect(JSON.stringify(deps.importPayments.mock.calls)).not.toContain('Juan')
+  })
+
+  it.each([
+    ['15 minutes after', 15],
+    ['3 minutes after', 3],
+    ['at the same time as', 0],
+    ['2 minutes before', -2],
+  ])('skips and records a fund when a same-amount spend is %s it', async (_l, offset) => {
+    const recordDropped = vi.fn<(rows: DroppedPayment[]) => Promise<void>>(async () => {})
+    const deps = makeDeps({ recordDropped })
+    deps.mp.get.mockResolvedValueOnce(page([fundRaw(), spendAt(1, offset)], 2))
+    const out = await run(deps)
+    expect(out.result).toBe('ok')
+    expect(importedIds(deps)).toEqual(['1'])
+    expect(deps.recordSkippedFunds).toHaveBeenCalledWith([
+      { payment_id: '9001', status: 'approved', amount: 25000, date_approved: FUND_AT, date_created: FUND_AT },
+    ])
+    const dropped = recordDropped.mock.calls.flatMap((c) => c[0])
+    expect(dropped).toEqual([
+      expect.objectContaining({ paymentId: '9001', reason: 'other', operationType: 'operation_fund', collectorIsMe: true }),
+    ])
+    expect(out.stats).toMatchObject({ fetched: 2, kept: 1, held: 0 })
+    expect(out.stats.dropped.other).toBe(1)
+  })
+
+  it('skips the fund in both page orders, across pages of the same window', async () => {
+    for (const order of ['fund-first', 'spend-first'] as const) {
+      const fill = Array.from({ length: 49 }, (_, i) => rawPayment({ id: 5000 + i, transaction_amount: 10 }))
+      const fund = fundRaw()
+      const spend = spendAt(1, 10)
+      const p1 = order === 'fund-first' ? [fund, ...fill] : [spend, ...fill]
+      const p2 = order === 'fund-first' ? [spend] : [fund]
+      const deps = makeDeps({
+        mp: {
+          get: vi.fn(async (_p: string, _t: string, q?: Record<string, string>) =>
+            q?.offset === '0' ? page(p1, 51) : page(p2, 51),
+          ),
+          refreshToken: vi.fn(),
+        } as never,
+      })
+      const out = await run(deps)
+      expect(out.result).toBe('ok')
+      expect(importedIds(deps)).toContain('1')
+      expect(importedIds(deps)).not.toContain('9001')
+      expect(deps.recordSkippedFunds).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('a money_transfer or a recurring_payment by the owner also counts as a spend', async () => {
+    for (const operation_type of ['money_transfer', 'recurring_payment']) {
+      const deps = makeDeps()
+      deps.mp.get.mockResolvedValueOnce(page([spendAt(2, 5, { operation_type }), fundRaw()], 2))
+      await run(deps)
+      expect(importedIds(deps)).not.toContain('9001')
+      expect(deps.recordSkippedFunds).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('keeps the fund when the spend is 16+ minutes later, >2 minutes earlier, another amount or not approved', async () => {
+    for (const spend of [
+      spendAt(1, 16),
+      spendAt(1, -3),
+      spendAt(1, -15),
+      spendAt(1, 5, { transaction_amount: 25000.01 }),
+      spendAt(1, 5, { status: 'pending' }),
+    ]) {
+      const deps = makeDeps()
+      deps.mp.get.mockResolvedValueOnce(page([fundRaw(), spend], 2))
+      await run(deps)
+      expect(importedIds(deps)).toContain('9001')
+      expect(deps.recordSkippedFunds).not.toHaveBeenCalled()
+    }
+  })
+
+  it('one spend neutralizes only one fund (the nearest); the other fund is imported', async () => {
+    const deps = makeDeps()
+    deps.mp.get.mockResolvedValueOnce(
+      page([fundRaw({ id: 1, date_created: at(-10), date_approved: at(-10) }), fundRaw({ id: 2 }), spendAt(3, 1)], 3),
+    )
+    await run(deps)
+    expect(deps.recordSkippedFunds).toHaveBeenCalledWith([expect.objectContaining({ payment_id: '2' })])
+    expect(importedIds(deps)).toEqual(expect.arrayContaining(['1', '3']))
+    expect(importedIds(deps)).not.toContain('2')
+  })
+
+  it('run 1 records the skip; run 2 sees the fund without its spend and does NOT import it', async () => {
+    const store = fakeStore()
+    const d1 = store.deps()
+    d1.mp.get.mockResolvedValueOnce(page([fundRaw(), spendAt(1, 5)], 2))
+    expect((await run(d1)).result).toBe('ok')
+    expect(store.ids).toEqual(new Set(['1', '9001']))
+    expect(importedIds(d1)).toEqual(['1'])
+
+    const recordDropped = vi.fn(async () => {})
+    const d2 = store.deps()
+    d2.recordDropped = recordDropped
+    d2.mp.get.mockResolvedValueOnce(page([fundRaw()], 1))
+    expect((await run(d2)).result).toBe('ok')
+    // Replayed to the RPC like any seen row (the RPC skips it), never judged or reported again.
+    expect(allRows(d2)).toEqual([expect.objectContaining({ payment_id: '9001', operation_type: 'money_transfer' })])
+    expect(d2.recordSkippedFunds).not.toHaveBeenCalled()
+    expect(recordDropped).not.toHaveBeenCalled()
+  })
+
+  it('a seen fund keeps its spend: the spend does not also neutralize a new fund', async () => {
+    const store = fakeStore()
+    store.ids.add('9001')
+    const deps = store.deps()
+    deps.mp.get.mockResolvedValueOnce(
+      page([fundRaw(), fundRaw({ id: 9002, date_created: at(-5), date_approved: at(-5) }), spendAt(1, 1)], 3),
+    )
+    await run(deps)
+    expect(deps.recordSkippedFunds).not.toHaveBeenCalled()
+    expect(importedIds(deps)).toContain('9002')
+  })
+
+  it('if the skip cannot be recorded, the fund is not imported and the run is not complete', async () => {
+    const store = fakeStore({ failSkipRecord: true })
+    const deps = store.deps()
+    deps.mp.get.mockResolvedValueOnce(page([fundRaw(), spendAt(1, 5)], 2))
+    const out = await run(deps)
+    expect(out).toMatchObject({ result: 'partial', errorClass: 'unexpected', cursor: null })
+    expect(importedIds(deps)).toEqual(['1'])
+    expect(store.ids.has('9001')).toBe(false)
+  })
+
+  it('a refunded fund that was already imported is sent to the RPC as a void', async () => {
+    const store = fakeStore()
+    store.ids.add('9001')
+    const deps = store.deps()
+    deps.mp.get.mockResolvedValueOnce(page([fundRaw({ status: 'refunded' })], 1))
+    await run(deps)
+    expect(allRows(deps)).toEqual([
+      expect.objectContaining({ payment_id: '9001', status: 'refunded', operation_type: 'money_transfer' }),
+    ])
+  })
+
+  it('holds a fund within 15 minutes of the window end for the next run (counted as held)', async () => {
+    const recent = new Date(NOW.getTime() - 5 * MIN).toISOString()
+    const deps = makeDeps()
+    deps.mp.get.mockResolvedValueOnce(page([fundRaw({ date_created: recent, date_approved: recent })], 1))
+    const out = await run(deps)
+    expect(out.result).toBe('ok')
+    expect(deps.importPayments).not.toHaveBeenCalled()
+    expect(out.stats).toMatchObject({ fetched: 1, kept: 0, held: 1 })
+  })
+
+  it('a failed fund import makes the run partial (the cursor stays)', async () => {
+    const deps = makeDeps({
+      importPayments: vi.fn(async () => ({ posted: 0, voided: 0, skipped: 0, needsReview: 0, failed: 1 })),
+    })
+    deps.mp.get.mockResolvedValueOnce(page([fundRaw()], 1))
+    const out = await run(deps)
+    expect(out).toMatchObject({ result: 'partial', errorClass: 'unexpected', cursor: null })
   })
 })
 
