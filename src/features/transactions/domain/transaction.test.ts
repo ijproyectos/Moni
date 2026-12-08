@@ -4,6 +4,7 @@ import {
   groupKindLabel,
   isConfirmable,
   isSavingsMove,
+  movementBrand,
   statisticsKind,
   isScheduled,
   signedAmount,
@@ -137,5 +138,16 @@ describe('savings movements', () => {
     expect(statisticsKind({ ...out, status: 'voided' })).toBeNull()
     expect(signedAmount(out)).toBe(-5000)
     expect(signedAmount(back)).toBe(0)
+  })
+})
+
+describe('movementBrand', () => {
+  it('recognizes brands only on expenses and incomes', () => {
+    expect(movementBrand('expense', 'UBER *TRIP')).toBe('uber')
+    expect(movementBrand('income', 'Airbnb')).toBe('airbnb')
+    expect(movementBrand('adjustment_in', 'Uber')).toBeNull()
+    expect(movementBrand('savings_out', 'Netflix')).toBeNull()
+    expect(movementBrand('group_expense', 'Uber')).toBeNull()
+    expect(movementBrand('expense', null)).toBeNull()
   })
 })

@@ -2,6 +2,7 @@ import { BANK_CATALOG } from '@/features/accounts/domain/bankCatalog'
 import { readdirSync } from 'node:fs'
 import { CATALOG, SERVICE_CATEGORIES, findService, groupCatalog, searchCatalog } from './catalog'
 import { logoUrl } from './logos'
+import { MERCHANT_BRAND_IDS, merchantBrand } from '@/shared/lib/merchantBrands'
 
 const BRAND_FILES = readdirSync(`${process.cwd()}/src/assets/brands`)
   .filter((f) => /\.(svg|png)$/.test(f))
@@ -66,8 +67,11 @@ describe('subscription catalog', () => {
   })
 
   it('every logo a service points to exists locally, and no logo file is orphaned', () => {
-    // Bank and wallet logos (Medios de pago) live in the same folder.
-    const used = [...CATALOG, ...BANK_CATALOG].flatMap((s) => (s.logo ? [s.logo] : []))
+    // Bank and wallet logos (Medios de pago) and the merchant brands of movements live in the same folder.
+    const used = [
+      ...[...CATALOG, ...BANK_CATALOG].flatMap((s) => (s.logo ? [s.logo] : [])),
+      ...MERCHANT_BRAND_IDS.map((id) => merchantBrand(id).logo),
+    ]
     for (const logo of used) {
       expect(BRAND_FILES, `missing file for ${logo}`).toContain(logo)
       expect(logoUrl(logo), `no URL for ${logo}`).toBeTruthy()

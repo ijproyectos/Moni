@@ -1,0 +1,90 @@
+/**
+ * Well-known apps and merchants whose logo replaces the category icon of a movement. Only brands that have a logo
+ * file in `src/assets/brands` are listed (see ATTRIBUTION.md); the rest keep the category icon.
+ *
+ * Order matters: the first brand with a matching alias wins, so the more specific brands go first
+ * ("GOOGLE *YouTube Premium" is YouTube, not Google; "Amazon Prime Video" is Prime Video).
+ *
+ * Left out because Simple Icons 16.36.0 has no logo for them (and no other file is allowed): Cabify, DiDi,
+ * PedidosYa, Mercado Libre, Amazon (the store), YPF, Axion, Despegar, Aerolíneas Argentinas, Flybondi.
+ */
+const MERCHANT_BRANDS = [
+  // Rides and delivery
+  { id: 'uber', label: 'Uber', logo: 'uber', aliases: ['uber', 'uber eats', 'ubereats', 'uber trip'] },
+  { id: 'rappi', label: 'Rappi', logo: 'rappi', aliases: ['rappi', 'rappi pay', 'rappipay'] },
+  // Streaming and music
+  { id: 'netflix', label: 'Netflix', logo: 'netflix', aliases: ['netflix', 'netflix com'] },
+  { id: 'spotify', label: 'Spotify', logo: 'spotify', aliases: ['spotify'] },
+  { id: 'disneyplus', label: 'Disney+', logo: 'disneyplus', aliases: ['disney', 'disney plus', 'disneyplus'] },
+  // Bare "Max" is too common a word or name to match on; only the explicit forms count.
+  { id: 'hbomax', label: 'HBO Max', logo: 'hbomax', aliases: ['hbo max', 'hbomax', 'max com'] },
+  {
+    id: 'primevideo',
+    label: 'Prime Video',
+    logo: 'primevideo',
+    aliases: ['prime video', 'primevideo', 'amazon prime', 'amazon prime video'],
+  },
+  { id: 'youtube', label: 'YouTube', logo: 'youtube', aliases: ['youtube', 'youtube premium', 'youtube music'] },
+  // Tech and games
+  { id: 'apple', label: 'Apple', logo: 'apple', aliases: ['apple', 'apple com', 'itunes'] },
+  { id: 'google', label: 'Google', logo: 'google', aliases: ['google', 'google play'] },
+  { id: 'steam', label: 'Steam', logo: 'steam', aliases: ['steam', 'steampowered', 'steam games'] },
+  { id: 'playstation', label: 'PlayStation', logo: 'playstation', aliases: ['playstation', 'psn', 'playstation network'] },
+  { id: 'xbox', label: 'Xbox', logo: 'xbox', aliases: ['xbox', 'xbox game pass'] },
+  // Fuel
+  { id: 'shell', label: 'Shell', logo: 'shell', aliases: ['shell'] },
+  // Food
+  { id: 'starbucks', label: 'Starbucks', logo: 'starbucks', aliases: ['starbucks'] },
+  { id: 'mcdonalds', label: "McDonald's", logo: 'mcdonalds', aliases: ["mcdonald's", 'mcdonalds', 'mc donalds', 'mcdonald'] },
+  { id: 'burgerking', label: 'Burger King', logo: 'burgerking', aliases: ['burger king', 'burgerking'] },
+  // Travel
+  { id: 'airbnb', label: 'Airbnb', logo: 'airbnb', aliases: ['airbnb'] },
+  { id: 'booking', label: 'Booking.com', logo: 'bookingdotcom', aliases: ['booking', 'booking com'] },
+] as const
+
+export type BrandId = (typeof MERCHANT_BRANDS)[number]['id']
+
+export interface MerchantBrand {
+  id: BrandId
+  /** Name read by screen readers ("Uber, pagado con Mercado Pago"). */
+  label: string
+  /** File name in src/assets/brands, without extension. */
+  logo: string
+}
+
+/** Lowercase, no accents, and every run of non-letters/digits as one space, padded so aliases match whole words. */
+function normalize(text: string): string {
+  const words = text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+  return words ? ` ${words} ` : ''
+}
+
+const NORMALIZED = MERCHANT_BRANDS.map((brand) => ({
+  id: brand.id,
+  aliases: brand.aliases.map(normalize).filter(Boolean),
+}))
+
+/**
+ * The well-known brand a movement name (or the merchant text Mercado Pago gave it) refers to, or null.
+ * Case and accent insensitive, whole words only: "UBER *TRIP" and "Uber Eats" are Uber, "Uberlandia" is not.
+ */
+export function matchMerchantBrand(text: string | null | undefined): BrandId | null {
+  if (!text) return null
+  const haystack = normalize(text)
+  if (!haystack) return null
+  return NORMALIZED.find((brand) => brand.aliases.some((alias) => haystack.includes(alias)))?.id ?? null
+}
+
+/** Label and logo file of a brand. */
+export function merchantBrand(id: BrandId): MerchantBrand {
+  const brand = MERCHANT_BRANDS.find((b) => b.id === id)
+  if (!brand) throw new Error(`Unknown brand ${id}`)
+  return { id: brand.id, label: brand.label, logo: brand.logo }
+}
+
+/** Every brand id, for tests that check each one has a logo file. */
+export const MERCHANT_BRAND_IDS: readonly BrandId[] = MERCHANT_BRANDS.map((b) => b.id)

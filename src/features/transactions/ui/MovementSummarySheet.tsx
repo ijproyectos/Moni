@@ -8,9 +8,9 @@ import { AmountDisplay } from '@/shared/ui/AmountDisplay'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
-import { MpAvatar } from '@/shared/ui/MpAvatar'
+import { MovementAvatar } from '@/shared/ui/MovementAvatar'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
-import { addsToBalance, canShowMpAvatar, groupKindLabel, isAdjustment, isOpening, isSavingsFunded, isSavingsMove, type Transaction } from '../domain/transaction'
+import { addsToBalance, canShowMpAvatar, groupKindLabel, isAdjustment, isOpening, isSavingsFunded, isSavingsMove, movementBrand, type Transaction } from '../domain/transaction'
 import { AddToTripAction } from './AddToTripAction'
 import { SavingsManagedNote } from './SavingsManagedNote'
 
@@ -73,13 +73,16 @@ export function MovementSummarySheet({ transaction, category, accountName, group
     <BottomSheet title="Resumen del movimiento" onClose={onClose}>
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-3">
-          {fromMp ? (
-            <MpAvatar className="size-12 rounded-full" />
-          ) : (
-            <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full bg-sand text-ink">
-              <Icon className="size-6" strokeWidth={1.9} />
-            </span>
-          )}
+          <MovementAvatar
+            brand={movementBrand(transaction.kind, note)}
+            fromMp={fromMp}
+            className="size-12 rounded-full"
+            fallback={
+              <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full bg-sand text-ink">
+                <Icon className="size-6" strokeWidth={1.9} />
+              </span>
+            }
+          />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[17px] font-extrabold">{title}</p>
             <p className="text-[13px] font-bold text-text-muted">{typeLabel(transaction.kind)}</p>

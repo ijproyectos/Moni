@@ -79,6 +79,28 @@ describe('MovementSummarySheet: Mercado Pago avatar', () => {
   })
 })
 
+describe('MovementSummarySheet: brand logos', () => {
+  afterEach(() => { mpIds.ids = new Set() })
+
+  it('shows the brand logo with the Mercado Pago badge when imported, keeping the category row', () => {
+    mpIds.ids = new Set(['t1'])
+    setup(tx({ note: 'Uber Eats' }))
+    expect(screen.getByRole('img', { name: 'Uber, pagado con Mercado Pago' })).toHaveClass('size-12')
+    expect(screen.getByText('Súper')).toBeInTheDocument()
+  })
+
+  it('shows only the brand logo when not imported, and never on savings moves', () => {
+    setup(tx({ note: 'Spotify' }))
+    expect(screen.getByRole('img', { name: 'Spotify' })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Mercado Pago' })).toBeNull()
+  })
+
+  it('keeps the icon of a savings move even with a brand name', () => {
+    setup(tx({ kind: 'savings_out', note: 'Netflix' }))
+    expect(screen.queryByRole('img', { name: 'Netflix' })).toBeNull()
+  })
+})
+
 describe('MovementSummarySheet', () => {
   it('shows what the movement is with only real data, and Editar / Eliminar', async () => {
     const { onEdit, onDelete, user } = setup(tx())

@@ -2,7 +2,7 @@ import { Pencil, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { useState, type ReactNode } from 'react'
 import { useMpImportedIds } from '@/features/mpImport/api/useMpImport'
-import { addsToBalance, canShowMpAvatar, groupKindLabel, isAdjustment, isOpening } from '@/features/transactions/domain/transaction'
+import { addsToBalance, canShowMpAvatar, groupKindLabel, isAdjustment, isOpening, movementBrand } from '@/features/transactions/domain/transaction'
 import { formatLongDate, formatLongDay, formatRelativeDay } from '@/shared/lib/dates'
 import { todayIso } from '@/shared/lib/month'
 import { AmountDisplay } from '@/shared/ui/AmountDisplay'
@@ -10,7 +10,7 @@ import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import type { RecentMovement } from '../domain/monthSummary'
 import { groupMovementsByDay } from '../domain/recentMovements'
 import { CategoryIconCircle } from '@/shared/ui/IconCircle'
-import { MpAvatar } from '@/shared/ui/MpAvatar'
+import { MovementAvatar } from '@/shared/ui/MovementAvatar'
 import { SwipeRow } from '@/shared/ui/SwipeRow'
 
 /** What can be done with a movement from Inicio; the page decides it from the real transaction. */
@@ -176,15 +176,18 @@ export function RecentMovements({
                       aria-label={edit ? (detail ? `Ver detalle de ${title}` : `Editar ${title}`) : undefined}
                       className="grid min-h-[52px] w-full grid-cols-[36px_1fr_auto] items-center gap-3 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0B3D2E]"
                     >
-                      {fromMp(m) ? (
-                        <MpAvatar className="size-9 rounded-[11px]" />
-                      ) : (
-                        <CategoryIconCircle
-                          iconName={m.categoryIcon}
-                          color={m.categoryColor}
-                          className="size-9 rounded-[11px]"
-                        />
-                      )}
+                      <MovementAvatar
+                        brand={movementBrand(m.kind, m.note)}
+                        fromMp={fromMp(m)}
+                        className="size-9 rounded-[11px]"
+                        fallback={
+                          <CategoryIconCircle
+                            iconName={m.categoryIcon}
+                            color={m.categoryColor}
+                            className="size-9 rounded-[11px]"
+                          />
+                        }
+                      />
                       <span className="min-w-0">
                         <span className="block truncate text-[15px] font-extrabold leading-tight text-[#0C2418] dark:text-[#F1EEDD]">{title}</span>
                         <span className="block truncate text-[12px] text-[#566A5C] dark:text-text-muted">{subtitleOf(m)}</span>

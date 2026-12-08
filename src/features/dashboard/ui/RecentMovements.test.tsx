@@ -72,6 +72,34 @@ describe('RecentMovements: Mercado Pago avatar', () => {
   })
 })
 
+describe('RecentMovements: brand logos', () => {
+  afterEach(() => { mpIds.ids = new Set() })
+
+  it('shows the brand logo, with the Mercado Pago badge when imported, keeping the category text', () => {
+    mpIds.ids = new Set(['uber', 'adj'])
+    render(
+      <MemoryRouter>
+        <RecentMovements
+          variant="latest"
+          today="2026-11-05"
+          movements={[
+            movement({ id: 'uber', note: 'UBER *TRIP' }),
+            movement({ id: 'nf', note: 'Netflix' }),
+            movement({ id: 'adj', kind: 'adjustment_in', note: 'Uber', categoryName: null }),
+          ]}
+        />
+      </MemoryRouter>,
+    )
+    const uberRow = screen.getByText('UBER *TRIP').closest('button') as HTMLElement
+    expect(within(uberRow).getByRole('img', { name: 'Uber, pagado con Mercado Pago' })).toHaveClass('size-9', 'rounded-[11px]')
+    expect(within(uberRow).getByText(/Suscripciones/)).toBeInTheDocument()
+    const nfRow = screen.getByText('Netflix').closest('button') as HTMLElement
+    expect(within(nfRow).getByRole('img', { name: 'Netflix' })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Uber' })).toBeNull()
+    expect(screen.queryByRole('img', { name: 'Mercado Pago' })).toBeNull()
+  })
+})
+
 describe('RecentMovements', () => {
   it('lists plain rows by day: concept, category and payment method, amount on the right', () => {
     setup(

@@ -10,7 +10,7 @@ import { AmountDisplay } from '@/shared/ui/AmountDisplay'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
-import { MpAvatar } from '@/shared/ui/MpAvatar'
+import { MovementAvatar } from '@/shared/ui/MovementAvatar'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
 import { AddToTripAction } from './AddToTripAction'
 import { SavingsManagedNote } from './SavingsManagedNote'
@@ -18,6 +18,7 @@ import { categoryWeekInsight } from '../domain/movementInsight'
 import {
   addsToBalance,
   canShowMpAvatar,
+  movementBrand,
   isAdjustment,
   isConfirmable,
   isOpening,
@@ -145,16 +146,19 @@ export function MovementDetail({
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-3">
         <div className="flex flex-col items-center gap-2 pb-1.5 pt-3.5">
-          {fromMp ? (
-            <MpAvatar className="size-[60px] rounded-full" />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="flex size-[60px] items-center justify-center rounded-full bg-sand text-ink"
-            >
-              <Icon className="size-[27px]" strokeWidth={1.9} />
-            </span>
-          )}
+          <MovementAvatar
+            brand={movementBrand(transaction.kind, transaction.note)}
+            fromMp={fromMp}
+            className="size-[60px] rounded-full"
+            fallback={
+              <span
+                aria-hidden="true"
+                className="flex size-[60px] items-center justify-center rounded-full bg-sand text-ink"
+              >
+                <Icon className="size-[27px]" strokeWidth={1.9} />
+              </span>
+            }
+          />
           <span className="text-[17px] font-medium">{name}</span>
           <AmountDisplay
             cents={income ? transaction.amountCents : -transaction.amountCents}

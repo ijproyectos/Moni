@@ -73,3 +73,26 @@ referencia en `bankCatalog.ts`: la tarjeta lo muestra solo en lugar del emblema.
 
 `src/shared/ui/AntIcon.tsx` usa la silueta «Ant» de Fluent Emoji High Contrast (Microsoft, licencia MIT,
 https://github.com/microsoft/fluentui-emoji), reflejada para mirar hacia la derecha.
+
+## Logos de comercios y apps conocidas (avatar de los movimientos)
+
+Catálogo en `src/shared/lib/merchantBrands.ts`: cuando el nombre de un gasto o ingreso nombra una marca conocida
+(«UBER *TRIP», «Netflix»), su logo reemplaza al ícono de la categoría. Reusa los logos de arriba (uber, rappi, netflix,
+spotify, disneyplus, hbomax, primevideo, youtube, playstation, xbox) y suma estos archivos, con el mismo criterio que
+`mercadopago`: descargados de `https://cdn.jsdelivr.net/npm/simple-icons@16.36.0/icons/<slug>.svg`, con el color de
+marca (hex de `data/simple-icons.json`) aplicado al trazo y sin el `<title>`. No se dibujó ni redibujó nada.
+
+| Archivo | Marca (slug de Simple Icons) | Color aplicado | Versión | Licencia de la fuente |
+| --- | --- | --- | --- | --- |
+| `apple.svg` | Apple (`apple`) | `#000000` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
+| `google.svg` | Google (`google`) | `#4285F4` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
+| `steam.svg` | Steam (`steam`) | `#000000` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
+| `shell.svg` | Shell (`shell`) | `#FFD500` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
+| `starbucks.svg` | Starbucks (`starbucks`) | `#006241` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
+| `mcdonalds.svg` | McDonald's (`mcdonalds`) | `#FBC817` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
+| `burgerking.svg` | Burger King (`burgerking`) | `#D62300` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
+| `airbnb.svg` | Airbnb (`airbnb`) | `#FF5A5F` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
+| `bookingdotcom.svg` | Booking.com (`bookingdotcom`) | `#003A9A` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
+
+Sin logo (siguen con el ícono de la categoría) porque Simple Icons 16.36.0 no las tiene: Cabify, DiDi, PedidosYa,
+Mercado Libre, Amazon (la tienda), YPF, Axion, Despegar, Aerolíneas Argentinas y Flybondi.

@@ -41,3 +41,26 @@ describe('MovementDetail: Mercado Pago avatar', () => {
     expect(screen.queryByRole('img', { name: 'Mercado Pago' })).toBeNull()
   })
 })
+
+describe('MovementDetail: brand logos', () => {
+  afterEach(() => { mpIds.ids = new Set() })
+
+  it('shows the brand logo with the Mercado Pago badge when imported', () => {
+    mpIds.ids = new Set(['t1'])
+    setup({ note: 'Cabify y Uber' })
+    expect(screen.getByRole('img', { name: 'Uber, pagado con Mercado Pago' })).toHaveClass('size-[60px]', 'rounded-full')
+    expect(screen.getAllByText('Súper').length).toBeGreaterThan(0)
+  })
+
+  it('shows only the brand logo when not imported', () => {
+    setup({ note: 'Starbucks' })
+    expect(screen.getByRole('img', { name: 'Starbucks' })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /Mercado Pago/ })).toBeNull()
+  })
+
+  it('never replaces the icon of an adjustment', () => {
+    mpIds.ids = new Set(['t1'])
+    setup({ kind: 'adjustment_in', categoryId: null, note: 'Uber' })
+    expect(screen.queryByRole('img', { name: /Uber/ })).toBeNull()
+  })
+})

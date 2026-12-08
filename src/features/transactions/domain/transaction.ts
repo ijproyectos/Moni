@@ -3,6 +3,7 @@ import { parseAmountInput } from '@/shared/lib/amountInput'
 import type { RowStatus, TransactionKind, TransactionStatus } from '@/shared/lib/database.types'
 import type { Cents } from '@/shared/lib/money'
 import { isIsoDate, type IsoDate } from '@/shared/lib/month'
+import { matchMerchantBrand, type BrandId } from '@/shared/lib/merchantBrands'
 
 /** Kinds the user can create in the app. The rest belong to shared expenses. */
 export type EntryKind = 'expense' | 'income'
@@ -154,6 +155,11 @@ export function isSavingsMove(kind: string): boolean {
 /** Only plain expenses and incomes can wear the Mercado Pago avatar; adjustments, savings and group movements keep theirs. */
 export function canShowMpAvatar(kind: string): boolean {
   return kind === 'expense' || kind === 'income'
+}
+
+/** Well-known brand named by a movement (its name, or the merchant text Mercado Pago gave it), only for kinds that can wear a logo. */
+export function movementBrand(kind: string, note: string | null | undefined): BrandId | null {
+  return canShowMpAvatar(kind) ? matchMerchantBrand(note ?? null) : null
 }
 
 /** Corrections of an account balance. They move the balance but are never income or expense. */

@@ -17,6 +17,9 @@ vi.mock('../api/useTransactions', () => ({
       makeTransaction({ id: 'plain', note: 'Cine', occurredOn: today }),
       makeTransaction({ id: 'adj', kind: 'adjustment_in', categoryId: null, note: 'Ajuste de saldo', occurredOn: today }),
       makeTransaction({ id: 'sav', kind: 'savings_out', categoryId: null, note: 'Meta', occurredOn: today }),
+      makeTransaction({ id: 'uber', note: 'UBER *TRIP', occurredOn: today }),
+      makeTransaction({ id: 'nf', note: 'Netflix', occurredOn: today }),
+      makeTransaction({ id: 'sav-nf', kind: 'savings_out', categoryId: null, note: 'Netflix ahorro', occurredOn: today }),
     ],
   }),
   useTransfers: () => ({ isLoading: false, isError: false, data: [] }),
@@ -35,7 +38,7 @@ vi.mock('@/features/mpImport/api/useMpImport', () => ({ useMpImportedIds: () => 
 
 describe('Activity: Mercado Pago avatar', () => {
   it('shows the logo only on imported expenses, never on adjustments or savings moves', () => {
-    mpIds.ids = new Set(['mp', 'adj', 'sav'])
+    mpIds.ids = new Set(['mp', 'adj', 'sav', 'uber'])
     render(
       <MemoryRouter>
         <ActivityPage />
@@ -45,5 +48,19 @@ describe('Activity: Mercado Pago avatar', () => {
     expect(logos).toHaveLength(1)
     const row = screen.getByRole('button', { name: 'Editar Kiosco' }).closest('li') ?? document.body
     expect(within(row as HTMLElement).getByRole('img', { name: 'Mercado Pago' })).toBeInTheDocument()
+  })
+})
+
+describe('Activity: brand logos', () => {
+  it('shows brand logos on expenses, with the Mercado Pago badge when imported, never on savings moves', () => {
+    mpIds.ids = new Set(['uber'])
+    render(
+      <MemoryRouter>
+        <ActivityPage />
+      </MemoryRouter>,
+    )
+    const uberRow = screen.getByRole('button', { name: 'Editar UBER *TRIP' }).closest('li') as HTMLElement
+    expect(within(uberRow).getByRole('img', { name: 'Uber, pagado con Mercado Pago' })).toHaveClass('size-[38px]', 'rounded-full')
+    expect(screen.getAllByRole('img', { name: 'Netflix' })).toHaveLength(1)
   })
 })

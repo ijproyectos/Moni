@@ -26,7 +26,8 @@ import { useDisplayCurrency } from '@/shared/ui/displayCurrencyContext'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
 import { Kicker } from '@/shared/ui/Kicker'
-import { MpAvatar } from '@/shared/ui/MpAvatar'
+import { MovementAvatar } from '@/shared/ui/MovementAvatar'
+import type { BrandId } from '@/shared/lib/merchantBrands'
 import { useMpImportedIds } from '@/features/mpImport/api/useMpImport'
 import { SegmentedControl } from '@/shared/ui/SegmentedControl'
 import { SwipeRow } from '@/shared/ui/SwipeRow'
@@ -42,6 +43,7 @@ import type { MonthComparison } from '../domain/monthComparison'
 import {
   addsToBalance,
   canShowMpAvatar,
+  movementBrand,
   groupKindLabel,
   isAdjustment,
   isOpening,
@@ -727,6 +729,7 @@ function FilterChip({
 function RowFace({
   icon,
   fromMp = false,
+  brand = null,
   title,
   subtitle,
   amount,
@@ -734,22 +737,27 @@ function RowFace({
   icon: ReactNode
   /** Imported from Mercado Pago: its logo replaces the category icon. */
   fromMp?: boolean
+  /** Well-known brand of the movement: its logo replaces the category icon (with a Mercado Pago badge when imported). */
+  brand?: BrandId | null
   title: string
   subtitle: string
   amount: ReactNode
 }) {
   return (
     <span className="grid grid-cols-[38px_1fr_auto] items-center gap-3 py-2 text-left">
-      {fromMp ? (
-        <MpAvatar className="size-[38px] rounded-full" />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-sand text-ink"
-        >
-          {icon}
-        </span>
-      )}
+      <MovementAvatar
+        brand={brand}
+        fromMp={fromMp}
+        className="size-[38px] rounded-full"
+        fallback={
+          <span
+            aria-hidden="true"
+            className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-sand text-ink"
+          >
+            {icon}
+          </span>
+        }
+      />
       <span className="min-w-0">
         <span className="block truncate text-[15px] font-medium">{title}</span>
         <span className="block truncate text-[12px] text-text-muted">{subtitle}</span>
@@ -824,6 +832,7 @@ function TransactionRow({
   const name = transaction.note?.trim() || (groupLabel ?? categoryName)
   const savingsMove = isSavingsMove(transaction.kind)
   const fromMp = useMpImportedIds().has(transaction.id) && canShowMpAvatar(transaction.kind)
+  const brand = movementBrand(transaction.kind, transaction.note)
   const Icon = adjustment ? Scale : savingsMove ? PiggyBank : getCategoryIcon(category?.icon)
   const day = formatRelativeDay(transaction.occurredOn, today)
   // The category goes in the detail line only when the title is something else (the note).
@@ -889,6 +898,7 @@ function TransactionRow({
     >
       <RowFace
         fromMp={fromMp}
+        brand={brand}
         icon={<Icon aria-hidden="true" className="size-[17px]" strokeWidth={1.9} />}
         title={installment && !scheduled ? `${name} · ${installment}` : name}
         subtitle={subtitle}
