@@ -7,9 +7,10 @@ import { DecisionSheet } from '@/shared/ui/DecisionSheet'
 import { SectionLabel } from '@/shared/ui/kit'
 import { useToast } from '@/shared/ui/toastContext'
 import { useFormatMoney } from '@/shared/ui/useFormatMoney'
+import { useGroupLedger } from '../api/useGroupLedger'
 import {
   useApproveJoinRequest,
-  useArchiveGroup,
+  useDeleteGroupForAll,
   useGroupMembers,
   useHideGroup,
   useJoinRequests,
@@ -17,6 +18,7 @@ import {
   useRejectJoinRequest,
   useSetMemberRole,
 } from '../api/useGroups'
+import { isOpenBalancesError, pendingDebtLines } from '../domain/groupDeletion'
 
 /** Administrators of the group: who they are, and (for an administrator) who else can become one. */
 export function AdminMembersSection({ groupId, meId }: { groupId: string; meId: string | undefined }) {
@@ -102,8 +104,10 @@ export function HideGroupSheet({ groupId, name, onClose, onDone }: { groupId: st
 }
 
 /**
- * "Eliminar para todos": administrators only. It archives the group (history kept) and the server refuses it with debts or unconfirmed
- * payments. One tap confirms: the server still receives the group's own name as the confirmation it has always asked for, so nobody types it.
+ * "Eliminar para todos": administrators only. It archives the group (history kept, nothing is deleted) and every other member is
+ * notified. Pending debts no longer block it: the sheet lists them and asks for an explicit confirmation first; the debts stay
+ * recorded in the archived group's history (and each member's notice says what was left pending for them). Unconfirmed payments
+ * still block it on the server. One tap confirms the name: the server still receives the group's own name, so nobody types it.
  */
 export function ArchiveGroupSheet({
   groupId,
@@ -121,23 +125,47 @@ export function ArchiveGroupSheet({
   onDone: () => void
 }) {
   const toast = useToast()
-  const archive = useArchiveGroup()
+  const money = useFormatMoney()
+  const { ledger, meId, balances } = useGroupLedger(groupId)
+  const remove = useDeleteGroupForAll()
   const [busy, setBusy] = useState(false)
-  const working = busy || archive.isPending
+  const [accepted, setAccepted] = useState(false)
+  // The server found debts this screen did not show (they appeared after it loaded): ask for the confirmation anyway.
+  const [serverSawDebts, setServerSawDebts] = useState(false)
+  const working = busy || remove.isPending
+  const debts = pendingDebtLines(ledger.people, ledger.transfers, meId, money)
+  const hasDebts = debts.length > 0 || serverSawDebts
+  const loadingDebts = balances.isLoading
 
   async function confirm() {
-    if (working) return
+    if (working || loadingDebts || (hasDebts && !accepted)) return
     setBusy(true)
     try {
-      await archive.mutateAsync({ groupId, name: serverName ?? name })
-      toast.show('Grupo eliminado para todos. El historial queda guardado.', { mascotUrl: mascotHappy })
+      await remove.mutateAsync({ groupId, name: serverName ?? name, acceptOpenBalances: hasDebts && accepted })
+      toast.show(
+        hasDebts
+          ? 'Grupo eliminado para todos. Les avisamos a los demás y las deudas quedan registradas.'
+          : 'Grupo eliminado para todos. El historial queda guardado.',
+        { mascotUrl: mascotHappy },
+      )
       onDone()
     } catch (e) {
-      toast.show(toUserMessage(e), { tone: 'error', mascotUrl: mascotAlert })
+      if (isOpenBalancesError(e)) {
+        setServerSawDebts(true)
+        setAccepted(false)
+        void balances.refetch()
+        toast.show('Hay deudas pendientes en el grupo. Revisalas y confirmá para eliminarlo igual.', {
+          tone: 'error',
+          mascotUrl: mascotAlert,
+        })
+      } else {
+        toast.show(toUserMessage(e), { tone: 'error', mascotUrl: mascotAlert })
+      }
       setBusy(false)
     }
   }
 
+  const label = working ? 'Eliminando…' : hasDebts ? 'Eliminar igual' : 'Eliminar para todos'
   return (
     <DecisionSheet
       icon={<Archive className="size-6" />}
@@ -147,18 +175,44 @@ export function ArchiveGroupSheet({
       }}
       actions={[
         {
-          label: working ? 'Eliminando…' : 'Eliminar para todos',
+          label,
           tone: 'danger',
-          disabled: working,
+          disabled: working || loadingDebts || (hasDebts && !accepted),
           onClick: () => void confirm(),
         },
         { label: 'Cancelar', tone: 'outline', disabled: working, onClick: onClose },
       ]}
     >
       <p>
-        Se cierra para todos: nadie podrá cargar gastos nuevos y el historial se conserva. Solo se puede si no hay deudas ni
-        pagos sin confirmar.
+        Se cierra para todos: nadie podrá cargar gastos nuevos, el historial se conserva y les avisamos a los demás integrantes. Si
+        hay pagos sin confirmar, primero confirmalos o rechazalos.
       </p>
+      {hasDebts && (
+        <div role="group" aria-label="Deudas pendientes" className="mt-3 rounded-[18px] bg-tint-green px-4 py-3 text-[15px]">
+          <p className="font-extrabold">Hay deudas pendientes en el grupo:</p>
+          {debts.length > 0 && (
+            <ul className="mt-1 list-disc pl-5">
+              {debts.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2">
+            Si lo eliminás, les avisamos a todos con lo que le quedó pendiente a cada uno. Las deudas no se borran: quedan
+            registradas en el historial del grupo (en «Eliminados y archivados»), pero ya no se van a poder saldar dentro de Moni.
+          </p>
+          <label className="mt-3 flex items-center gap-3 font-extrabold">
+            <input
+              type="checkbox"
+              checked={accepted}
+              disabled={working}
+              onChange={(e) => setAccepted(e.target.checked)}
+              className="size-5 accent-forest"
+            />
+            Entiendo, las deudas quedan pendientes
+          </label>
+        </div>
+      )}
     </DecisionSheet>
   )
 }

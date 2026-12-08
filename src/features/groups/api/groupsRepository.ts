@@ -178,6 +178,32 @@ export async function archiveGroup(groupId: string, nameConfirmation: string): P
   if (error) throw error
 }
 
+// `delete_group_for_all` (20270101000000) is not in the generated database types yet: this narrow signature is the only untyped call.
+type DeleteGroupRpc = (
+  fn: 'delete_group_for_all',
+  args: { p_group: string; p_name_confirmation: string; p_accept_open_balances: boolean },
+) => PromiseLike<{ data: unknown; error: unknown }>
+
+/**
+ * "Eliminar para todos" (administrators only). Archives the group (never deletes): every expense, payment and balance stays in its
+ * history, and every other member is notified with what was left pending for them. With open debts the server only accepts it when
+ * `acceptOpenBalances` is true (the person saw them and confirmed); unconfirmed payment reports still block it.
+ */
+export async function deleteGroupForAll(
+  groupId: string,
+  nameConfirmation: string,
+  acceptOpenBalances: boolean,
+): Promise<void> {
+  const supabase = getSupabase()
+  const rpc = supabase.rpc as unknown as DeleteGroupRpc
+  const { error } = await rpc.call(supabase, 'delete_group_for_all', {
+    p_group: groupId,
+    p_name_confirmation: nameConfirmation,
+    p_accept_open_balances: acceptOpenBalances,
+  })
+  if (error) throw error
+}
+
 export async function setMemberRole(groupId: string, userId: string, role: GroupRole): Promise<void> {
   const { error } = await getSupabase().rpc('set_member_role', { p_group: groupId, p_user: userId, p_role: role })
   if (error) throw error

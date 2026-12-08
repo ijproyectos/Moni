@@ -55,6 +55,7 @@ import {
   voidSharedExpense,
   type Replaces,
   archiveGroup,
+  deleteGroupForAll,
   hideGroup,
   listHiddenAndArchivedGroups,
   purgeGroup,
@@ -445,6 +446,15 @@ export function useArchiveGroup() {
   const invalidate = useInvalidateGroupMoney()
   return useMutation({
     mutationFn: ({ groupId, name }: { groupId: string; name: string }) => archiveGroup(groupId, name),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteGroupForAll() {
+  const invalidate = useInvalidateGroupMoney()
+  return useMutation({
+    mutationFn: ({ groupId, name, acceptOpenBalances }: { groupId: string; name: string; acceptOpenBalances: boolean }) =>
+      deleteGroupForAll(groupId, name, acceptOpenBalances),
     onSuccess: invalidate,
   })
 }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import type { GroupMember, HiddenGroup } from '../domain/group'
@@ -30,8 +30,23 @@ const cancelReq = vi.hoisted(() => vi.fn())
 const approveReq = vi.hoisted(() => vi.fn())
 const rejectReq = vi.hoisted(() => vi.fn())
 
+const ledgerData = vi.hoisted(() => ({
+  people: [] as { id: string; name: string; hasMoni: boolean; isMe: boolean }[],
+  transfers: [] as { fromUserId: string; toUserId: string; amountCents: number }[],
+  balancesLoading: false,
+}))
+const refetchBalances = vi.hoisted(() => vi.fn())
+
+vi.mock('../api/useGroupLedger', () => ({
+  useGroupLedger: () => ({
+    meId: 'me',
+    ledger: { people: ledgerData.people, transfers: ledgerData.transfers },
+    balances: { isLoading: ledgerData.balancesLoading, refetch: refetchBalances },
+  }),
+}))
+
 vi.mock('../api/useGroups', () => ({
-  useArchiveGroup: () => ({ mutateAsync: archive, isPending: false }),
+  useDeleteGroupForAll: () => ({ mutateAsync: archive, isPending: false }),
   useHideGroup: () => ({ mutateAsync: hide, isPending: false }),
   useRestoreGroup: () => ({ mutateAsync: restore, isPending: false }),
   usePurgeGroup: () => ({ mutateAsync: purge, isPending: false }),
@@ -63,6 +78,10 @@ const hiddenGroup = (over: Partial<HiddenGroup>): HiddenGroup => ({
 
 beforeEach(() => {
   archive.mockReset().mockResolvedValue(undefined)
+  refetchBalances.mockReset()
+  ledgerData.people = []
+  ledgerData.transfers = []
+  ledgerData.balancesLoading = false
   hide.mockReset().mockResolvedValue(undefined)
   restore.mockReset().mockResolvedValue(undefined)
   purge.mockReset().mockResolvedValue({ outcome: 'deleted', photoPath: null })
@@ -93,7 +112,7 @@ describe('ArchiveGroupSheet ("Eliminar para todos")', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Eliminar para todos' }))
     expect(archive).toHaveBeenCalledTimes(1)
-    expect(archive).toHaveBeenCalledWith({ groupId: GROUP, name: 'Depto Palermo' })
+    expect(archive).toHaveBeenCalledWith({ groupId: GROUP, name: 'Depto Palermo', acceptOpenBalances: false })
     await waitFor(() => expect(onDone).toHaveBeenCalled())
   })
 
@@ -107,8 +126,8 @@ describe('ArchiveGroupSheet ("Eliminar para todos")', () => {
     expect(archive).toHaveBeenCalledTimes(1)
   })
 
-  it('does not say it worked when the server refuses (debts): nothing closes and it can be retried', async () => {
-    archive.mockRejectedValue({ message: 'group_has_open_balances' })
+  it('does not say it worked when the server refuses (unconfirmed payments): nothing closes and it can be retried', async () => {
+    archive.mockRejectedValue({ message: 'open_payment_reports' })
     const onDone = vi.fn()
     render(<ArchiveGroupSheet groupId={GROUP} name="Depto" onClose={vi.fn()} onDone={onDone} />)
     const user = userEvent.setup()
@@ -116,6 +135,68 @@ describe('ArchiveGroupSheet ("Eliminar para todos")', () => {
     await waitFor(() => expect(archive).toHaveBeenCalled())
     expect(onDone).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Eliminar para todos' })).toBeEnabled())
+  })
+
+  it('waits for the balances before it can delete', () => {
+    ledgerData.balancesLoading = true
+    render(<ArchiveGroupSheet groupId={GROUP} name="Depto" onClose={vi.fn()} onDone={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Eliminar para todos' })).toBeDisabled()
+  })
+
+  describe('with pending debts', () => {
+    beforeEach(() => {
+      ledgerData.people = [
+        { id: 'me', name: 'Vos', hasMoni: true, isMe: true },
+        { id: 'juan', name: 'Juan', hasMoni: true, isMe: false },
+        { id: 'ana', name: 'Ana', hasMoni: true, isMe: false },
+      ]
+      ledgerData.transfers = [
+        { fromUserId: 'juan', toUserId: 'me', amountCents: 5_000_00 },
+        { fromUserId: 'me', toUserId: 'ana', amountCents: 3_000_00 },
+      ]
+    })
+
+    it('lists what is pending and explains that the debts stay recorded', () => {
+      render(<ArchiveGroupSheet groupId={GROUP} name="Depto" onClose={vi.fn()} onDone={vi.fn()} />)
+      const box = screen.getByRole('group', { name: 'Deudas pendientes' })
+      expect(within(box).getByText(/Hay deudas pendientes en el grupo/)).toBeInTheDocument()
+      expect(within(box).getByText(/^Juan te debe \$\s?5\.000/)).toBeInTheDocument()
+      expect(within(box).getByText(/^Le debés \$\s?3\.000.* a Ana$/)).toBeInTheDocument()
+      expect(within(box).getByText(/les avisamos a todos/)).toBeInTheDocument()
+      expect(within(box).getByText(/quedan\s+registradas en el historial/)).toBeInTheDocument()
+    })
+
+    it('requires the explicit confirmation, then deletes accepting the open balances', async () => {
+      const onDone = vi.fn()
+      render(<ArchiveGroupSheet groupId={GROUP} name="Depto" onClose={vi.fn()} onDone={onDone} />)
+      const user = userEvent.setup()
+      const button = screen.getByRole('button', { name: 'Eliminar igual' })
+      expect(button).toBeDisabled()
+      await user.click(button)
+      expect(archive).not.toHaveBeenCalled()
+      await user.click(screen.getByRole('checkbox', { name: /Entiendo, las deudas quedan pendientes/ }))
+      expect(button).toBeEnabled()
+      await user.click(button)
+      expect(archive).toHaveBeenCalledWith({ groupId: GROUP, name: 'Depto', acceptOpenBalances: true })
+      await waitFor(() => expect(onDone).toHaveBeenCalled())
+    })
+  })
+
+  it('debts the screen did not know about: asks for the confirmation instead of failing for good', async () => {
+    archive.mockRejectedValueOnce({ code: '23514', message: 'group_has_open_balances' })
+    const onDone = vi.fn()
+    render(<ArchiveGroupSheet groupId={GROUP} name="Depto" onClose={vi.fn()} onDone={onDone} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Eliminar para todos' }))
+    expect(archive).toHaveBeenLastCalledWith({ groupId: GROUP, name: 'Depto', acceptOpenBalances: false })
+    await waitFor(() => expect(screen.getByRole('group', { name: 'Deudas pendientes' })).toBeInTheDocument())
+    expect(refetchBalances).toHaveBeenCalled()
+    expect(onDone).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Eliminar igual' })).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: /Entiendo/ }))
+    await user.click(screen.getByRole('button', { name: 'Eliminar igual' }))
+    expect(archive).toHaveBeenLastCalledWith({ groupId: GROUP, name: 'Depto', acceptOpenBalances: true })
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
   })
 })
 

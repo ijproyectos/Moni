@@ -1,4 +1,5 @@
 import type { MemberBalance } from '@/features/groups/domain/group'
+import type { Cents } from '@/shared/lib/money'
 import { makeAccount } from '@/features/accounts/domain/testing'
 import {
   buildDebtMessage,
@@ -237,6 +238,19 @@ describe('notices and statuses', () => {
       'Ana confirmó tu pago de $30.000',
     )
     expect(noticeText(notice('payment_rejected'))).toContain('todavía no confirmó tu pago de $30.000')
+  })
+
+  it('says what is still pending for you when a group is deleted with debts', () => {
+    const owed = { ...notice('group_archived'), amountCents: 5_000_00 as Cents }
+    const owes = { ...notice('group_archived'), amountCents: -3_000_00 as Cents }
+    const settled = { ...notice('group_archived'), amountCents: 0 as Cents }
+    expect(noticeText(owed)).toBe(
+      'Ana eliminó el grupo Casa para todos. Quedaron deudas pendientes: te deben $5.000. Podés consultar el historial.',
+    )
+    expect(noticeText(owes)).toBe(
+      'Ana eliminó el grupo Casa para todos. Quedaron deudas pendientes: debés $3.000. Podés consultar el historial.',
+    )
+    expect(noticeText(settled)).toBe('Ana eliminó el grupo Casa para todos. Podés consultar el historial.')
   })
 
   it('labels the states of a payment', () => {

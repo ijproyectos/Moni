@@ -239,6 +239,13 @@ export function noticeText(notice: Notice, format: (cents: Cents) => string = fo
     case 'expense_added':
       return `${notice.actorName} te incluyó en «${notice.subject ?? 'un gasto'}» de ${notice.groupName}.`
     case 'group_archived':
+      // amountCents is the recipient's own net when the group was deleted: positive = they are owed, negative = they owe.
+      if (notice.amountCents > 0) {
+        return `${notice.actorName} eliminó el grupo ${notice.groupName} para todos. Quedaron deudas pendientes: te deben ${format(notice.amountCents)}. Podés consultar el historial.`
+      }
+      if (notice.amountCents < 0) {
+        return `${notice.actorName} eliminó el grupo ${notice.groupName} para todos. Quedaron deudas pendientes: debés ${format(Math.abs(notice.amountCents) as Cents)}. Podés consultar el historial.`
+      }
       return `${notice.actorName} eliminó el grupo ${notice.groupName} para todos. Podés consultar el historial.`
     case 'member_left':
       return `${notice.actorName} dejó de formar parte del ${notice.groupKind === 'viaje' ? 'viaje' : 'grupo'} ${notice.groupName}.`
