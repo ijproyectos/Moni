@@ -5,13 +5,23 @@
  * Order matters: the first brand with a matching alias wins, so the more specific brands go first
  * ("GOOGLE *YouTube Premium" is YouTube, not Google; "Amazon Prime Video" is Prime Video).
  *
- * Left out because Simple Icons 16.36.0 has no logo for them (and no other file is allowed): Cabify, DiDi,
- * PedidosYa, Mercado Libre, Amazon (the store), YPF, Axion, Despegar, Aerolíneas Argentinas, Flybondi.
+ * Left out (no logo file, see ATTRIBUTION.md): Amazon (the store); YPF and Axion (their sites' terms prohibit using
+ * their logos); Despegar and Flybondi (their sites block automated access, so no official file could be taken).
  */
 const MERCHANT_BRANDS = [
   // Rides and delivery
   { id: 'uber', label: 'Uber', logo: 'uber', aliases: ['uber', 'uber eats', 'ubereats', 'uber trip'] },
   { id: 'rappi', label: 'Rappi', logo: 'rappi', aliases: ['rappi', 'rappi pay', 'rappipay'] },
+  { id: 'cabify', label: 'Cabify', logo: 'cabify', aliases: ['cabify'] },
+  { id: 'didi', label: 'DiDi', logo: 'didi', aliases: ['didi', 'didi food', 'didi argentina'] },
+  { id: 'pedidosya', label: 'PedidosYa', logo: 'pedidosya', aliases: ['pedidosya', 'pedidos ya'] },
+  // Shopping. Only the explicit forms: bare "Mercado" is a common word and "Mercado Pago" is the wallet.
+  {
+    id: 'mercadolibre',
+    label: 'Mercado Libre',
+    logo: 'mercadolibre',
+    aliases: ['mercado libre', 'mercadolibre', 'meli'],
+  },
   // Streaming and music
   { id: 'netflix', label: 'Netflix', logo: 'netflix', aliases: ['netflix', 'netflix com'] },
   { id: 'spotify', label: 'Spotify', logo: 'spotify', aliases: ['spotify'] },
@@ -40,6 +50,13 @@ const MERCHANT_BRANDS = [
   // Travel
   { id: 'airbnb', label: 'Airbnb', logo: 'airbnb', aliases: ['airbnb'] },
   { id: 'booking', label: 'Booking.com', logo: 'bookingdotcom', aliases: ['booking', 'booking com'] },
+  // "aerolineasar" is how the airline shows up in card descriptors ("Merpago*aerolineasar").
+  {
+    id: 'aerolineas',
+    label: 'Aerolíneas Argentinas',
+    logo: 'aerolineas',
+    aliases: ['aerolineas argentinas', 'aerolineasar', 'aerolineas ar'],
+  },
 ] as const
 
 export type BrandId = (typeof MERCHANT_BRANDS)[number]['id']

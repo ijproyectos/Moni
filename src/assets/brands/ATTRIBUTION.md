@@ -94,5 +94,48 @@ marca (hex de `data/simple-icons.json`) aplicado al trazo y sin el `<title>`. No
 | `airbnb.svg` | Airbnb (`airbnb`) | `#FF5A5F` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
 | `bookingdotcom.svg` | Booking.com (`bookingdotcom`) | `#003A9A` | `simple-icons@16.36.0` | CC0-1.0 (la marca sigue siendo de su dueño) |
 
-Sin logo (siguen con el ícono de la categoría) porque Simple Icons 16.36.0 no las tiene: Cabify, DiDi, PedidosYa,
-Mercado Libre, Amazon (la tienda), YPF, Axion, Despegar, Aerolíneas Argentinas y Flybondi.
+Sin logo de Simple Icons (16.36.0 no las tiene): Amazon (la tienda) sigue con el ícono de la categoría; para Cabify,
+DiDi, PedidosYa, Mercado Libre, YPF, Axion, Despegar, Aerolíneas Argentinas y Flybondi ver la sección siguiente.
+
+### Logos oficiales de comercios y apps (recuperados el 2026-12-08)
+
+Mismo criterio que «Logos oficiales tomados de los sitios de cada entidad»: nivel 1 = kit de marca o prensa de la
+empresa; nivel 2 = archivo de logo o ícono que sirve el sitio oficial. Los dominios se confirmaron por el certificado
+TLS (organización de la empresa) o porque es la web que la empresa declara en su ficha de App Store. No se dibujó,
+redibujó, calcó ni recoloreó nada. Los SVG se limpiaron con un parser XML (solo formas, trazados, grupos, recortes y
+estilos locales; sin scripts, `foreignObject`, referencias externas ni manejadores de eventos), con sus colores
+originales. Los PNG solo perdieron sus metadatos de texto/EXIF.
+
+| Archivo | Marca (id) | Página de origen | Archivo original | Formato y tamaño | Nivel | Términos hallados |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cabify.svg` | Cabify (`cabify`) | https://cabify.com/ (ficha de App Store: vendedor Cabify Inc., sitio https://cabify.com) | https://design-assets.cabifil.es/logos/cabify/svg/cabify_favicon.svg (ícono SVG que declara cabify.com en su `<link rel="icon">`) | SVG 16x16 (viewBox), 714 B, limpiado con un parser XML, sin otros cambios | nivel 2, 2026-12-08 | El kit de marca (https://brand.cabify.com, «Descargar logotipo», y https://cabify.com/es/prensa, «Descargar logotipos») está en carpetas de Google Drive que no se pueden listar sin JavaScript, por eso no es nivel 1. En https://cabify.com/ar/legal/terminos-y-condiciones: «todos los derechos de propiedad intelectual e industrial sobre los contenidos [...] (incluyendo, sin limitación, marcas, logotipos [...]) pertenecen a Cabify» y «Cualquier otro uso o explotación de cualesquiera contenidos y/u otros elementos insertados en la Aplicación y/o Sitio Web distinto de los aquí expresamente previstos estará sujeto a la autorización previa de Cabify.» Reserva de derechos, sin prohibición expresa de reproducción |
+| `didi.png` | DiDi (`didi`) | https://web.didiglobal.com/ar/ (certificado TLS de Beijing Didi Infinity Technology and Development Co., Ltd.) | https://web.didiglobal.com/didiicon.ico (ícono del sitio; pese a la extensión es un PNG) | PNG 200x200, 4,7 KB, sin modificar (solo metadatos EXIF y de texto quitados) | nivel 2, 2026-12-08 | En https://web.didiglobal.com/ar/legal/ solo hay avisos de privacidad y bases de promociones; no se encontraron términos sobre marca o logo |
+| `pedidosya.png` | PedidosYa (`pedidosya`) | https://www.pedidosya.com/ (la web que declara su ficha de App Store, vendedor Pedidos Ya S.A.; pedidosya.com.ar bloqueó la lectura automática con HTTP 403 y no se evadió) | https://live.pystatic.com/webassets/pwa/icons/icon-384x384.png (ícono de la app web, también su `og:image`) | PNG 384x384, 2,5 KB, sin modificar | nivel 2, 2026-12-08 | Pie: «PedidosYa © 2010-2026». Los términos de pedidosya.com.ar no se pudieron leer (HTTP 403) |
+| `mercadolibre.svg` | Mercado Libre (`mercadolibre`) | https://www.mercadolibre.com.ar/ (ficha de App Store: vendedor MercadoLibre S.A.; el archivo lo sirve http2.mlstatic.com, certificado TLS de Mercadolibre Inc) | https://http2.mlstatic.com/frontend-assets/ml-web-navigation/ui-navigation/5.21.22/mercadolibre/favicon.svg | SVG 64x64, 5,7 KB, limpiado con un parser XML (sin atributos de editor), sin otros cambios | nivel 2, 2026-12-08 | En https://www.mercadolibre.com.ar/ayuda/terminos-y-condiciones-de-uso_991 (10- Propiedad Intelectual): «Mercado Libre y/o sus sociedades relacionadas son propietarias de todos los derechos de propiedad intelectual sobre sus sitios, todo su contenido, servicios, productos, marcas, nombres comerciales, logos [...]» y «Aunque Mercado Libre otorga permiso para usar sus productos y servicios conforme a lo previsto en los Términos y Condiciones, esto no implica una autorización para usar su Propiedad Intelectual, excepto consentimiento previo y expreso de Mercado Libre y/o sus sociedades vinculadas.» Reserva de derechos, sin prohibición expresa de reproducción |
+| `aerolineas.svg` | Aerolíneas Argentinas (`aerolineas`) | https://www.aerolineas.com.ar/ (la web que enlaza su ficha de App Store, vendedor Aerolineas Argentinas S.A.) | https://content.services.aerolineas.com.ar/media/2025-10/AR_horiz_0.svg (logo horizontal del encabezado) | SVG 546 B, limpiado con un parser XML y con el `viewBox` recortado al cóndor, sin el texto «Aerolíneas Argentinas» (los trazados del texto quedaban fuera del recorte y se quitaron). El cóndor es apaisado: a 32 px se ve chico | nivel 2, 2026-12-08 | No se encontraron términos sobre marca o logo en https://www.aerolineas.com.ar/legales. El único texto restrictivo hallado es el pie del portal interno de empleados («Sublos»): «Este sitio contiene información reservada cuyo uso es exclusivo de Aerolíneas Argentinas. La publicación, uso, copia e impresión total o parcial de la información queda prohibida [...]», que se refiere a la información de ese portal, no a la marca |
+
+Sin logo (siguen con el ícono de la categoría y no están en el catálogo de `merchantBrands.ts`):
+
+- **YPF**: no adoptado. Los términos de https://ypf.com/terminos-y-condiciones.html lo prohíben: el contenido del sitio
+  («imágenes, videos, audio, marcas, designaciones, diseños, logos [...]») «no podrá ser utilizado por persona
+  distinta a YPF S.A. sin su previa y expresa autorización» y «Cualquier reproducción y uso en contrario del contenido
+  se encuentra expresamente prohibido». El candidato era https://app.ypf.com/images/video/logo-ypf.png (PNG 150x150).
+  Hace falta pedirle autorización.
+- **Axion (Axion Energy)**: no adoptado. Los términos de
+  https://www.axionenergy.com/terminos-y-condiciones-politica-de-privacidad/ lo prohíben: «Todas las denominaciones,
+  marcas, logos y diseños gráficos que aparezcan en el Sitio pertenecen a PAE o bien le ha sido acordado su uso y no
+  podrán ser utilizados por personas distintas a su titular, salvo expresa autorización de PAE o su titular si no
+  fueran los mismos.» El candidato era el apple-touch-icon
+  https://www.axionenergy.com/contenido/media/2026/08/cropped-favicon-axion-180x180.png. Hace falta pedirle
+  autorización.
+- **Despegar**: www.despegar.com.ar y www.despegar.com (la web de su ficha de App Store) responden HTTP 403 con un
+  desafío anti-bots, e investor.despegar.com también responde 403; no se evadió.
+- **Flybondi**: https://flybondi.com/ responde HTTP 403 con un desafío de Cloudflare; no se evadió.
+
+### Decisión del dueño sobre los logos de comercios y apps
+
+El 08/12/2026 el dueño de Moni decidió usar, para estas marcas que no están en Simple Icons, el logo que sirve el
+sitio oficial de cada empresa, aceptando el riesgo de marca igual que con los bancos. No se adopta ningún logo cuyos
+términos prohíban expresamente su reproducción o uso (como Banco Nación, YPF y Axion). Para retirar un logo hay que
+borrar su archivo de esta carpeta y su entrada en `MERCHANT_BRANDS` de `src/shared/lib/merchantBrands.ts`; el
+movimiento vuelve a mostrar el ícono de la categoría.

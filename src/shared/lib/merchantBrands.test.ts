@@ -27,6 +27,18 @@ describe('matchMerchantBrand', () => {
     ['Burger King', 'burgerking'],
     ['Airbnb', 'airbnb'],
     ['Booking.com', 'booking'],
+    ['Cabify', 'cabify'],
+    ['CABIFY *VIAJE', 'cabify'],
+    ['DiDi', 'didi'],
+    ['Didi Food', 'didi'],
+    ['PedidosYa', 'pedidosya'],
+    ['Pedidos Ya - pedido', 'pedidosya'],
+    ['Mercado Libre', 'mercadolibre'],
+    ['MERCADOLIBRE*COMPRA', 'mercadolibre'],
+    ['MELI', 'mercadolibre'],
+    ['Aerolíneas Argentinas', 'aerolineas'],
+    ['Aerolineas Argentinas', 'aerolineas'],
+    ['Merpago*aerolineasar', 'aerolineas'],
   ])('recognizes %s', (text, brand) => {
     expect(matchMerchantBrand(text)).toBe(brand)
   })
@@ -46,9 +58,19 @@ describe('matchMerchantBrand', () => {
     'Regalo para Max',
     'Kiosco',
     'Amazon',
-    'Cabify',
-    'PedidosYa',
+    'Mercado',
+    'Supermercado Libre',
+    'Mercado Pago',
+    'MERPAGO*MERCADOPAGO',
+    'Melina',
+    'Didier',
+    'Cabifyx',
+    'Aerolineas',
+    // No logo file (their terms prohibit using the logo, or their site blocks automated access).
     'YPF',
+    'Axion melipal tienda',
+    'Despegar',
+    'Flybondi',
   ])('does not match %s', (text) => {
     expect(matchMerchantBrand(text)).toBeNull()
   })
