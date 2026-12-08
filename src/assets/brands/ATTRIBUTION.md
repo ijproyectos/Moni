@@ -113,29 +113,36 @@ originales. Los PNG solo perdieron sus metadatos de texto/EXIF.
 | `pedidosya.png` | PedidosYa (`pedidosya`) | https://www.pedidosya.com/ (la web que declara su ficha de App Store, vendedor Pedidos Ya S.A.; pedidosya.com.ar bloqueó la lectura automática con HTTP 403 y no se evadió) | https://live.pystatic.com/webassets/pwa/icons/icon-384x384.png (ícono de la app web, también su `og:image`) | PNG 384x384, 2,5 KB, sin modificar | nivel 2, 2026-12-08 | Pie: «PedidosYa © 2010-2026». Los términos de pedidosya.com.ar no se pudieron leer (HTTP 403) |
 | `mercadolibre.svg` | Mercado Libre (`mercadolibre`) | https://www.mercadolibre.com.ar/ (ficha de App Store: vendedor MercadoLibre S.A.; el archivo lo sirve http2.mlstatic.com, certificado TLS de Mercadolibre Inc) | https://http2.mlstatic.com/frontend-assets/ml-web-navigation/ui-navigation/5.21.22/mercadolibre/favicon.svg | SVG 64x64, 5,7 KB, limpiado con un parser XML (sin atributos de editor), sin otros cambios | nivel 2, 2026-12-08 | En https://www.mercadolibre.com.ar/ayuda/terminos-y-condiciones-de-uso_991 (10- Propiedad Intelectual): «Mercado Libre y/o sus sociedades relacionadas son propietarias de todos los derechos de propiedad intelectual sobre sus sitios, todo su contenido, servicios, productos, marcas, nombres comerciales, logos [...]» y «Aunque Mercado Libre otorga permiso para usar sus productos y servicios conforme a lo previsto en los Términos y Condiciones, esto no implica una autorización para usar su Propiedad Intelectual, excepto consentimiento previo y expreso de Mercado Libre y/o sus sociedades vinculadas.» Reserva de derechos, sin prohibición expresa de reproducción |
 | `aerolineas.svg` | Aerolíneas Argentinas (`aerolineas`) | https://www.aerolineas.com.ar/ (la web que enlaza su ficha de App Store, vendedor Aerolineas Argentinas S.A.) | https://content.services.aerolineas.com.ar/media/2025-10/AR_horiz_0.svg (logo horizontal del encabezado) | SVG 546 B, limpiado con un parser XML y con el `viewBox` recortado al cóndor, sin el texto «Aerolíneas Argentinas» (los trazados del texto quedaban fuera del recorte y se quitaron). El cóndor es apaisado: a 32 px se ve chico | nivel 2, 2026-12-08 | No se encontraron términos sobre marca o logo en https://www.aerolineas.com.ar/legales. El único texto restrictivo hallado es el pie del portal interno de empleados («Sublos»): «Este sitio contiene información reservada cuyo uso es exclusivo de Aerolíneas Argentinas. La publicación, uso, copia e impresión total o parcial de la información queda prohibida [...]», que se refiere a la información de ese portal, no a la marca |
+| `ypf.png` | YPF (`ypf`) | https://app.ypf.com/ (subdominio de ypf.com; certificado TLS `*.ypf.com` de YPF S.A.; ficha de App Store: vendedor YPF S.A., sitio https://www.ypf.com) | https://app.ypf.com/images/video/logo-ypf.png (logo de la página de la app YPF) | PNG 150x150, 1,6 KB, sin modificar | nivel 2, 2026-12-08 | **Prohíben su uso**: ver «Decisión del dueño sobre YPF y Axion (08/12/2026)» |
+| `axion.png` | Axion (`axion`) | https://www.axionenergy.com/ (certificado TLS de PAN AMERICAN ENERGY, S.L SUCURSAL ARGENTINA; ficha de App Store «ON AXION»: vendedor PAN AMERICAN ENERGY, L.L.C., sitio https://www.axionenergy.com/) | https://www.axionenergy.com/contenido/media/2026/08/cropped-favicon-axion-180x180.png (apple-touch-icon) | PNG 180x180, 8,3 KB, sin modificar (no tenía metadatos) | nivel 2, 2026-12-08 | **Prohíben su uso**: ver «Decisión del dueño sobre YPF y Axion (08/12/2026)» |
+| `despegar.png` | Despegar (`despegar`) | https://apps.apple.com/ar/app/despegar-vuelos-y-hoteles/id511479725 (ficha pública de App Store: vendedor «DESPEGAR ONLINE S.A», desarrollador «Despegar.com», sitio https://www.despegar.com/). El sitio oficial responde HTTP 403 con un desafío anti-bots (www.despegar.com.ar, www.despegar.com e investor.despegar.com) y no se evadió | https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/a1/e6/b0/a1e6b067-ebbe-c6ea-629e-f0950f52e0c3/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.png (ícono de la app: la plantilla figura como `image` de la ficha y coincide con `artworkUrl512` de la API pública de búsqueda de iTunes para id511479725) | PNG 512x512, 14,5 KB, sin modificar (solo metadatos EXIF e iTXt quitados) | ícono oficial de App Store, 2026-12-08 | No se pudieron leer los términos del sitio (HTTP 403) |
+| `flybondi.svg` | Flybondi (`flybondi`) | https://commons.wikimedia.org/wiki/File:Flybondi_monogram_logo.svg (Flybondi no tiene app en App Store Argentina; https://flybondi.com/ responde HTTP 403 con un desafío de Cloudflare y no se evadió) | https://upload.wikimedia.org/wikipedia/commons/a/a2/Flybondi_monogram_logo.svg (monograma «b» con el avión; Commons cita como fuente la página de Facebook de Flybondi) | SVG 100x143 (viewBox), 1,3 KB, limpiado con un parser XML (sin metadatos de Inkscape/RDF), colores originales | Wikimedia Commons, 2026-12-08 | Licencia en Commons: dominio público (`PD-textlogo`: «This logo image consists only of simple geometric shapes or text. It does not meet the threshold of originality needed for copyright protection»), con la advertencia `Trademarked`: «This work includes material that may be protected as a trademark in some jurisdictions. If you want to use it, you have to ensure that you have the legal right to do so and that you do not infringe [...]». Los términos de flybondi.com no se pudieron leer (HTTP 403) |
 
-Sin logo (siguen con el ícono de la categoría y no están en el catálogo de `merchantBrands.ts`):
-
-- **YPF**: no adoptado. Los términos de https://ypf.com/terminos-y-condiciones.html lo prohíben: el contenido del sitio
-  («imágenes, videos, audio, marcas, designaciones, diseños, logos [...]») «no podrá ser utilizado por persona
-  distinta a YPF S.A. sin su previa y expresa autorización» y «Cualquier reproducción y uso en contrario del contenido
-  se encuentra expresamente prohibido». El candidato era https://app.ypf.com/images/video/logo-ypf.png (PNG 150x150).
-  Hace falta pedirle autorización.
-- **Axion (Axion Energy)**: no adoptado. Los términos de
-  https://www.axionenergy.com/terminos-y-condiciones-politica-de-privacidad/ lo prohíben: «Todas las denominaciones,
-  marcas, logos y diseños gráficos que aparezcan en el Sitio pertenecen a PAE o bien le ha sido acordado su uso y no
-  podrán ser utilizados por personas distintas a su titular, salvo expresa autorización de PAE o su titular si no
-  fueran los mismos.» El candidato era el apple-touch-icon
-  https://www.axionenergy.com/contenido/media/2026/08/cropped-favicon-axion-180x180.png. Hace falta pedirle
-  autorización.
-- **Despegar**: www.despegar.com.ar y www.despegar.com (la web de su ficha de App Store) responden HTTP 403 con un
-  desafío anti-bots, e investor.despegar.com también responde 403; no se evadió.
-- **Flybondi**: https://flybondi.com/ responde HTTP 403 con un desafío de Cloudflare; no se evadió.
+Todas las marcas de esta sección tienen logo y están en el catálogo de `merchantBrands.ts`.
 
 ### Decisión del dueño sobre los logos de comercios y apps
 
 El 08/12/2026 el dueño de Moni decidió usar, para estas marcas que no están en Simple Icons, el logo que sirve el
-sitio oficial de cada empresa, aceptando el riesgo de marca igual que con los bancos. No se adopta ningún logo cuyos
-términos prohíban expresamente su reproducción o uso (como Banco Nación, YPF y Axion). Para retirar un logo hay que
-borrar su archivo de esta carpeta y su entrada en `MERCHANT_BRANDS` de `src/shared/lib/merchantBrands.ts`; el
-movimiento vuelve a mostrar el ícono de la categoría.
+sitio oficial de cada empresa, aceptando el riesgo de marca igual que con los bancos. Cuando el sitio oficial bloquea
+la lectura automática (Despegar, Flybondi), no se evadió el bloqueo: se usó el ícono que la propia empresa publica en
+su ficha de App Store o, si no tiene, el archivo de Wikimedia Commons. Para retirar un logo hay que borrar su archivo
+de esta carpeta y su entrada en `MERCHANT_BRANDS` de `src/shared/lib/merchantBrands.ts`; el movimiento vuelve a
+mostrar el ícono de la categoría.
+
+### Decisión del dueño sobre YPF y Axion (08/12/2026)
+
+Los términos de ambos sitios prohíben expresamente usar sus logos:
+
+- **YPF**, en https://ypf.com/terminos-y-condiciones.html: el contenido del sitio («imágenes, videos, audio, marcas,
+  designaciones, diseños, logos, frases publicitarias [...]») «no podrá ser utilizado por persona distinta a YPF S.A.
+  sin su previa y expresa autorización» y «Cualquier reproducción y uso en contrario del contenido se encuentra
+  expresamente prohibido.»
+- **Axion (Pan American Energy)**, en https://www.axionenergy.com/terminos-y-condiciones-politica-de-privacidad/:
+  «Todas las denominaciones, marcas, logos y diseños gráficos que aparezcan en el Sitio pertenecen a PAE o bien le ha
+  sido acordado su uso y no podrán ser utilizados por personas distintas a su titular, salvo expresa autorización de
+  PAE o su titular si no fueran los mismos.»
+
+Aun así, el 08/12/2026 el dueño de Moni decidió **usarlos**, asumiendo explícitamente ese riesgo de marca. Esta
+decisión **debe revisarse antes de publicar la app en Play Store o App Store** (pedir autorización a cada empresa o
+retirar los logos). Para retirarlos hay que borrar `ypf.png` y `axion.png` de esta carpeta y las entradas `ypf` y
+`axion` de `MERCHANT_BRANDS` en `src/shared/lib/merchantBrands.ts`.

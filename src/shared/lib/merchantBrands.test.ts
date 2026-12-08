@@ -39,6 +39,16 @@ describe('matchMerchantBrand', () => {
     ['Aerolíneas Argentinas', 'aerolineas'],
     ['Aerolineas Argentinas', 'aerolineas'],
     ['Merpago*aerolineasar', 'aerolineas'],
+    ['YPF', 'ypf'],
+    ['YPF Full', 'ypf'],
+    ['YPF ServiClub', 'ypf'],
+    ['Axion', 'axion'],
+    ['Axion melipal tienda', 'axion'],
+    ['AXION ENERGY', 'axion'],
+    ['Despegar', 'despegar'],
+    ['DESPEGAR.COM', 'despegar'],
+    ['Flybondi', 'flybondi'],
+    ['Fly Bondi', 'flybondi'],
   ])('recognizes %s', (text, brand) => {
     expect(matchMerchantBrand(text)).toBe(brand)
   })
@@ -66,11 +76,10 @@ describe('matchMerchantBrand', () => {
     'Didier',
     'Cabifyx',
     'Aerolineas',
-    // No logo file (their terms prohibit using the logo, or their site blocks automated access).
-    'YPF',
-    'Axion melipal tienda',
-    'Despegar',
-    'Flybondi',
+    'Melipal tienda',
+    'Despegaron',
+    'Bondi',
+    'Axiona',
   ])('does not match %s', (text) => {
     expect(matchMerchantBrand(text)).toBeNull()
   })

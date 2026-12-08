@@ -5,8 +5,7 @@
  * Order matters: the first brand with a matching alias wins, so the more specific brands go first
  * ("GOOGLE *YouTube Premium" is YouTube, not Google; "Amazon Prime Video" is Prime Video).
  *
- * Left out (no logo file, see ATTRIBUTION.md): Amazon (the store); YPF and Axion (their sites' terms prohibit using
- * their logos); Despegar and Flybondi (their sites block automated access, so no official file could be taken).
+ * Left out (no logo file, see ATTRIBUTION.md): Amazon (the store).
  */
 const MERCHANT_BRANDS = [
   // Rides and delivery
@@ -43,6 +42,8 @@ const MERCHANT_BRANDS = [
   { id: 'xbox', label: 'Xbox', logo: 'xbox', aliases: ['xbox', 'xbox game pass'] },
   // Fuel
   { id: 'shell', label: 'Shell', logo: 'shell', aliases: ['shell'] },
+  { id: 'ypf', label: 'YPF', logo: 'ypf', aliases: ['ypf', 'ypf full', 'ypf serviclub'] },
+  { id: 'axion', label: 'Axion', logo: 'axion', aliases: ['axion', 'axion energy'] },
   // Food
   { id: 'starbucks', label: 'Starbucks', logo: 'starbucks', aliases: ['starbucks'] },
   { id: 'mcdonalds', label: "McDonald's", logo: 'mcdonalds', aliases: ["mcdonald's", 'mcdonalds', 'mc donalds', 'mcdonald'] },
@@ -50,6 +51,8 @@ const MERCHANT_BRANDS = [
   // Travel
   { id: 'airbnb', label: 'Airbnb', logo: 'airbnb', aliases: ['airbnb'] },
   { id: 'booking', label: 'Booking.com', logo: 'bookingdotcom', aliases: ['booking', 'booking com'] },
+  { id: 'despegar', label: 'Despegar', logo: 'despegar', aliases: ['despegar', 'despegar com'] },
+  { id: 'flybondi', label: 'Flybondi', logo: 'flybondi', aliases: ['flybondi', 'fly bondi'] },
   // "aerolineasar" is how the airline shows up in card descriptors ("Merpago*aerolineasar").
   {
     id: 'aerolineas',
