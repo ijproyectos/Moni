@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { markGuidePending, shouldAutoShowGuide } from '../domain/guide'
@@ -143,5 +143,29 @@ describe('GuideHost', () => {
     expect(screen.getByRole('dialog', { name: 'Guía de Moni: Inicio' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Omitir guía' }))
     expect(status.save).not.toHaveBeenCalled()
+  })
+
+  describe('holiday season', () => {
+    async function openTour(iso: string) {
+      vi.setSystemTime(new Date(iso))
+      mountTargets()
+      markGuidePending('u1')
+      setup()
+      await settle()
+      return screen.getByRole('dialog', { name: 'Guía de Moni: Inicio' })
+    }
+
+    it('in season the pop-up cat wears the hat and the first step opens with a festive greeting', async () => {
+      const dialog = await openTour('2026-12-10T15:00:00Z')
+      expect(within(dialog).getByTestId('holiday-hat')).toBeInTheDocument()
+      expect(dialog).toHaveTextContent('¡Felices fiestas! Acá ves tu plata disponible')
+    })
+
+    it('out of season there is no hat and the copy is the usual one', async () => {
+      const dialog = await openTour('2026-06-10T15:00:00Z')
+      expect(within(dialog).queryByTestId('holiday-hat')).toBeNull()
+      expect(dialog).not.toHaveTextContent('Felices fiestas')
+      expect(dialog).toHaveTextContent('Acá ves tu plata disponible')
+    })
   })
 })

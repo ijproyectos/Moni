@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import mascotUrl from '@/assets/mascot/expresion_feliz.svg'
 import { useAuth } from '@/features/auth/api/authContext'
+import { holidayGuideText } from '@/shared/lib/holiday'
+import { HolidayHat } from '@/shared/ui/HolidayHat'
+import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { GUIDE_STEPS, markGuideDone, shouldAutoShowGuide } from '../domain/guide'
 import { useGuideStatus, type GuideStatus } from '../api/useGuideStatus'
 import { consumeGuideRequest, setGuideActive, useGuideRequested } from './guideStore'
@@ -65,6 +69,7 @@ function Tour({ onClose }: { onClose: (kind: GuideStatus) => void }) {
   const direction = useRef<1 | -1>(1)
   const current = useRef(0)
   const next = useRef<HTMLButtonElement>(null)
+  const festive = useHolidaySeason()
   const step = GUIDE_STEPS[index]
   const last = GUIDE_STEPS.length - 1
 
@@ -160,11 +165,14 @@ function Tour({ onClose }: { onClose: (kind: GuideStatus) => void }) {
         style={cardStyle}
       >
         <div className="flex items-start gap-3">
-          <img src={mascotUrl} alt="" className="size-12 shrink-0 object-contain" />
+          <span className="relative flex size-12 shrink-0">
+            <img src={mascotUrl} alt="" className="size-12 object-contain" />
+            {festive && <HolidayHat className={HAT_PLACEMENT.squareHead} />}
+          </span>
           <div className="min-w-0 flex-1" aria-live="polite">
             <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-text-muted">{`${index + 1} de ${GUIDE_STEPS.length}`}</p>
             <h2 className="font-display text-[20px] font-extrabold leading-6">{step.title}</h2>
-            <p className="mt-1 text-[15px] leading-[22px] text-text-muted">{step.text}</p>
+            <p className="mt-1 text-[15px] leading-[22px] text-text-muted">{holidayGuideText(step.text, index, festive)}</p>
           </div>
         </div>
         <div className="mt-4 flex items-center gap-2">

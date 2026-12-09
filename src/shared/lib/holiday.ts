@@ -60,3 +60,11 @@ export function holidaySeasonDay(date: Date = new Date()): number {
   if (first > today) first = Date.UTC(year - 1, start.month - 1, start.day)
   return Math.round((today - first) / 86_400_000)
 }
+
+/** Greeting added to the first step of the guided tour (the pop-up that opens by itself) during the season. */
+export const HOLIDAY_GUIDE_GREETING = '¡Felices fiestas! '
+
+/** Text of the guided tour step `index`: the first one opens with the festive greeting in season, the rest never change. */
+export function holidayGuideText(text: string, index: number, inSeason: boolean): string {
+  return inSeason && index === 0 ? `${HOLIDAY_GUIDE_GREETING}${text}` : text
+}

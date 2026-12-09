@@ -10,4 +10,8 @@ export const HAT_PLACEMENT = {
   framedHead: 'left-[32%] top-[13%] w-[35%]',
   /** A character picture (personaje_*.svg) inside a round avatar with a thick border and padding (welcome screen). */
   framedCharacter: 'left-[32%] top-[11%] w-[34%]',
+  /** A head-only expression (expresion_*.svg) shown bare (no frame) in a square box with `object-contain` (guided tour card). */
+  squareHead: 'left-[31%] top-[6%] w-[36%]',
+  /** The splash cat (features/splash gato-cuerpo.svg, 930x960): the hat pokes out above the box, brim between the ears. */
+  splashCat: 'left-[26%] top-[-8%] w-[36%]',
 } as const

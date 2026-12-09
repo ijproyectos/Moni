@@ -1,4 +1,4 @@
-import { HOLIDAY_MESSAGES, holidayMessage, holidaySeasonDay, isHolidaySeason } from './holiday'
+import { HOLIDAY_MESSAGES, holidayGuideText, holidayMessage, holidaySeasonDay, isHolidaySeason } from './holiday'
 
 /** Noon in Argentina (UTC-3) on the given calendar day. */
 const ar = (iso: string) => new Date(`${iso}T15:00:00Z`)
@@ -48,5 +48,13 @@ describe('holidaySeasonDay', () => {
     expect(holidaySeasonDay(ar('2027-01-01'))).toBe(31)
     expect(holidaySeasonDay(ar('2027-01-06'))).toBe(36)
     expect(holidaySeasonDay(new Date('2026-12-02T02:00:00Z'))).toBe(0)
+  })
+})
+
+describe('holidayGuideText', () => {
+  it('greets only on the first step and only in season', () => {
+    expect(holidayGuideText('Hola', 0, true)).toBe('¡Felices fiestas! Hola')
+    expect(holidayGuideText('Hola', 1, true)).toBe('Hola')
+    expect(holidayGuideText('Hola', 0, false)).toBe('Hola')
   })
 })
