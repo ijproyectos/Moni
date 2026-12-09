@@ -72,6 +72,11 @@ export const PLUS_PROMO: Record<PlusFeature, { title: string; text: string; masc
     text: 'Con Moni Plus podés importar tus movimientos desde Excel sin tener que cargarlos uno por uno',
     mascot: 'carga-de-dinero',
   },
+  apple_pay: {
+    title: 'Pagá con Apple Pay y listo',
+    text: 'Con Moni Plus, un atajo del iPhone me manda cada pago con Apple Pay y lo registro solo',
+    mascot: 'carga-de-dinero',
+  },
 }
 
 export type PromoMascot = 'carga-de-dinero' | 'carga-por-voz' | 'asistente' | 'gastos-en-grupo' | 'notificaciones' | 'metas-de-ahorro' | 'analista' | 'feliz' | 'alerta' | 'atento' | 'informe'

@@ -155,3 +155,11 @@ allowed_mime_types = ["image/jpeg"]
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/refresh-subscription-prices/index.ts"
+
+# verify_jwt is OFF on purpose: the iOS Shortcuts automation that sends Apple Pay purchases has no Supabase session. The
+# request is authenticated by the per-user `x-moni-wallet-token` header; only its sha256 reaches the service-role RPC
+# public.ingest_wallet_transaction(). See supabase/functions/wallet-ingest/index.ts.
+[functions.wallet-ingest]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/wallet-ingest/index.ts"

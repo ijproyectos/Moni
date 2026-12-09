@@ -27,6 +27,7 @@ export type PlusFeature =
   | 'reports'
   | 'smart_notices'
   | 'excel_import'
+  | 'apple_pay'
 
 /** Plus only, from the first use. (Groups, goals and trips have a free modality: they only hit the promo past the free limit.) */
 export const PLUS_ONLY_FEATURES: readonly PlusFeature[] = [
@@ -41,6 +42,7 @@ export const PLUS_ONLY_FEATURES: readonly PlusFeature[] = [
   'reports',
   'smart_notices',
   'excel_import',
+  'apple_pay',
 ]
 
 export const isPlusOnly = (feature: PlusFeature): boolean => PLUS_ONLY_FEATURES.includes(feature)

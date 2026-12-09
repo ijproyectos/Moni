@@ -72,6 +72,7 @@ import { MorePage } from '@/features/settings/ui/MorePage'
 import { PersonalDataPage } from '@/features/settings/ui/PersonalDataPage'
 import { ProfilePage } from '@/features/settings/ui/ProfilePage'
 import { SettingsPage } from '@/features/settings/ui/SettingsPage'
+import { WalletImportPage } from '@/features/walletImport/ui/WalletImportPage'
 import { ActivityPage } from '@/features/transactions/ui/ActivityPage'
 import { BudgetPage } from '@/features/budgets/ui/BudgetPage'
 import type { FeatureFlag } from '@/shared/config/features'
@@ -134,6 +135,14 @@ export const appRoutes = [
   { path: 'ahorros-y-metas', element: <AhorrosYMetasPage /> },
   { path: 'perfil', element: <ProfilePage /> },
   { path: 'perfil/configuracion', element: <SettingsPage /> },
+  {
+    path: 'perfil/configuracion/apple-pay',
+    element: (
+      <PlusRoute feature="apple_pay" fallback="/perfil/configuracion">
+        <WalletImportPage />
+      </PlusRoute>
+    ),
+  },
   { path: 'perfil/configuracion/memoria', element: <AssistantMemoriesPage /> },
   { path: 'perfil/datos', element: <PersonalDataPage /> },
   { path: 'soporte', element: <SupportPage /> },

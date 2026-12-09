@@ -33,6 +33,7 @@ import { SettingRow } from '@/shared/ui/SettingRow'
 import { useToast } from '@/shared/ui/toastContext'
 import { Link, useNavigate } from 'react-router'
 import { requestGuide } from '@/features/guide/ui/guideStore'
+import { WalletImportSettingRow } from '@/features/walletImport/ui/WalletImportSettingRow'
 import { ShoppingBasket } from 'lucide-react'
 import { useSecondaryCurrency } from '../api/useSecondaryCurrency'
 import { useTheme } from '../api/useTheme'
@@ -180,6 +181,7 @@ export function SettingsPage() {
           to="/cuentas"
           trailing={accounts.data ? accounts.data.length : undefined}
         />
+        <WalletImportSettingRow />
         <SettingRow
           title={plus.isPlus ? 'Plan Moni Plus' : 'Pasar a Moni Plus'}
           subtitle={plus.isPlus && plus.expiresAt ? `Hasta el ${formatPlusExpiry(plus.expiresAt, true)}` : undefined}

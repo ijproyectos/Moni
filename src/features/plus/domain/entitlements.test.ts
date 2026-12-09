@@ -16,10 +16,10 @@ describe('Free and Plus rules', () => {
 
   it('groups, goals and trips are NOT Plus-only (they have a free modality); the rest of the premium list is', () => {
     for (const f of ['groups', 'goals', 'trips'] as PlusFeature[]) expect(isPlusOnly(f)).toBe(false)
-    for (const f of ['photo', 'voice', 'assistant', 'reminders', 'mercadopago', 'health', 'recurring', 'ants', 'reports', 'smart_notices', 'excel_import'] as PlusFeature[]) {
+    for (const f of ['photo', 'voice', 'assistant', 'reminders', 'mercadopago', 'health', 'recurring', 'ants', 'reports', 'smart_notices', 'excel_import', 'apple_pay'] as PlusFeature[]) {
       expect(isPlusOnly(f)).toBe(true)
     }
-    expect(PLUS_ONLY_FEATURES).toHaveLength(11)
+    expect(PLUS_ONLY_FEATURES).toHaveLength(12)
   })
 
   it('every capability has its own promo and the Plus screen reason', () => {
@@ -27,6 +27,6 @@ describe('Free and Plus rules', () => {
       expect(PLUS_PROMO[f].title.length).toBeGreaterThan(5)
       expect(reasonOf(f)).toBeTruthy()
     }
-    expect(Object.keys(PLUS_PROMO)).toHaveLength(14)
+    expect(Object.keys(PLUS_PROMO)).toHaveLength(15)
   })
 })
