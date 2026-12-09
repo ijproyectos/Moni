@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -5,6 +6,9 @@ import { FEATURES } from '@/shared/config/features'
 import { OnboardingPage } from './OnboardingPage'
 
 const mutateAsync = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+const signOut = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+
+vi.mock('@/features/auth/api/authActions', () => ({ signOut }))
 
 vi.mock('@/features/auth/api/authContext', () => ({
   useAuth: () => ({ user: { id: 'user-1' }, session: {}, isLoading: false }),
@@ -51,12 +55,14 @@ vi.mock('../api/useCompleteOnboarding', () => ({
 function renderFlow() {
   const user = userEvent.setup()
   render(
-    <MemoryRouter initialEntries={['/onboarding']}>
-      <Routes>
-        <Route path="/onboarding" element={<OnboardingPage />} />
-        <Route path="/" element={<p>home</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/onboarding']}>
+        <Routes>
+          <Route path="/onboarding" element={<OnboardingPage />} />
+          <Route path="/" element={<p>home</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
   return user
 }
@@ -80,6 +86,13 @@ async function goToCategories() {
 }
 
 describe('OnboardingPage', () => {
+  it('lets the person go back from the first step by signing out', async () => {
+    signOut.mockClear()
+    const user = renderFlow()
+    await user.click(screen.getByRole('button', { name: 'Volver' }))
+    expect(signOut).toHaveBeenCalledTimes(1)
+  })
+
   beforeEach(() => {
     mutateAsync.mockClear()
     window.sessionStorage.clear()
@@ -106,11 +119,13 @@ describe('OnboardingPage', () => {
 
   it('a deep link cannot skip the goals', () => {
     render(
-      <MemoryRouter initialEntries={['/onboarding?paso=4']}>
-        <Routes>
-          <Route path="/onboarding" element={<OnboardingPage />} />
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/onboarding?paso=4']}>
+          <Routes>
+            <Route path="/onboarding" element={<OnboardingPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
     expect(screen.getByRole('heading', { name: '¿Qué querés lograr con Moni?' })).toBeInTheDocument()
   })

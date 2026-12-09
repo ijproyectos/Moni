@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router'
+import { clearAssistantMemory } from '@/features/assistant/api/useAssistantChat'
+import { signOut } from '@/features/auth/api/authActions'
 import { useAuth } from '@/features/auth/api/authContext'
 import { useProfile } from '@/features/auth/api/useProfile'
 import { firstName } from '@/features/auth/domain/profile'
@@ -43,6 +46,7 @@ import { OnboardingNotificationsStep } from './OnboardingNotificationsStep'
  */
 export function OnboardingPage() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [params, setParams] = useSearchParams()
   const { user } = useAuth()
   const userId = user?.id ?? 'anon'
@@ -84,6 +88,18 @@ export function OnboardingPage() {
   function goTo(next: number) {
     setError(null)
     setParams(next === 1 ? {} : { paso: String(next) })
+  }
+
+  // The first step has nothing before it but the sign-in: going back there closes the session so the person returns to the
+  // welcome screen and can pick another account (the route guard sends a signed-out visitor there).
+  async function leaveToWelcome() {
+    setError(null)
+    try {
+      clearAssistantMemory()
+      await signOut(queryClient)
+    } catch (e) {
+      setError(toUserMessage(e))
+    }
   }
 
   // Mirrors the browser back button when there is history; otherwise steps back explicitly.
@@ -138,7 +154,7 @@ export function OnboardingPage() {
       style={tint ? ({ '--ob-light': tint.light, '--ob-dark': tint.dark } as CSSProperties) : undefined}
     >
       <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-5 pb-[max(env(safe-area-inset-bottom),24px)] pt-6">
-        <ProgressHeader step={step} total={ONBOARDING_STEPS} onBack={step > 1 ? back : undefined} />
+        <ProgressHeader step={step} total={ONBOARDING_STEPS} onBack={step > 1 ? back : () => void leaveToWelcome()} />
 
         {step === 1 && (
           <OnboardingGoalsStep

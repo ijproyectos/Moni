@@ -4,7 +4,7 @@ import { cn } from './cn'
 interface ProgressHeaderProps {
   step: number
   total: number
-  /** Omit on the first step: there is nothing to go back to. */
+  /** Omit when there is nothing to go back to (keeps the space so the bar does not shift). */
   onBack?: () => void
 }
 
