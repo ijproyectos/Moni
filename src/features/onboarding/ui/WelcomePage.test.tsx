@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { clearSuspendedNotice, markSuspendedNotice } from '@/features/auth/domain/suspendedNotice'
 import { WelcomePage } from './WelcomePage'
@@ -52,6 +52,18 @@ describe('WelcomePage', () => {
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/auth/callback` },
     })
+  })
+
+  it('unlocks the buttons when the person comes back from the provider page', async () => {
+    signInWithOAuth.mockReturnValue(new Promise(() => undefined))
+    render(<WelcomePage />)
+    await userEvent.click(screen.getByRole('button', { name: 'Empezar' }))
+    expect(screen.getByRole('button', { name: 'Empezar' })).toBeDisabled()
+    // Browser Back restores the page from the bfcache: the redirect state must not survive it.
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    })
+    expect(screen.getByRole('button', { name: 'Empezar' })).toBeEnabled()
   })
 
   it('shows an error when Google sign-in fails', async () => {

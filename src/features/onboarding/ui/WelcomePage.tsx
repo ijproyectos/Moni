@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import mascotUrl from '@/assets/mascot/personaje_asistente.svg'
 import { signInWithApple, signInWithGoogle } from '@/features/auth/api/authActions'
 import { clearSuspendedNotice, readSuspendedNotice } from '@/features/auth/domain/suspendedNotice'
@@ -36,6 +36,23 @@ export function WelcomePage() {
   const [error, setError] = useState<string | null>(null)
   const [suspended, setSuspended] = useState(readSuspendedNotice)
   const festive = useHolidaySeason()
+
+  // Coming back from the provider's page (browser Back, or the installed app regaining focus) restores this screen exactly as
+  // it was left, with the buttons locked. Unlock them so the person can choose another way or try again.
+  useEffect(() => {
+    const unlock = (event: PageTransitionEvent) => {
+      if (event.persisted) setIsRedirecting(false)
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setIsRedirecting(false)
+    }
+    window.addEventListener('pageshow', unlock)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('pageshow', unlock)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
 
   async function handleSignIn() {
     clearSuspendedNotice()

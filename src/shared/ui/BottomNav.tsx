@@ -122,7 +122,7 @@ export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; 
               )}
             >
               {/* Sized to the avatar: it must never be wider than the circle it sits on. */}
-              <PlusPill className="h-4 px-1.5 indent-0 text-[8px] tracking-[0.04em]" />
+              <PlusPill className="h-3.5 px-1 indent-0 text-[7px] tracking-[0.02em]" />
             </button>
           )}
         </div>
