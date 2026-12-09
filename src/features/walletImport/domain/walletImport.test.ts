@@ -1,4 +1,5 @@
 import {
+  PRODUCTION_APP_ORIGIN,
   formatWalletDate,
   movementPath,
   outcomeLabel,
@@ -12,6 +13,17 @@ describe('walletImport domain', () => {
   it('builds the Shortcut URL from the Supabase project URL', () => {
     expect(walletIngestUrl('https://abc.supabase.co')).toBe('https://abc.supabase.co/functions/v1/wallet-ingest')
     expect(walletIngestUrl('https://abc.supabase.co/')).toBe('https://abc.supabase.co/functions/v1/wallet-ingest')
+  })
+
+  it('shows the short address only on the production site, and the permanent direct URL anywhere else', () => {
+    const direct = 'https://abc.supabase.co/functions/v1/wallet-ingest'
+    expect(walletIngestUrl('https://abc.supabase.co', PRODUCTION_APP_ORIGIN)).toBe('https://ij-moni.netlify.app/pay')
+    expect(walletIngestUrl('https://abc.supabase.co', `${PRODUCTION_APP_ORIGIN}/`)).toBe('https://ij-moni.netlify.app/pay')
+    // Dev server, a Netlify deploy preview (it disappears), a look-alike host and the native shell never get the proxy.
+    expect(walletIngestUrl('https://abc.supabase.co', 'http://localhost:3000')).toBe(direct)
+    expect(walletIngestUrl('https://abc.supabase.co', 'https://deploy-preview-12--ij-moni.netlify.app')).toBe(direct)
+    expect(walletIngestUrl('https://abc.supabase.co', 'https://ij-moni.netlify.app.evil.example')).toBe(direct)
+    expect(walletIngestUrl('https://abc.supabase.co', 'capacitor://localhost')).toBe(direct)
   })
 
   it('parses the status and defaults anything missing', () => {

@@ -103,8 +103,20 @@ export function movementPath(transactionId: string): string {
   return `/actividad?mov=${encodeURIComponent(transactionId)}`
 }
 
-/** The Edge Function the Shortcut posts to, built from the project URL (no trailing slash duplication). */
-export function walletIngestUrl(supabaseUrl: string): string {
+/**
+ * The production site. netlify.toml proxies `${PRODUCTION_APP_ORIGIN}/pay` to the wallet-ingest Edge Function, so the
+ * Shortcut can use this short, memorable address. Only the production origin has that guarantee: any other origin
+ * (dev server, a Netlify deploy preview that disappears) must show the permanent direct URL instead.
+ */
+export const PRODUCTION_APP_ORIGIN = 'https://ij-moni.netlify.app'
+export const WALLET_SHORT_PATH = '/pay'
+
+/**
+ * The address the Shortcut posts to. On the production site it is the short proxy path; anywhere else it is the Edge
+ * Function itself, built from the project URL (no trailing slash duplication).
+ */
+export function walletIngestUrl(supabaseUrl: string, appOrigin = ''): string {
+  if (appOrigin.replace(/\/+$/, '') === PRODUCTION_APP_ORIGIN) return `${PRODUCTION_APP_ORIGIN}${WALLET_SHORT_PATH}`
   return `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/wallet-ingest`
 }
 

@@ -97,7 +97,7 @@ export function WalletImportPage() {
   // The status is readable without Plus: a lapsed Plus only gets the way to revoke a token that still works.
   const noPlus = status.data?.plus === false
   const recent = useRecentWalletImports(!noPlus && (enabled || token != null))
-  const endpointUrl = envResult.ok ? walletIngestUrl(envResult.env.VITE_SUPABASE_URL) : null
+  const endpointUrl = envResult.ok ? walletIngestUrl(envResult.env.VITE_SUPABASE_URL, window.location.origin) : null
 
   async function generate() {
     setConfirm(null)
