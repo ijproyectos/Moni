@@ -48,6 +48,42 @@
     <meta name="description" content="Moni — tu plata, bajo control. Sin vueltas." />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // Holiday icons: from Dec 1 to Jan 6 (Argentina calendar, same season as HOLIDAY_SEASON in src/shared/lib/holiday.ts;
+      // a unit test keeps both in sync) the install icons wear the Santa hat. Swaps the manifest, apple-touch-icon and
+      // favicon before anything reads them. Out of season it does nothing.
+      // Limits: iOS Safari copies the apple-touch-icon once, when "Add to Home Screen" is tapped, and never updates it
+      // (shortcuts made in season keep the hat after Jan 6; older ones never get it). Android Chrome installs a WebAPK
+      // from the manifest fetched at install time and may refresh its icon later if the manifest changes. Native
+      // Capacitor app icons are not affected.
+      ;(function () {
+        try {
+          var start = [12, 1]
+          var end = [1, 6]
+          var ymd = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/Argentina/Buenos_Aires',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+          })
+            .format(new Date())
+            .split('-')
+          var m = Number(ymd[1])
+          var d = Number(ymd[2])
+          var inSeason = (m > start[0] || (m === start[0] && d >= start[1])) || (m < end[0] || (m === end[0] && d <= end[1]))
+          if (!inSeason) return
+          var swap = function (selector, from, to) {
+            var el = document.querySelector(selector)
+            var href = el && el.getAttribute('href')
+            if (href && href.indexOf(from) !== -1) el.setAttribute('href', href.replace(from, to))
+          }
+          swap('link[rel="manifest"]', 'manifest.webmanifest', 'manifest.holiday.webmanifest')
+          swap('link[rel="apple-touch-icon"]', 'apple-touch-icon.png', 'apple-touch-icon-holiday.png')
+          swap('link[rel="icon"]', 'favicon.png', 'favicon-holiday.png')
+        } catch (e) {}
+      })()
+    </script>
     <title>Moni</title>
   </head>
   <body>

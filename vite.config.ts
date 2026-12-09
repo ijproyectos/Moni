@@ -7,7 +7,7 @@ import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
-import { VitePWA } from 'vite-plugin-pwa'
+import { VitePWA, type ManifestOptions } from 'vite-plugin-pwa'
 import { buildVersionPayload, composeAppVersion } from './src/shared/version/buildVersion.ts'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
@@ -54,12 +54,86 @@ const isSupabaseRequest = ({ url }: { url: URL }) =>
   /(^|\.)supabase\.(co|in)$/.test(url.hostname) ||
   /^\/(rest|auth|functions|storage|realtime)\/v1\//.test(url.pathname)
 
+/** The web app manifest. `manifest.holiday.webmanifest` is derived from this same object, so the two cannot drift. */
+export const MANIFEST = {
+    name: 'Moni',
+    short_name: 'Moni',
+    description: 'Moni — tu plata, bajo control. Sin vueltas.',
+    lang: 'es-AR',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    // Brand forest for the install UI and the splash (the manifest cannot vary by theme; the page itself
+    // updates <meta name="theme-color"> at runtime, see src/features/settings/domain/theme.ts).
+    theme_color: '#1b7f53',
+    background_color: '#1b7f53',
+    icons: [
+      { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+      { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      {
+        src: 'pwa-maskable-512x512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+    ],
+} satisfies Partial<ManifestOptions>
+
+/** Same manifest with every icon swapped for its `-holiday.png` twin (see scripts/make-holiday-icons.mjs). */
+export function holidayManifest<T extends { icons: { src: string }[] }>(manifest: T): T {
+  return {
+    ...manifest,
+    icons: manifest.icons.map((icon) => ({ ...icon, src: icon.src.replace(/\.png$/, '-holiday.png') })),
+  }
+}
+
+/**
+ * Emits /manifest.holiday.webmanifest (build and dev server). index.html swaps the manifest link to it during the holiday
+ * season (inline script in <head>). Being a .webmanifest file it is also precached by the service worker glob.
+ */
+function holidayManifestPlugin(): Plugin {
+  const source = () => JSON.stringify(holidayManifest(MANIFEST))
+  return {
+    name: 'moni-holiday-manifest',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split('?')[0] !== '/manifest.holiday.webmanifest') return next()
+        res.setHeader('Content-Type', 'application/manifest+json')
+        res.end(source())
+      })
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'manifest.holiday.webmanifest', source: source() })
+    },
+  }
+}
+
+/**
+ * vite-plugin-pwa always injects its own <link rel="manifest">; index.html declares one earlier so the inline holiday
+ * script can find it. Keep only the first. Must be registered after VitePWA.
+ */
+function dedupeManifestLinkPlugin(): Plugin {
+  return {
+    name: 'moni-dedupe-manifest-link',
+    enforce: 'post',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        let seen = 0
+        return html.replace(/[ \t]*<link rel="manifest"[^>]*>\n?/g, (tag) => (seen++ ? '' : tag))
+      },
+    },
+  }
+}
+
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(composeAppVersion(pkg.version, sha)) },
   plugins: [
     react(),
     tailwindcss(),
     versionJsonPlugin(),
+    holidayManifestPlugin(),
     VitePWA({
       // Prompt before swapping versions ("Hay una versión nueva · Actualizar"); registered by UpdatePrompt.
       registerType: 'prompt',
@@ -67,29 +141,7 @@ export default defineConfig({
       // Production build only: no service worker in `vite dev` (devOptions stay disabled) or in tests.
       disable: Boolean(process.env.VITEST),
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],
-      manifest: {
-        name: 'Moni',
-        short_name: 'Moni',
-        description: 'Moni — tu plata, bajo control. Sin vueltas.',
-        lang: 'es-AR',
-        start_url: '/',
-        scope: '/',
-        display: 'standalone',
-        // Brand forest for the install UI and the splash (the manifest cannot vary by theme; the page itself
-        // updates <meta name="theme-color"> at runtime, see src/features/settings/domain/theme.ts).
-        theme_color: '#1b7f53',
-        background_color: '#1b7f53',
-        icons: [
-          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          {
-            src: 'pwa-maskable-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
-        ],
-      },
+      manifest: MANIFEST,
       workbox: {
         // Precache the app shell (HTML, JS, CSS, images, latin fonts) so it opens offline.
         globPatterns: [
@@ -125,6 +177,7 @@ export default defineConfig({
         importScripts: ['push-sw.js'],
       },
     }),
+    dedupeManifestLinkPlugin(),
   ],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
