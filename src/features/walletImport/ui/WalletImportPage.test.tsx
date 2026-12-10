@@ -179,9 +179,15 @@ describe('WalletImportPage', () => {
     await expect(navigator.clipboard.readText()).resolves.toBe(URL)
   })
 
+  it('offers the importable Shortcut as the main way to set it up', async () => {
+    renderPage()
+    const steps = await screen.findByRole('region', { name: 'Instalar el atajo en el iPhone' })
+    expect(within(steps).getByRole('link', { name: 'Instalar atajo' })).toHaveAttribute('href', '/Moni-Apple-Pay.shortcut')
+  })
+
   it('renders the step-by-step Shortcut instructions and the notes', async () => {
     renderPage()
-    const steps = await screen.findByRole('region', { name: 'Cómo armar el atajo en el iPhone' })
+    const steps = await screen.findByRole('region', { name: 'Instalar el atajo en el iPhone' })
     const text = steps.textContent ?? ''
     for (const fragment of [
       'Automatización',
@@ -191,10 +197,10 @@ describe('WalletImportPage', () => {
       'Obtener contenido de URL',
       'Método: POST',
       'x-moni-wallet-token',
-      'amount = Entrada del atajo › Importe',
-      'merchant = Entrada del atajo › Comercio',
-      'card = Entrada del atajo › Tarjeta',
-      'name = Entrada del atajo › Nombre',
+      'amount = Cantidad',
+      'merchant = Comercio',
+      'card = Tarjeta o pase',
+      'name = Nombre',
       'Obtener valor del diccionario',
       'Mostrar notificación',
       'Si el iPhone avisa un pago rechazado, Moni igual puede recibirlo: borralo desde Actividad.',
@@ -237,7 +243,7 @@ describe('WalletImportPage', () => {
       expect(screen.queryByRole('button', { name: hidden })).toBeNull()
     }
     expect(screen.queryByRole('combobox', { name: /Cuenta para Apple Pay/ })).toBeNull()
-    expect(screen.queryByRole('region', { name: 'Cómo armar el atajo en el iPhone' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Instalar el atajo en el iPhone' })).toBeNull()
     expect(repo.listRecentWalletImports).not.toHaveBeenCalled()
 
     repo.getWalletStatus.mockResolvedValue({ ...disabled, plus: false })

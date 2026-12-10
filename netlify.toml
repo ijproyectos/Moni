@@ -61,6 +61,13 @@
   [headers.values]
     Cache-Control = "no-cache"
 
+# The importable iOS Shortcut (src/features/walletImport): Safari hands this type to the Shortcuts app. Always revalidate it.
+[[headers]]
+  for = "/Moni-Apple-Pay.shortcut"
+  [headers.values]
+    Content-Type = "application/vnd.apple.shortcut"
+    Cache-Control = "no-cache"
+
 [[headers]]
   for = "/workbox-*.js"
   [headers.values]
