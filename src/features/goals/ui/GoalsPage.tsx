@@ -30,7 +30,7 @@ import { earnedCount } from '../domain/badges'
 import { activeTotals, goalsByStatus, type SavingsGoal } from '../domain/savings'
 import { useGoals } from '../mock/goalsStore'
 import { GoalRingCard } from './GoalRingCard'
-import { planNow, recommend } from '../domain/savingsPlan'
+import { planDataFor, planNow, recommend } from '../domain/savingsPlan'
 import { yearSavings } from '../domain/savingsYear'
 import mascotMoni from '@/assets/mascot/personaje_asistente.svg'
 import { SavingsHero } from './goalVisuals'
@@ -60,7 +60,8 @@ export function GoalsPage() {
   const access = usePlanAccess()
   const [promo, setPromo] = useState(false)
   const shared = sharedGoals.filter((g) => g.shared)
-  const all = savings.data?.goals ?? []
+  const all = savings.data?.allGoals ?? []
+  const arsGoals = savings.data?.goals ?? []
   const active = goalsByStatus(all, 'active')
   const done = goalsByStatus(all, 'completed')
   const others = goalsByStatus(all, 'paused', 'archived')
@@ -69,7 +70,7 @@ export function GoalsPage() {
     FEATURES.sharedGoals && params.get('tab') === 'shared' && shared.length > 0 ? 'shared' : 'mine'
   const today = todayIso()
   const plan = savings.data && planData.data
-    ? planNow({ today: savings.data.today, goals: savings.data.goals, data: planData.data })
+    ? planNow({ today: savings.data.today, goals: savings.data.goals, data: planDataFor(planData.data, 'ARS') })
     : null
   // Only advice that asks for something; "vas bien" style notes would be filler.
   const advice = plan ? recommend(plan) : null
@@ -114,10 +115,10 @@ export function GoalsPage() {
       {tab === 'mine' ? (
         <>
           <SavingsNotices />
-          {active.length > 0 && (
+          {goalsByStatus(arsGoals, 'active').length > 0 && (
             <MineSummary
-              goals={all}
-              year={planData.data ? yearSavings(planData.data.months, savings.data?.today ?? today) : null}
+              goals={arsGoals}
+              year={planData.data ? yearSavings(planDataFor(planData.data, 'ARS').months, savings.data?.today ?? today) : null}
             />
           )}
           {FEATURES.sharedGoals && (

@@ -325,4 +325,32 @@ describe('SavingsGoalFormSheet', () => {
       expect(screen.getByLabelText('Cuenta de la meta')).toHaveValue('galicia')
     })
   })
+
+  describe('dollar goals', () => {
+    it('creates a goal in dollars with no account and with the initial amount added to the savings when asked', async () => {
+      const { user } = setup()
+      await fillBasics(user, '2000')
+      await user.click(screen.getByRole('button', { name: 'Dólares (US$)' }))
+      expect(screen.queryByLabelText('Cuenta de la meta')).toBeNull()
+      expect(screen.getByText(/Se reserva de tus ahorros en dólares/)).toBeInTheDocument()
+      await user.type(screen.getByLabelText('Monto inicial reservado'), '350')
+      expect(screen.getByRole('alert')).toHaveTextContent('libres')
+      await user.click(screen.getByRole('checkbox'))
+      await user.click(screen.getByRole('button', { name: /Guardar|Crear/ }))
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+      expect(create.mock.calls[0]?.[0].input).toMatchObject({
+        currency: 'USD',
+        accountId: null,
+        targetCents: 2000_00,
+        initialCents: 350_00,
+        addToSavings: true,
+      })
+    })
+
+    it('editing shows the currency without letting it change', () => {
+      setup({ goal: makeGoal({ currency: 'USD', accountId: null, accountName: '', accountKind: null }) })
+      expect(screen.queryByRole('button', { name: 'Dólares (US$)' })).toBeNull()
+      expect(screen.getByText(/la moneda de una meta no se cambia/)).toBeInTheDocument()
+    })
+  })
 })

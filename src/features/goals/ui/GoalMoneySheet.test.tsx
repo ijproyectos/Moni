@@ -11,11 +11,16 @@ vi.mock('../api/useSavings', () => ({
   useWithdrawReserve: () => ({ mutateAsync: withdraw, isPending: false }),
 }))
 
-function setup(mode: 'deposit' | 'withdraw', goal = makeGoal(), account = makeSavingsAccount()) {
+function setup(
+  mode: 'deposit' | 'withdraw',
+  goal = makeGoal(),
+  account: ReturnType<typeof makeSavingsAccount> | undefined = makeSavingsAccount(),
+  usdFreeCents = 0,
+) {
   const onClose = vi.fn()
   render(
     <ToastProvider>
-      <GoalMoneySheet goal={goal} account={account} mode={mode} onClose={onClose} />
+      <GoalMoneySheet goal={goal} account={account} usdFreeCents={usdFreeCents} mode={mode} onClose={onClose} />
     </ToastProvider>,
   )
   return { onClose, user: userEvent.setup() }
@@ -135,5 +140,31 @@ describe('GoalMoneySheet', () => {
       ),
     )
     expect(deposit).not.toHaveBeenCalled()
+  })
+
+  describe('dollar goal', () => {
+    const usdGoal = makeGoal({ id: 'u1', currency: 'USD', accountId: null, accountName: '', accountKind: null })
+
+    it('reserves inside the dollar savings: free dollars in US$, no account, no expense wording', async () => {
+      const { user } = setup('deposit', usdGoal, undefined, 350_00)
+      expect(screen.getByText(/libres$/)).toHaveTextContent('En tus ahorros en dólares tenés US$')
+      expect(screen.queryByText(/egreso del mes/)).toBeNull()
+      await user.type(screen.getByLabelText('Monto a reservar'), '100')
+      await user.click(screen.getByRole('button', { name: /^Reservar/ }))
+      await waitFor(() => expect(deposit).toHaveBeenCalledTimes(1))
+      expect(deposit.mock.calls[0]?.[0]).toMatchObject({ goalId: 'u1', amountCents: 100_00, currency: 'USD', addToSavings: false })
+    })
+
+    it('blocks more than the free dollars unless they are also added to the savings', async () => {
+      const { user } = setup('deposit', usdGoal, undefined, 50_00)
+      await user.type(screen.getByLabelText('Monto a reservar'), '80')
+      expect(screen.getByRole('alert')).toHaveTextContent('Te pasás por')
+      expect(screen.getByRole('button', { name: /^Reservar/ })).toBeDisabled()
+      await user.click(screen.getByRole('checkbox'))
+      expect(screen.getByRole('button', { name: /^Reservar/ })).toBeEnabled()
+      await user.click(screen.getByRole('button', { name: /^Reservar/ }))
+      await waitFor(() => expect(deposit).toHaveBeenCalledTimes(1))
+      expect(deposit.mock.calls[0]?.[0]).toMatchObject({ currency: 'USD', addToSavings: true })
+    })
   })
 })

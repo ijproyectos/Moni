@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/amountInput'
 import { savingsErrorMessage } from '@/features/ahorros/domain/savingsErrors'
-import { formatArs } from '@/shared/lib/money'
+import { formatSaving } from '@/features/ahorros/domain/ahorros'
 import { AmountInput } from '@/shared/ui/AmountInput'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { Button } from '@/shared/ui/Button'
@@ -19,11 +19,14 @@ import type { SavingsAccount, SavingsGoal } from '../domain/savings'
 export function GoalMoneySheet({
   goal,
   account,
+  usdFreeCents = 0,
   mode,
   onClose,
 }: {
   goal: SavingsGoal
   account: SavingsAccount | undefined
+  /** Dollars left in the dollar savings for goals (dollar goals only). */
+  usdFreeCents?: number
   mode: 'deposit' | 'withdraw'
   onClose: () => void
 }) {
@@ -33,9 +36,20 @@ export function GoalMoneySheet({
   const requestKey = useRef(crypto.randomUUID())
   const saving = useRef(false)
   const deposit = mode === 'deposit'
-  const hideFigures = account?.kind === 'wallet'
-  const free = Math.max(0, account?.freeCents ?? 0)
-  const max = deposit ? (hideFigures ? Number.POSITIVE_INFINITY : free) : goal.reservedCents
+  const usd = goal.currency === 'USD'
+  const formatArs = (cents: number) => formatSaving(cents, goal.currency)
+  const [addToSavings, setAddToSavings] = useState(false)
+  const hideFigures = !usd && account?.kind === 'wallet'
+  const free = usd ? Math.max(0, usdFreeCents) : Math.max(0, account?.freeCents ?? 0)
+  const max = deposit
+    ? usd
+      ? addToSavings
+        ? Number.POSITIVE_INFINITY
+        : free
+      : hideFigures
+        ? Number.POSITIVE_INFINITY
+        : free
+    : goal.reservedCents
   const [text, setText] = useState(
     deposit && goal.suggestedCents !== null
       ? formatAmountInput(
@@ -46,15 +60,20 @@ export function GoalMoneySheet({
   const [error, setError] = useState<string | null>(null)
   const amount = parseAmountInput(text) ?? 0
   const tooMuch = amount > max
-  const blocked = deposit && !goal.accountUsable
+  const blocked = deposit && !usd && !goal.accountUsable
 
   async function submit() {
     if (amount <= 0 || tooMuch || saving.current) return
     saving.current = true
     setError(null)
     try {
-      const input = { goalId: goal.id, amountCents: amount, requestKey: requestKey.current }
-      if (deposit) await addDeposit.mutateAsync(input)
+      const input = {
+        goalId: goal.id,
+        amountCents: amount,
+        requestKey: requestKey.current,
+        currency: goal.currency,
+      }
+      if (deposit) await addDeposit.mutateAsync({ ...input, addToSavings: usd && addToSavings })
       else await withdraw.mutateAsync(input)
       toast.show(deposit ? `Reservaste ${formatArs(amount)}` : `Liberaste ${formatArs(amount)}`)
       onClose()
@@ -83,7 +102,8 @@ export function GoalMoneySheet({
           {deposit ? (
             hideFigures ? null : (
               <>
-                En {goal.accountName} tenés <strong className="text-ink">{formatArs(free)}</strong> libres
+                {usd ? 'En tus ahorros en dólares' : `En ${goal.accountName}`} tenés{' '}
+                <strong className="text-ink">{formatArs(free)}</strong> libres
               </>
             )
           ) : (
@@ -102,8 +122,10 @@ export function GoalMoneySheet({
             <span>
               {deposit
                 ? free > 0
-                  ? `Te pasás por ${formatArs(amount - free)}: solo tenés ${formatArs(free)} libres en ${goal.accountName}. El resto ya está reservado o no hay saldo.`
-                  : `${goal.accountName} no tiene dinero libre ahora: todo lo que hay ya está reservado o gastado.`
+                  ? `Te pasás por ${formatArs(amount - free)}: solo tenés ${formatArs(free)} libres en ${usd ? 'tus ahorros en dólares' : goal.accountName}. El resto ya está reservado o no hay saldo.`
+                  : usd
+                    ? 'Primero sumá dólares a tus ahorros: todo lo que hay ya está reservado en otras metas.'
+                    : `${goal.accountName} no tiene dinero libre ahora: todo lo que hay ya está reservado o gastado.`
                 : `Esta meta tiene reservados ${formatArs(goal.reservedCents)}.`}
             </span>
             {max > 0 && (
@@ -119,8 +141,21 @@ export function GoalMoneySheet({
           </p>
         )}
 
+        {usd && deposit && (
+          <label className="flex items-start gap-2 text-[15px] leading-5">
+            <input
+              type="checkbox"
+              className="mt-1 size-5 accent-forest"
+              checked={addToSavings}
+              onChange={(e) => setAddToSavings(e.target.checked)}
+            />
+            <span>Estos dólares todavía no están en mis ahorros: sumarlos también a Ahorros en dólares</span>
+          </label>
+        )}
         <MoniSays>
-          Sale de tu cuenta y cuenta como egreso del mes. Si lo retirás, vuelve a tu cuenta sin sumar como ingreso.
+          {usd
+            ? 'No mueve plata de ninguna cuenta: separa dólares dentro de tus ahorros. Si los retirás, vuelven a quedar libres.'
+            : 'Sale de tu cuenta y cuenta como egreso del mes. Si lo retirás, vuelve a tu cuenta sin sumar como ingreso.'}
         </MoniSays>
         {error && (
           <p role="alert" className="text-center text-sm text-expense">

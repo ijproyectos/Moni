@@ -4,7 +4,7 @@ import { NewGoalSheet } from './NewGoalSheet'
 const state = vi.hoisted(() => ({ plan: { isPlus: false, isFree: true, isLoading: false }, goals: [] as { status: string }[] }))
 vi.mock('@/features/plus/api/usePlus', () => ({ usePlus: () => state.plan }))
 vi.mock('@/features/plus/ui/PlusSheet', () => ({ PlusSheet: () => null }))
-vi.mock('../api/useSavings', () => ({ useSavings: () => ({ data: { goals: state.goals } }) }))
+vi.mock('../api/useSavings', () => ({ useSavings: () => ({ data: { allGoals: state.goals } }) }))
 vi.mock('./SavingsGoalFormSheet', () => ({ SavingsGoalFormSheet: () => <div role="dialog" aria-label="Formulario de meta" /> }))
 
 describe('NewGoalSheet (free plan: one goal in total)', () => {

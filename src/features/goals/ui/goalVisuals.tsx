@@ -1,4 +1,5 @@
-import { formatArs } from '@/shared/lib/money'
+import { formatSaving } from '@/features/ahorros/domain/ahorros'
+import type { SavingsCurrency } from '../domain/savings'
 import { ProgressBar } from '@/shared/ui/kit'
 import { cn } from '@/shared/ui/cn'
 
@@ -7,6 +8,7 @@ interface SavingsHeroProps {
   savedCents: number
   targetCents: number
   progressValue: number
+  currency?: SavingsCurrency
   footer?: React.ReactNode
   aside?: React.ReactNode
   children?: React.ReactNode
@@ -19,6 +21,7 @@ export function SavingsHero({
   savedCents,
   targetCents,
   progressValue,
+  currency = 'ARS',
   footer,
   aside,
   children,
@@ -34,9 +37,9 @@ export function SavingsHero({
       </div>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
         <span className="font-display text-[38px] font-extrabold leading-[48px]">
-          {formatArs(savedCents)}
+          {formatSaving(savedCents, currency)}
         </span>
-        <span className="text-[15px] text-text-muted-on-dark">de {formatArs(targetCents)}</span>
+        <span className="text-[15px] text-text-muted-on-dark">de {formatSaving(targetCents, currency)}</span>
       </p>
       <ProgressBar value={progressValue} tone="dark" className="mt-3" label="Avance" />
       {footer && <div className="mt-2 text-[15px] text-text-muted-on-dark">{footer}</div>}

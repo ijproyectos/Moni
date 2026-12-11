@@ -1,6 +1,6 @@
 import { House } from 'lucide-react'
-import { PlusPill } from '@/features/plus/ui/PlusPill'
 import type { ComponentType } from 'react'
+import { useId } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { cn } from './cn'
 import { useMyInitial } from './myInitialContext'
@@ -89,6 +89,7 @@ function NavTab({ to, match, also = [], label, icon: Icon, end }: NavItem) {
 /** Floating bottom bar: one pill with the four tabs (the active one shows its name) and the profile avatar. */
 export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; onCrownClick?: () => void }) {
   const initial = useMyInitial()
+  const plusNoteId = useId()
   return (
     <div className="flex h-[60px] items-center px-3">
       <nav
@@ -99,13 +100,18 @@ export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; 
           <NavTab key={item.to} {...item} />
         ))}
         {/* The Plus pill is not inside the link (a button in a link is invalid): both share this box and the pill sits over the avatar. */}
-        <div className="relative aspect-square h-full shrink-0 [container-type:inline-size]">
+        <div className="relative aspect-square h-full shrink-0">
           <NavLink
             to="/perfil"
             aria-label="Perfil"
+            aria-describedby={isPlus ? plusNoteId : undefined}
             className={({ isActive }) =>
               cn(
-                'flex size-full items-center justify-center rounded-full bg-[#1B3A2E] font-display text-[17px] font-extrabold text-[#F1EEDD] outline-none dark:bg-[#2B4A3C]',
+                'flex size-full items-center justify-center rounded-full font-display text-[17px] font-extrabold outline-none',
+                isPlus
+                  ? // Plus: light circle with a dark initial; the light theme adds a fine inner ring so it does not get lost on the light bar.
+                    'bg-plus-avatar text-plus-avatar-ink shadow-[inset_0_0_0_1px_var(--color-plus-avatar-ring)] dark:shadow-none'
+                  : 'bg-[#1B3A2E] text-[#F1EEDD] dark:bg-[#2B4A3C]',
                 RING,
                 isActive && 'ring-2 ring-[#E3B23C]',
               )
@@ -114,6 +120,11 @@ export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; 
             {initial}
           </NavLink>
           {isPlus && (
+            <span id={plusNoteId} className="sr-only">
+              Moni Plus
+            </span>
+          )}
+          {isPlus && (
             <button
               type="button"
               onClick={onCrownClick}
@@ -121,18 +132,14 @@ export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; 
               aria-haspopup="dialog"
               data-plus-pill
               className={cn(
-                'absolute -bottom-[3px] left-1/2 z-10 max-w-full -translate-x-1/2 rounded-full before:absolute before:-inset-x-3 before:-inset-y-3 before:content-[\'\']',
+                'absolute -bottom-[2px] left-1/2 z-10 -translate-x-1/2 rounded-full before:absolute before:-inset-x-3 before:-inset-y-3 before:content-[\'\']',
                 RING,
               )}
             >
-              {/* Sized to the avatar: it must never be wider than the circle it sits on. */}
-              <PlusPill
-                compact
-                className="h-3 px-1 indent-0 text-[6px] tracking-[0.02em] ring-2 ring-[#FAF8EC] dark:ring-[#16261C]"
-                // Sized as a fraction of the avatar (container units) so it always stays well inside the circle; the
-                // classes above are the fallback where container units are not supported.
-                style={{ height: '22cqw', paddingInline: '7cqw', fontSize: '11.5cqw' }}
-              />
+              {/* Small pill that sits just inside the circle's lower edge; fixed px so system text size never breaks the circle. */}
+              <span className="block whitespace-nowrap rounded-full border border-plus-avatar bg-forest py-[2px] pl-[5.5px] pr-[5px] text-[6.5px] font-extrabold uppercase leading-none tracking-[0.07em] text-plus-avatar">
+                PLUS
+              </span>
             </button>
           )}
         </div>

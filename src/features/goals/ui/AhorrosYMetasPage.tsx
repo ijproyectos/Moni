@@ -1,4 +1,4 @@
-import { Minus, Plus } from 'lucide-react'
+import { ChevronRight, Minus, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
@@ -24,6 +24,8 @@ import { goalsByStatus } from '../domain/savings'
 import { GoalRingCard } from './GoalRingCard'
 import { NewGoalSheet } from './NewGoalSheet'
 
+const MAX_GOALS_SHOWN = 3
+
 type Sheet = { kind: AhorroKind; currency: AhorroCurrency } | null
 
 /**
@@ -41,19 +43,21 @@ export function AhorrosYMetasPage() {
 
   const entries = ahorros.data ?? []
   const currencies = visibleCurrencies(usesUsd, entries)
-  const goals = savings.data?.goals ?? []
+  const goals = savings.data?.allGoals ?? []
   const active = goalsByStatus(goals, 'active')
+  const shown = active.slice(0, MAX_GOALS_SHOWN)
+  const usdAssigned = savings.data?.usdSavings.assignedCents ?? 0
 
   return (
     <section className="flex flex-col gap-3 px-[18px] pb-4 pt-1">
       <MentaHeader title="Ahorros y metas" backTo="/mas" />
 
       <section aria-labelledby="ahorros-heading" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
+        <div className="flex min-h-11 items-center justify-between gap-3">
           <h2 id="ahorros-heading" className="text-[13px] font-bold uppercase tracking-[0.14em] text-text-muted">
             Ahorros
           </h2>
-          <Link to="/ahorros" className="min-h-11 text-[14px] font-extrabold underline">
+          <Link to="/ahorros" className="flex min-h-11 items-center whitespace-nowrap text-[14px] font-extrabold underline">
             Ver historial completo
           </Link>
         </div>
@@ -73,15 +77,20 @@ export function AhorrosYMetasPage() {
               return (
                 <li key={code} className="rounded-[26px] bg-card p-4">
                   <p className="text-[14px] font-bold text-text-muted">{label} ({code})</p>
-                  <p className="mt-1 font-display text-[28px] font-extrabold leading-none tracking-[-0.02em]">
+                  <p className="mt-1 whitespace-nowrap font-display text-[clamp(22px,7.4vw,28px)] font-extrabold leading-none tracking-[-0.02em]">
                     {formatSaving(balance, code)}
                   </p>
+                  {code === 'USD' && usdAssigned > 0 && (
+                    <p className="mt-1 text-[13px] leading-4 text-text-muted">
+                      {formatSaving(usdAssigned, 'USD')} reservados en metas
+                    </p>
+                  )}
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setSheet({ kind: 'deposit', currency: code })}
                       aria-label={`Agregar ahorro en ${label.toLowerCase()}`}
-                      className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-forest text-[14px] font-extrabold text-cream"
+                      className="flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-forest px-2 text-[14px] font-extrabold text-cream"
                     >
                       <Plus aria-hidden="true" className="size-4" strokeWidth={2.5} /> Agregar
                     </button>
@@ -90,7 +99,7 @@ export function AhorrosYMetasPage() {
                       disabled={balance <= 0}
                       onClick={() => setSheet({ kind: 'withdrawal', currency: code })}
                       aria-label={`Retirar ahorro en ${label.toLowerCase()}`}
-                      className="flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-line text-[14px] font-extrabold disabled:opacity-50"
+                      className="flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-2 border-line px-2 text-[14px] font-extrabold disabled:opacity-50"
                     >
                       <Minus aria-hidden="true" className="size-4" strokeWidth={2.5} /> Retirar
                     </button>
@@ -103,23 +112,18 @@ export function AhorrosYMetasPage() {
       </section>
 
       <section aria-labelledby="metas-heading" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
+        <div className="flex min-h-11 items-center justify-between gap-3">
           <h2 id="metas-heading" className="text-[13px] font-bold uppercase tracking-[0.14em] text-text-muted">
             Metas de ahorro
           </h2>
-          <span className="flex items-center gap-3">
-            <Link to="/metas" className="min-h-11 text-[14px] font-extrabold underline">
-              Ver todas
-            </Link>
-            <button
-              type="button"
-              aria-label="Agregar una meta"
-              onClick={() => setCreatingGoal(true)}
-              className={MENTA_CIRCLE}
-            >
-              <Plus aria-hidden="true" className="size-5" strokeWidth={2} />
-            </button>
-          </span>
+          <button
+            type="button"
+            aria-label="Agregar una meta"
+            onClick={() => setCreatingGoal(true)}
+            className={MENTA_CIRCLE}
+          >
+            <Plus aria-hidden="true" className="size-5" strokeWidth={2} />
+          </button>
         </div>
         {savings.isLoading ? (
           <Skeleton className="h-36" />
@@ -132,12 +136,12 @@ export function AhorrosYMetasPage() {
           />
         ) : active.length === 0 ? (
           <EmptyGoalsCard
-            description="Reservá plata de tus cuentas para un viaje, un auto o tu fondo de emergencia."
+            description="Reservá plata en pesos o dólares para un viaje, un auto o tu fondo de emergencia."
             onCreate={() => setCreatingGoal(true)}
           />
         ) : (
           <ul className="flex flex-col gap-3">
-            {active.map((goal) => (
+            {shown.map((goal) => (
               <li key={goal.id}>
                 <GoalRingCard
                   goal={goal}
@@ -148,6 +152,15 @@ export function AhorrosYMetasPage() {
               </li>
             ))}
           </ul>
+        )}
+        {!savings.isLoading && !savings.isError && active.length > 0 && (
+          <Link
+            to="/metas"
+            className="flex min-h-11 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-card text-[14px] font-extrabold"
+          >
+            Ver todas las metas ({goals.length})
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </Link>
         )}
       </section>
 

@@ -77,6 +77,25 @@ describe('BottomNav: Moni Plus pill', () => {
     expect(onClick).toHaveBeenCalled()
   })
 
+  it('Plus: light avatar and the new pill (6.5px, dark fill, light border and text), description says Moni Plus', () => {
+    renderPlus(true)
+    const profile = screen.getByRole('link', { name: 'Perfil' })
+    expect(profile).toHaveClass('bg-plus-avatar', 'text-plus-avatar-ink')
+    expect(profile).toHaveAccessibleDescription('Moni Plus')
+    const pill = screen.getByText('PLUS')
+    expect(pill).toHaveClass('bg-forest', 'border-plus-avatar', 'text-plus-avatar', 'text-[6.5px]', 'font-extrabold', 'whitespace-nowrap')
+    expect(pill.closest('button')).toHaveClass('-bottom-[2px]')
+  })
+
+  it('free plan: the current avatar, no description and no pill', () => {
+    renderPlus(false)
+    const profile = screen.getByRole('link', { name: 'Perfil' })
+    expect(profile).toHaveClass('bg-[#1B3A2E]')
+    expect(profile).not.toHaveClass('bg-plus-avatar')
+    expect(profile).not.toHaveAttribute('aria-describedby')
+    expect(screen.queryByText('PLUS')).toBeNull()
+  })
+
   it('on the free plan the avatar has no Plus pill', () => {
     renderPlus(false)
     expect(document.querySelector('[data-plus-pill]')).toBeNull()

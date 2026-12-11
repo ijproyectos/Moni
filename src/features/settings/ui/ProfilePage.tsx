@@ -60,22 +60,30 @@ export function ProfilePage() {
           No pudimos cargar tu perfil.
         </p>
       ) : (
-        <div className="flex items-center gap-4">
-          <PhotoOrInitial
-            url={id.photo}
-            initial={id.initial}
-            alt="Tu foto de perfil"
-            className="size-[72px] shrink-0"
-            fallbackClassName="bg-[#2B2A5C] font-display text-[28px] font-extrabold text-[#D9D4F5]"
-          />
+        <div className={`flex items-center gap-4 ${plus.isPlus ? 'pb-2' : ''}`}>
+          {/* With Plus the avatar is lighter and a PLUS pill sits under it, overlapping its lower edge a little. */}
+          <div className="relative shrink-0">
+            <PhotoOrInitial
+              url={id.photo}
+              initial={id.initial}
+              alt="Tu foto de perfil"
+              className="size-[72px] shrink-0"
+              fallbackClassName={
+                plus.isPlus
+                  ? 'bg-[#CCD8AE] font-display text-[28px] font-extrabold text-[#2D4636]'
+                  : 'bg-[#2B2A5C] font-display text-[28px] font-extrabold text-[#D9D4F5]'
+              }
+            />
+            {plus.isPlus && (
+              <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#CCD8AE] bg-transparent px-2.5 py-0.5 text-[11px] font-medium uppercase leading-none tracking-[0.08em] text-[#CCD8AE]">
+                PLUS
+              </span>
+            )}
+          </div>
           <div className="min-w-0 flex-1">
             <h2 className="truncate font-display text-[22px] font-extrabold leading-tight tracking-[-0.02em]">{id.displayName}</h2>
             {id.email && <p className="truncate text-[14px] text-text-muted">{id.email}</p>}
-            {plus.isPlus ? (
-              <span className="mt-1.5 inline-block rounded-full border border-[#B88A1E] px-2.5 text-[11px] font-extrabold leading-5 tracking-[0.1em] text-[#B88A1E] dark:border-[#E3B23C] dark:text-[#E3B23C]">
-                PLUS
-              </span>
-            ) : (
+            {!plus.isPlus && (
               <span className="mt-1.5 inline-block rounded-full border border-line px-2.5 text-[11px] font-extrabold leading-5 tracking-[0.1em] text-text-muted">
                 GRATIS
               </span>

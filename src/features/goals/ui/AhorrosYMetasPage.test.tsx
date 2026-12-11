@@ -34,10 +34,11 @@ describe('AhorrosYMetasPage', () => {
   })
 
   it('shows one header for both sections, with links to the full screens', () => {
+    savingsState.data = makeSavings({ goals: [makeGoal()] })
     setup()
     expect(screen.getByRole('heading', { name: 'Ahorros y metas' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver historial completo' })).toHaveAttribute('href', '/ahorros')
-    expect(screen.getByRole('link', { name: 'Ver todas' })).toHaveAttribute('href', '/metas')
+    expect(screen.getByRole('link', { name: /Ver todas las metas/ })).toHaveAttribute('href', '/metas')
   })
 
   it('shows the ARS balance from Ahorros', () => {
@@ -60,5 +61,25 @@ describe('AhorrosYMetasPage', () => {
     setup()
     expect(screen.getByText('Viaje')).toBeInTheDocument()
     expect(screen.queryByText('Pausada')).toBeNull()
+  })
+
+  it('shows at most three goals and counts every goal, in pesos and dollars, on the "Ver todas" link', () => {
+    const usd = makeGoal({ id: 'u', name: 'Viaje a China', currency: 'USD', accountId: null, targetCents: 2_000_00, reservedCents: 350_00 })
+    savingsState.data = makeSavings({
+      goals: [1, 2, 3, 4].map((n) => makeGoal({ id: `a${n}`, name: `Meta ${n}` })),
+      usdGoals: [usd],
+    })
+    setup()
+    expect(screen.queryByText('Meta 4')).toBeNull()
+    expect(screen.getByRole('link', { name: /Ver todas las metas \(5\)/ })).toHaveAttribute('href', '/metas')
+  })
+
+  it('shows a dollar goal in dollars, never converted', () => {
+    savingsState.data = makeSavings({
+      usdGoals: [makeGoal({ id: 'u', name: 'Viaje a China', currency: 'USD', accountId: null, targetCents: 2_000_00, reservedCents: 350_00 })],
+    })
+    setup()
+    expect(screen.getByText('Viaje a China')).toBeInTheDocument()
+    expect(screen.getByText(/US\$\s?350/)).toBeInTheDocument()
   })
 })

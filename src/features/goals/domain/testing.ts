@@ -6,6 +6,7 @@ export const makeGoal = (over: Partial<SavingsGoal> = {}): SavingsGoal => ({
   name: 'Viaje',
   icon: 'viaje',
   targetCents: 600_000_00,
+  currency: 'ARS',
   accountId: 'galicia',
   accountName: 'Galicia',
   accountKind: 'bank',
@@ -44,10 +45,17 @@ export const makeMovement = (over: Partial<SavingsMovement> = {}): SavingsMoveme
   ...over,
 })
 
-export const makeSavings = (over: Partial<SavingsOverview> = {}): SavingsOverview => ({
-  today: '2026-11-10',
-  goals: [],
-  accounts: [],
-  movements: [],
-  ...over,
-})
+export const makeSavings = (over: Partial<SavingsOverview> = {}): SavingsOverview => {
+  const goals = over.goals ?? []
+  const usdGoals = over.usdGoals ?? []
+  return {
+    today: '2026-11-10',
+    goals,
+    usdGoals,
+    allGoals: over.allGoals ?? [...goals, ...usdGoals],
+    usdSavings: { balanceCents: 0, assignedCents: 0, freeCents: 0 },
+    accounts: [],
+    movements: [],
+    ...over,
+  }
+}

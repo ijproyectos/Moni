@@ -1,7 +1,7 @@
 import { BellRing, TriangleAlert } from 'lucide-react'
 import { formatShortDate } from '@/shared/lib/dates'
 import { cn } from '@/shared/ui/cn'
-import { useFormatMoney } from '@/shared/ui/useFormatMoney'
+import { formatSaving } from '@/features/ahorros/domain/ahorros'
 import { IconTile, ProgressBar } from '@/shared/ui/kit'
 import {
   barValue,
@@ -33,7 +33,7 @@ export function SavingsGoalCard({
   today: string
   onOpen: () => void
 }) {
-  const money = useFormatMoney()
+  const money = (cents: number) => formatSaving(cents, goal.currency)
   const kind = savingsKind(goal.icon)
   const exceeded = exceededCents(goal)
   const reminder = nextReminderLabel(goal, today)
@@ -50,7 +50,7 @@ export function SavingsGoalCard({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[18px] font-extrabold">{goal.name}</span>
           <span className="line-clamp-2 block text-[14px] leading-5 text-text-muted">
-            {goal.accountName}
+            {goal.currency === 'USD' ? 'Ahorros en dólares' : goal.accountName}
             {goal.targetDate ? ` · para el ${formatShortDate(goal.targetDate)}` : ''}
           </span>
         </span>

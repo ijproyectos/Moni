@@ -2,7 +2,7 @@ import userEvent from '@testing-library/user-event'
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import type { Account } from '@/features/accounts/domain/account'
-import { MorePage } from './MorePage'
+import { MorePage, TileGrid, type TileSpec } from './MorePage'
 
 const accountsData = vi.hoisted(() => ({ current: [] as Account[] }))
 vi.mock('@/features/accounts/api/useAccounts', () => ({
@@ -194,5 +194,56 @@ describe('Explorar', () => {
       expect(document.querySelectorAll('[data-plus-tag]')).toHaveLength(0)
       expect(screen.getByRole('link', { name: /^Salud financiera/ })).toHaveAttribute('href', '/salud')
     })
+  })
+})
+
+describe('Explorar: la última tarjeta de una grilla impar ocupa todo el ancho', () => {
+  const spec = (id: string, extra: Partial<TileSpec> = {}): TileSpec => ({ id, to: `/${id}`, title: id.toUpperCase(), value: 'v', sub: 's', ...extra })
+  const renderGrid = (tiles: TileSpec[]) =>
+    render(
+      <MemoryRouter>
+        <TileGrid tiles={tiles} />
+      </MemoryRouter>,
+    )
+  const items = () => screen.getAllByRole('listitem')
+
+  it('with 5 cards the last one takes both columns, stays a single whole link and keeps its destination', () => {
+    renderGrid(['a', 'b', 'c', 'd', 'e'].map((id) => spec(id)))
+    expect(items().map((li) => li.classList.contains('col-span-2'))).toEqual([false, false, false, false, true])
+    expect(screen.getByRole('link', { name: /^E/ })).toHaveAttribute('href', '/e')
+    // Horizontal variant: shorter than the square cards.
+    expect(screen.getByRole('link', { name: /^E/ })).toHaveClass('items-center', 'min-h-[88px]')
+    expect(screen.getByRole('link', { name: /^A/ })).toHaveClass('min-h-[150px]', 'flex-col')
+  })
+
+  it('with an even number nothing changes', () => {
+    renderGrid(['a', 'b', 'c', 'd'].map((id) => spec(id)))
+    expect(items().some((li) => li.classList.contains('col-span-2'))).toBe(false)
+  })
+
+  it('hiding a card recalculates which one is last: no card is left alone and none is stretched needlessly', () => {
+    renderGrid(['a', 'b', 'c', 'd', 'e'].map((id) => spec(id, id === 'd' ? { hidden: true } : {})))
+    expect(screen.queryByRole('link', { name: /^D/ })).toBeNull()
+    expect(items().map((li) => li.classList.contains('col-span-2'))).toEqual([false, false, false, false])
+  })
+
+  it('hiding one of an even grid makes the new last card full width, and a locked Plus card keeps its label and promo button', () => {
+    const onLocked = vi.fn()
+    renderGrid([
+      spec('a'),
+      spec('b'),
+      spec('c', { plus: { feature: 'reports', locked: true, onLocked } }),
+      spec('d', { hidden: true }),
+    ])
+    expect(items().map((li) => li.classList.contains('col-span-2'))).toEqual([false, false, true])
+    expect(screen.getByRole('button', { name: /^C/ })).toHaveTextContent('PLUS')
+  })
+
+  it('Explorar today shows its five cards with Informes full width', () => {
+    renderPage()
+    const informes = screen.getByRole('link', { name: /^Informes/ })
+    expect(informes.closest('li')).toHaveClass('col-span-2')
+    expect(informes).toHaveAttribute('href', '/este-mes')
+    expect(screen.getByRole('link', { name: /^Categorías/ }).closest('li')).not.toHaveClass('col-span-2')
   })
 })

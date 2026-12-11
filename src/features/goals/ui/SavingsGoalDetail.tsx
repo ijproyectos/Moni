@@ -3,7 +3,7 @@ import { BellRing, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { formatCompactDate, formatDayMonth, formatShortDate } from '@/shared/lib/dates'
 import { savingsErrorMessage } from '@/features/ahorros/domain/savingsErrors'
-import { formatArs } from '@/shared/lib/money'
+import { formatSaving } from '@/features/ahorros/domain/ahorros'
 import { Button } from '@/shared/ui/Button'
 import { Archive, CircleCheck, Unlock } from 'lucide-react'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
@@ -45,6 +45,8 @@ export function SavingsGoalDetail({
   overview: SavingsOverview
 }) {
   const toast = useToast()
+  const formatArs = (cents: number) => formatSaving(cents, goal.currency)
+  const usd = goal.currency === 'USD'
   const setStatus = useSetGoalStatus()
   const voidMovement = useVoidMovement()
   const withdraw = useWithdrawReserve()
@@ -52,7 +54,9 @@ export function SavingsGoalDetail({
   const [dialog, setDialog] = useState<Dialog>(null)
   const [voiding, setVoiding] = useState<SavingsMovement | null>(null)
   const account = overview.accounts.find((a) => a.id === goal.accountId)
-  const alert = savingsAlerts(overview).find((a) => a.accountId === goal.accountId)
+  const alert = goal.accountId
+    ? savingsAlerts(overview).find((a) => a.accountId === goal.accountId)
+    : undefined
   const movements = overview.movements.filter((m) => m.goalId === goal.id)
   const exceeded = exceededCents(goal)
   const schedule = describeSchedule(goal.frequency, goal.anchorOn)
@@ -65,7 +69,7 @@ export function SavingsGoalDetail({
     done: string,
   ) {
     try {
-      await setStatus.mutateAsync({ id: goal.id, status, release })
+      await setStatus.mutateAsync({ id: goal.id, status, release, currency: goal.currency })
       toast.show(done)
     } catch (e) {
       toast.show(savingsErrorMessage(e), { tone: 'error' })
@@ -78,7 +82,7 @@ export function SavingsGoalDetail({
     const movement = voiding
     setVoiding(null)
     try {
-      await voidMovement.mutateAsync(movement.id)
+      await voidMovement.mutateAsync({ id: movement.id, currency: goal.currency })
       toast.show('Movimiento anulado')
     } catch (e) {
       toast.show(savingsErrorMessage(e), { tone: 'error' })
@@ -101,6 +105,7 @@ export function SavingsGoalDetail({
         savedCents={reserved}
         targetCents={goal.targetCents}
         progressValue={barValue(goal)}
+        currency={goal.currency}
         footer={
           <span className="flex flex-wrap justify-between gap-x-3 font-extrabold">
             <span>{percentText(goal)} reservado</span>
@@ -118,13 +123,19 @@ export function SavingsGoalDetail({
       </div>
 
       <Panel className="flex flex-col gap-1">
-        <p className="text-[15px] leading-5 text-text-muted">Cuenta</p>
+        <p className="text-[15px] leading-5 text-text-muted">{usd ? 'Se reserva de' : 'Cuenta'}</p>
         <p className="text-[19px] font-extrabold">
-          {goal.accountName}
+          {usd ? 'Ahorros en dólares' : goal.accountName}
           {!goal.accountUsable && (
             <span className="ml-2 text-[14px] text-expense">no disponible</span>
           )}
         </p>
+        {usd && (
+          <p className="text-[15px] leading-5 text-text-muted">
+            Disponible para metas en dólares{' '}
+            <strong className="text-ink">{formatArs(overview.usdSavings.freeCents)}</strong>
+          </p>
+        )}
         {account && (
           <p className="text-[15px] leading-5 text-text-muted">
             Saldo real {formatArs(account.balanceCents)} · reservado para metas{' '}
@@ -156,7 +167,7 @@ export function SavingsGoalDetail({
 
       <GoalPlanSection goal={goal} overview={overview} />
 
-      {alert && <SavingsAlertCard alert={alert} />}
+      {!usd && alert && <SavingsAlertCard alert={alert} />}
       {!goal.accountUsable && goal.status !== 'archived' && (
         <p role="alert" className="flex items-start gap-2 text-[15px] leading-5 text-expense">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
@@ -234,7 +245,9 @@ export function SavingsGoalDetail({
           </ul>
         )}
         <p className="mt-2 text-[13px] leading-4 text-text-muted">
-          Lo que reservás sale de tu cuenta y cuenta como egreso del mes. Si lo retirás, vuelve a tu cuenta sin sumar como ingreso.
+          {usd
+            ? 'Reservar dólares no mueve plata: solo los separa dentro de tus ahorros en dólares. Si los retirás, vuelven a estar libres.'
+            : 'Lo que reservás sale de tu cuenta y cuenta como egreso del mes. Si lo retirás, vuelve a tu cuenta sin sumar como ingreso.'}
         </p>
       </Panel>
 
@@ -278,6 +291,7 @@ export function SavingsGoalDetail({
         <GoalMoneySheet
           goal={goal}
           account={account}
+          usdFreeCents={overview.usdSavings.freeCents}
           mode="deposit"
           onClose={() => setSheet(null)}
         />
@@ -286,6 +300,7 @@ export function SavingsGoalDetail({
         <GoalMoneySheet
           goal={goal}
           account={account}
+          usdFreeCents={overview.usdSavings.freeCents}
           mode="withdraw"
           onClose={() => setSheet(null)}
         />
@@ -353,7 +368,9 @@ export function SavingsGoalDetail({
           ]}
         >
           <p>
-            Los {formatArs(reserved)} vuelven a {goal.accountName} sin sumar como ingreso.
+            {usd
+              ? `Los ${formatArs(reserved)} vuelven a estar libres en tus ahorros en dólares.`
+              : `Los ${formatArs(reserved)} vuelven a ${goal.accountName} sin sumar como ingreso.`}
           </p>
         </DecisionSheet>
       )}
@@ -374,7 +391,7 @@ export function SavingsGoalDetail({
         >
           <p>
             {reserved > 0
-              ? `Tiene ${formatArs(reserved)} reservados. Al archivarla se liberan y vuelven a tu cuenta sin sumar como ingreso: una meta archivada no deja plata apartada. Queda todo el historial y la podés reactivar.`
+              ? `Tiene ${formatArs(reserved)} reservados. Al archivarla se liberan y vuelven a ${usd ? 'tus ahorros en dólares' : 'tu cuenta sin sumar como ingreso'}: una meta archivada no deja plata apartada. Queda todo el historial y la podés reactivar.`
               : 'La meta deja de aparecer entre las activas. Conservás todo el historial y la podés reactivar.'}
           </p>
         </DecisionSheet>
@@ -406,6 +423,7 @@ export function SavingsGoalDetail({
         amountCents: reserved,
         requestKey: crypto.randomUUID(),
         note: 'Reserva liberada',
+        currency: goal.currency,
       })
       toast.show('Reserva liberada')
     } catch (e) {

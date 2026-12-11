@@ -1071,6 +1071,63 @@ export interface Database {
         Returns: string
       }
       void_goal_movement: { Args: { p_movement: string }; Returns: undefined }
+      /** Migration 20270104000000 (dollar savings goals). */
+      create_usd_savings_goal: {
+        Args: {
+          p_name: string
+          p_icon: string
+          p_target: number
+          p_target_date?: string | null
+          p_initial?: number | null
+          p_frequency?: string
+          p_suggested?: number | null
+          p_remind?: boolean
+          p_first_reminder_on?: string | null
+          p_add_to_savings?: boolean
+          p_request_key?: string | null
+        }
+        Returns: string
+      }
+      update_usd_savings_goal: {
+        Args: {
+          p_goal: string
+          p_name: string
+          p_icon: string
+          p_target: number
+          p_target_date: string | null
+          p_frequency: string
+          p_suggested: number | null
+          p_remind: boolean
+          p_first_reminder_on: string | null
+        }
+        Returns: undefined
+      }
+      add_usd_goal_deposit: {
+        Args: {
+          p_goal: string
+          p_amount: number
+          p_on?: string | null
+          p_note?: string | null
+          p_request_key?: string | null
+          p_add_to_savings?: boolean
+        }
+        Returns: string
+      }
+      withdraw_usd_goal: {
+        Args: {
+          p_goal: string
+          p_amount: number
+          p_on?: string | null
+          p_note?: string | null
+          p_request_key?: string | null
+        }
+        Returns: string
+      }
+      void_usd_goal_movement: { Args: { p_movement: string }; Returns: undefined }
+      set_usd_goal_status: {
+        Args: { p_goal: string; p_status: string; p_release?: boolean }
+        Returns: undefined
+      }
       snooze_goal_reminder: { Args: { p_goal: string; p_until: string }; Returns: undefined }
       skip_goal_reminder: { Args: { p_goal: string }; Returns: undefined }
       /** Migration 20261102000000 (fixed expenses). */

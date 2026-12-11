@@ -6,7 +6,7 @@ import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/amountInput'
 import { formatCompactDate } from '@/shared/lib/dates'
 import { savingsErrorMessage } from '@/features/ahorros/domain/savingsErrors'
-import { formatArs } from '@/shared/lib/money'
+import { formatSaving } from '@/features/ahorros/domain/ahorros'
 import {
   addDays,
   argentinaTodayIso,
@@ -31,6 +31,7 @@ import {
   savingsKind,
   WEEKDAYS,
   type GoalFrequency,
+  type SavingsCurrency,
   type SavingsGoal,
 } from '../domain/savings'
 
@@ -76,6 +77,11 @@ export function SavingsGoalFormSheet({
   const saving = useRef(false)
   const today = argentinaTodayIso()
   const editing = Boolean(goal)
+  // A goal keeps its currency for good: nothing is converted. It can only be chosen while creating.
+  const [currency, setCurrency] = useState<SavingsCurrency>(goal?.currency ?? 'ARS')
+  const usd = currency === 'USD'
+  const formatArs = (cents: number) => formatSaving(cents, currency)
+  const [addToSavings, setAddToSavings] = useState(false)
 
   const accounts = useMemo(
     () => (savings.data?.accounts ?? []).filter((a) => !a.archived),
@@ -132,7 +138,10 @@ export function SavingsGoalFormSheet({
   // Money already reserved by this goal is not "free" for itself when it stays in the same account.
   const freeCents = account ? Math.max(0, account.freeCents) : 0
   // Wallet balances are not shown, so a wallet has no client-side cap: the server refuses.
-  const initialTooMuch = !editing && account?.kind !== 'wallet' && initial > freeCents
+  const usdFree = Math.max(0, savings.data?.usdSavings.freeCents ?? 0)
+  const initialTooMuch = usd
+    ? !editing && !addToSavings && initial > usdFree
+    : !editing && account?.kind !== 'wallet' && initial > freeCents
   const targetDate: IsoDate | null =
     horizon === 'none' ? null : horizon === 'date' ? date : addMonths(today, horizon)
   const remindOn = remind && frequency !== 'free'
@@ -143,7 +152,7 @@ export function SavingsGoalFormSheet({
   const valid =
     name.trim().length > 0 &&
     target > 0 &&
-    effectiveAccountId !== '' &&
+    (usd || effectiveAccountId !== '') &&
     !initialTooMuch &&
     firstDateOk &&
     (suggestedText.trim() === '' || suggested > 0) &&
@@ -176,7 +185,8 @@ export function SavingsGoalFormSheet({
       name: name.trim(),
       icon,
       targetCents: target,
-      accountId: effectiveAccountId,
+      currency,
+      accountId: usd ? null : effectiveAccountId,
       targetDate,
       frequency,
       suggestedCents: suggested > 0 ? suggested : null,
@@ -187,7 +197,11 @@ export function SavingsGoalFormSheet({
       if (goal) await update.mutateAsync({ id: goal.id, input })
       else
         await create.mutateAsync({
-          input: { ...input, initialCents: initial > 0 ? initial : null },
+          input: {
+            ...input,
+            initialCents: initial > 0 ? initial : null,
+            addToSavings: usd && addToSavings,
+          },
           requestKey: requestKey.current,
         })
       toast.show(goal ? 'Meta actualizada' : 'Meta creada')
@@ -236,6 +250,22 @@ export function SavingsGoalFormSheet({
           />
         </div>
 
+        <SectionLabel className="mt-1">¿En qué moneda?</SectionLabel>
+        {editing ? (
+          <p className="text-[15px] leading-5 text-text-muted">
+            {usd ? 'Dólares (US$)' : 'Pesos ($)'} · la moneda de una meta no se cambia.
+          </p>
+        ) : (
+          <div role="group" aria-label="Moneda de la meta" className="flex flex-wrap gap-2">
+            <ChoiceChip selected={!usd} onClick={() => setCurrency('ARS')}>
+              Pesos ($)
+            </ChoiceChip>
+            <ChoiceChip selected={usd} onClick={() => setCurrency('USD')}>
+              Dólares (US$)
+            </ChoiceChip>
+          </div>
+        )}
+
         <SectionLabel className="mt-1">¿Cuánto necesitás?</SectionLabel>
         <AmountInput
           aria-label="Monto objetivo"
@@ -243,6 +273,17 @@ export function SavingsGoalFormSheet({
           onChange={(e) => setTargetText(e.target.value)}
         />
 
+        {usd ? (
+          <p className="text-[15px] leading-5 text-text-muted">
+            Se reserva de tus ahorros en dólares: no mueve plata de ninguna cuenta.
+            {savings.data && (
+              <>
+                {' '}Tenés <strong className="text-ink">{formatArs(usdFree)}</strong> libres para metas.
+              </>
+            )}
+          </p>
+        ) : (
+          <>
         <SectionLabel className="mt-1">¿En qué cuenta está la plata?</SectionLabel>
         {savings.isLoading ? (
           <p className="text-[15px] text-text-muted">Cargando tus cuentas…</p>
@@ -269,6 +310,9 @@ export function SavingsGoalFormSheet({
           Lo que reservás sale de tu cuenta y cuenta como egreso del mes. Si lo retirás, vuelve a tu cuenta sin sumar como ingreso.
         </p>
 
+          </>
+        )}
+
         {!editing && (
           <>
             <SectionLabel className="mt-1">¿Cuánto reservás ahora? (opcional)</SectionLabel>
@@ -280,21 +324,32 @@ export function SavingsGoalFormSheet({
               onChange={(e) => setInitialText(e.target.value)}
               invalid={initialTooMuch}
             />
+            {usd && (
+              <label className="flex items-start gap-2 text-[15px] leading-5">
+                <input
+                  type="checkbox"
+                  className="mt-1 size-5 accent-forest"
+                  checked={addToSavings}
+                  onChange={(e) => setAddToSavings(e.target.checked)}
+                />
+                <span>Estos dólares todavía no están en mis ahorros: sumarlos también</span>
+              </label>
+            )}
             {initialTooMuch && (
               <div
                 role="alert"
                 className="flex flex-col gap-2 rounded-[14px] bg-tint-red p-3 text-[15px] leading-5"
               >
                 <span>
-                  {account?.name} tiene {formatArs(freeCents)} libres: el resto ya está reservado
-                  para otras metas.
+                  {usd ? 'Tus ahorros en dólares' : account?.name} tiene {formatArs(usd ? usdFree : freeCents)}{' '}
+                  libres: el resto ya está reservado para otras metas.
                 </span>
-                {freeCents > 0 && (
+                {(usd ? usdFree : freeCents) > 0 && (
                   <Button
                     variant="dark"
-                    onClick={() => setInitialText(formatAmountInput(freeCents))}
+                    onClick={() => setInitialText(formatAmountInput(usd ? usdFree : freeCents))}
                   >
-                    Usar {formatArs(freeCents)}
+                    Usar {formatArs(usd ? usdFree : freeCents)}
                   </Button>
                 )}
               </div>

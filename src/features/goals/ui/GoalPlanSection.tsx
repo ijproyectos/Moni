@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { formatAmountInput, formatAmountTyping, parseAmountInput } from '@/shared/lib/amountInput'
 import { formatMonthShortYear } from '@/shared/lib/dates'
-import { formatArs } from '@/shared/lib/money'
+import { formatSaving } from '@/features/ahorros/domain/ahorros'
 import { Panel } from '@/shared/ui/kit'
 import { fieldClass } from '@/features/groups/ui/styles'
 import { useSavingsPlanData } from '../api/useSavings'
 import type { SavingsGoal, SavingsOverview } from '../domain/savings'
-import { averageSaved, goalPlan, simulate, type GoalPlan } from '../domain/savingsPlan'
+import { averageSaved, goalPlan, planDataFor, simulate, type GoalPlan } from '../domain/savingsPlan'
 
 const monthYear = (month: string) => formatMonthShortYear(month)
 
@@ -37,10 +37,17 @@ export function GoalPlanSection({
   overview: SavingsOverview
 }) {
   const planData = useSavingsPlanData()
+  const formatArs = (cents: number) => formatSaving(cents, goal.currency)
   const input = useMemo(
     () =>
-      planData.data ? { today: overview.today, goals: overview.goals, data: planData.data } : null,
-    [planData.data, overview.today, overview.goals],
+      planData.data
+        ? {
+            today: overview.today,
+            goals: overview.allGoals.filter((g) => g.currency === goal.currency),
+            data: planDataFor(planData.data, goal.currency),
+          }
+        : null,
+    [planData.data, overview.today, overview.allGoals, goal.currency],
   )
   const plan = useMemo(() => (input ? goalPlan(goal, input) : null), [input, goal])
   const average = useMemo(

@@ -31,7 +31,7 @@ export function NewGoalSheet({
   // enforces the same. Every way of starting a goal (Metas, cuotas) passes through here.
   const access = usePlanAccess()
   const savings = useSavings()
-  const created = (savings.data?.goals ?? []).length
+  const created = (savings.data?.allGoals ?? []).length
   if (!access.canCreate('goals', created)) return <PlusPromoDialog feature="goals" onClose={onClose} />
   return (
     <SavingsGoalFormSheet

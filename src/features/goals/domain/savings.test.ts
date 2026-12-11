@@ -354,3 +354,32 @@ describe('percentText: small progress', () => {
     expect(percentText({ reservedCents: 25_00, targetCents: 100_00 })).toBe('25%')
   })
 })
+
+describe('parseSavingsOverview with dollar goals', () => {
+  const base = {
+    id: 'u', name: 'China', icon: 'viaje', target_amount: 2000, account_id: null, account_name: null,
+    account_kind: null, account_usable: true, target_date: null, frequency: 'free', suggested_amount: null,
+    remind: false, anchor_on: null, next_reminder_on: null, reminder_on: null, status: 'active', reserved: 350,
+  }
+  it('keeps goals peso-only and exposes the dollar ones apart, so totals never mix currencies', () => {
+    const parsed = parseSavingsOverview({
+      today: '2026-11-10',
+      goals: [{ ...base, currency: 'USD' }, { ...base, id: 'a', currency: 'ARS', account_id: 'x', account_name: 'Galicia', account_kind: 'bank', target_amount: 1000, reserved: 100 }],
+      accounts: [],
+      movements: [],
+      usd_savings: { balance: 500, assigned: 350, free: 150 },
+    })
+    expect(parsed.goals.map((g) => g.id)).toEqual(['a'])
+    expect(parsed.usdGoals.map((g) => g.id)).toEqual(['u'])
+    expect(parsed.allGoals).toHaveLength(2)
+    expect(parsed.usdGoals[0]).toMatchObject({ currency: 'USD', accountId: null, reservedCents: 350_00 })
+    expect(parsed.usdSavings).toEqual({ balanceCents: 500_00, assignedCents: 350_00, freeCents: 150_00 })
+  })
+  it('an older database (no currency, no usd_savings) reads as peso goals', () => {
+    const { currency: _c, ...old } = { ...base, currency: 'ARS', account_id: 'x', account_name: 'G', account_kind: 'bank' }
+    void _c
+    const parsed = parseSavingsOverview({ today: '2026-11-10', goals: [old], accounts: [], movements: [] })
+    expect(parsed.goals).toHaveLength(1)
+    expect(parsed.usdSavings.freeCents).toBe(0)
+  })
+})

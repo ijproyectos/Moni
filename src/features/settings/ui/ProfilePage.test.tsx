@@ -52,8 +52,9 @@ vi.mock('@/features/goals/api/useSavings', () => ({
 }))
 vi.mock('@/features/goals/ui/AchievementsRow', () => ({ AchievementsRow: () => null }))
 vi.mock('@/features/push/ui/PushNotificationsRow', () => ({ PushNotificationsRow: () => null }))
+const plusState = vi.hoisted(() => ({ isPlus: false }))
 vi.mock('@/features/plus/api/usePlus', () => ({
-  usePlus: () => ({ isPlus: false, isFree: true, expiresAt: null }),
+  usePlus: () => ({ isPlus: plusState.isPlus, isFree: !plusState.isPlus, expiresAt: null }),
 }))
 vi.mock('@/features/plus/api/useBilling', () => ({
   useSubscriptionState: () => ({ data: undefined }),
@@ -70,6 +71,26 @@ function setup(Page: () => React.ReactElement = ProfilePage) {
     </QueryClientProvider>,
   )
 }
+
+describe('Perfil: avatar con y sin Plus', () => {
+  it('Plus: lighter circle with the dark initial and a PLUS pill under it (no GRATIS)', () => {
+    plusState.isPlus = true
+    setup()
+    const pill = screen.getByText('PLUS')
+    expect(pill).toHaveClass('border-[#CCD8AE]', 'text-[#CCD8AE]', 'bg-transparent', 'uppercase', 'rounded-full')
+    expect(pill.parentElement?.querySelector('span.bg-\\[\\#CCD8AE\\]')).not.toBeNull()
+    expect(screen.queryByText('GRATIS')).toBeNull()
+    plusState.isPlus = false
+  })
+
+  it('without Plus nothing changes: the current avatar and no PLUS pill', () => {
+    plusState.isPlus = false
+    setup()
+    expect(screen.queryByText('PLUS')).toBeNull()
+    expect(screen.getByText('GRATIS')).toBeInTheDocument()
+    expect(document.querySelector('span.bg-\\[\\#2B2A5C\\]')).not.toBeNull()
+  })
+})
 
 describe('Perfil', () => {
   it('shows the person and Mis datos, with Configuración, and no Salud financiera, Categorías nor "App" label', () => {

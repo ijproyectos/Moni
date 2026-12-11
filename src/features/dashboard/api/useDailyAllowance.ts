@@ -3,7 +3,7 @@ import { useInstallmentViews } from '@/features/cards/api/useInstallmentViews'
 import { pendingBills, splitPendingBills, upcomingExpenses } from '@/features/fixedExpenses/domain/fixedExpense'
 import { useFixedExpenses } from '@/features/fixedExpenses/api/useFixedExpenses'
 import { useSavings, useSavingsPlanData } from '@/features/goals/api/useSavings'
-import { planNow } from '@/features/goals/domain/savingsPlan'
+import { planDataFor, planNow } from '@/features/goals/domain/savingsPlan'
 import { useSubscriptions } from '@/features/subscriptions/api/useSubscriptions'
 import { argentinaTodayIso, monthStart, shiftMonth } from '@/shared/lib/month'
 import {
@@ -75,7 +75,7 @@ export function useDailyAllowance(now?: Date): DailyAllowanceView {
     )
     const goalsCents =
       savings.data && plan.data
-        ? planNow({ today, goals: savings.data.goals, data: plan.data }).missingCents
+        ? planNow({ today, goals: savings.data.goals, data: planDataFor(plan.data, 'ARS') }).missingCents
         : 0
 
     const allowance = dailyAllowance({

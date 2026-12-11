@@ -85,17 +85,7 @@ function Go({ onDark = false, onSoft = false }: { onDark?: boolean; onSoft?: boo
   )
 }
 
-/** One of the square cards of the grid. */
-function Tile({
-  to,
-  title,
-  value,
-  sub,
-  tone,
-  surface = TILE,
-  children,
-  plus,
-}: {
+interface TileProps {
   to: string
   title: string
   value: string
@@ -105,9 +95,44 @@ function Tile({
   children?: ReactNode
   /** A Moni Plus capability: a Free person sees the small PLUS label and the promo instead of the screen. */
   plus?: PlusCardGate
-}) {
-  const className = cn(CARD, surface, 'flex min-h-[150px] flex-col gap-1 p-4 text-left', FOCUS)
-  const inner = (
+  /** Full-width, horizontal variant (the last card of an odd grid): same surface and text sizes, shorter, arrow at the right. */
+  wide?: boolean
+}
+
+/** One of the cards of the grid (square, or horizontal when it is the odd one out). */
+function Tile({
+  to,
+  title,
+  value,
+  sub,
+  tone,
+  surface = TILE,
+  children,
+  plus,
+  wide = false,
+}: TileProps) {
+  const className = cn(CARD, surface, wide ? 'flex min-h-[88px] items-center gap-3 p-4 text-left' : 'flex min-h-[150px] flex-col gap-1 p-4 text-left', FOCUS)
+  const inner = wide ? (
+    <>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+          <span className={cn('text-[15px] font-extrabold leading-[19px]', surface === DARK_GREEN ? 'text-cream' : 'text-ink')}>{title}</span>
+          {plus?.locked && <PlusTagMark />}
+        </span>
+        <span
+          className={cn(
+            'block font-display text-[clamp(22px,7.4vw,30px)] font-extrabold leading-[1.05] tracking-[-0.02em]',
+            tone === 'bad' ? 'text-expense' : surface === DARK_GREEN ? 'text-cream' : 'text-ink',
+          )}
+        >
+          {value}
+        </span>
+        <span className={cn('text-[13px] leading-[18px]', surface === DARK_GREEN ? 'text-[#D4DCCB]' : 'text-text-muted')}>{sub}</span>
+        {children}
+      </span>
+      <Go onDark={surface === DARK_GREEN} onSoft={surface === SOFT_GREEN} />
+    </>
+  ) : (
     <>
       <span className="flex items-start justify-between gap-2">
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -139,6 +164,36 @@ function Tile({
     <Link to={to} className={className}>
       {inner}
     </Link>
+  )
+}
+
+/** What a card of the grid needs; `hidden` takes it out (and the last visible card is recalculated). */
+export interface TileSpec extends Omit<TileProps, 'wide'> {
+  id: string
+  hidden?: boolean
+}
+
+/**
+ * The two-column grid of cards. If the number of VISIBLE cards is odd, the last one takes both columns (horizontal variant); with an even
+ * number nothing changes. It works the same whatever cards are added or hidden.
+ */
+export function TileGrid({ tiles }: { tiles: readonly TileSpec[] }) {
+  const visible = tiles.filter((t) => !t.hidden)
+  const oddCount = visible.length % 2 === 1
+  return (
+    <ul className="grid grid-cols-2 gap-3">
+      {visible.map((spec, index) => {
+        const wide = oddCount && index === visible.length - 1
+        const { id, to, title, value, sub, tone, surface, children, plus } = spec
+        return (
+          <li key={id} className={cn('flex', wide && 'col-span-2')}>
+            <Tile to={to} title={title} value={value} sub={sub} tone={tone} surface={surface} plus={plus} wide={wide}>
+              {children}
+            </Tile>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -227,45 +282,39 @@ export function MorePage() {
         <Go onDark />
       </HealthCard>
 
-      <ul className="grid grid-cols-2 gap-3">
-        <li className="flex">
-          <Tile to="/categorias" title="Categorías" surface={SOFT_GREEN} value="Límite" sub="por mes" />
-        </li>
-        <li className="flex">
-            <Tile
-              to="/viajes"
-              title="Viajes"
-              surface={SOFT_GREEN}
-              value={tripCard ? tripCard.value : '0'}
-              sub={tripCard ? tripCard.sub : 'todavía no tenés viajes'}
-            />
-        </li>
-        <li className="flex">
-            <Tile
-              to="/recurrentes"
-              plus={gate('recurring')}
-              title="Pagos recurrentes"
-              value={monthlySubs.length > 0 ? big(monthlyTotal) : '$0'}
-              sub={
-                monthlySubs.length > 0
-                  ? `${monthlySubs.length} ${monthlySubs.length === 1 ? 'cobro' : 'cobros'} por mes`
-                  : 'no tenés pagos próximos'
-              }
-            />
-        </li>
-        <li className="flex">
-            <Tile
-              to="/hormigas"
-              plus={gate('ants')}
-              title="Gastos hormiga"
-              value={antsTotal > 0 ? big(antsTotal) : '0'}
-              sub={antsTotal > 0 ? 'este mes' : ants.data ? 'sin hormigas' : 'todavía sin datos'}
-            />
-        </li>
-        <li className="flex">
-            <Tile to="/este-mes" plus={gate('reports')} title="Informes" value="Mes y año" sub="tu resumen" surface={SOFT_GREEN} />
-        </li>
-      </ul>
+      <TileGrid
+        tiles={[
+          { id: 'categorias', to: '/categorias', title: 'Categorías', surface: SOFT_GREEN, value: 'Límite', sub: 'por mes' },
+          {
+            id: 'viajes',
+            to: '/viajes',
+            title: 'Viajes',
+            surface: SOFT_GREEN,
+            value: tripCard ? tripCard.value : '0',
+            sub: tripCard ? tripCard.sub : 'todavía no tenés viajes',
+          },
+          {
+            id: 'recurrentes',
+            to: '/recurrentes',
+            plus: gate('recurring'),
+            title: 'Pagos recurrentes',
+            value: monthlySubs.length > 0 ? big(monthlyTotal) : '$0',
+            sub:
+              monthlySubs.length > 0
+                ? `${monthlySubs.length} ${monthlySubs.length === 1 ? 'cobro' : 'cobros'} por mes`
+                : 'no tenés pagos próximos',
+          },
+          {
+            id: 'hormigas',
+            to: '/hormigas',
+            plus: gate('ants'),
+            title: 'Gastos hormiga',
+            value: antsTotal > 0 ? big(antsTotal) : '0',
+            sub: antsTotal > 0 ? 'este mes' : ants.data ? 'sin hormigas' : 'todavía sin datos',
+          },
+          { id: 'informes', to: '/este-mes', plus: gate('reports'), title: 'Informes', value: 'Mes y año', sub: 'tu resumen', surface: SOFT_GREEN },
+        ]}
+      />
 
       {moreRows && (
         <>

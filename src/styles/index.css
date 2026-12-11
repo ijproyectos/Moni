@@ -50,6 +50,10 @@
   --color-income-on-dark: #ddfbe8;
   --color-scrim: rgb(17 34 24 / 0.55);
   /* Soft fills for icon tiles, tags and callouts; they flip with the theme. */
+  /* Moni Plus avatar of the bottom bar: light circle, dark initial and a fine inner ring that only the light theme uses. */
+  --color-plus-avatar: #c9d9a9;
+  --color-plus-avatar-ink: #244735;
+  --color-plus-avatar-ring: rgb(36 71 53 / 0.28);
   --color-tint-green: #d9e6d6;
   --color-tint-gold: #f4e6b8;
   --color-tint-red: #f6deda;

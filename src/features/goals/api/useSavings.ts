@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/api/authContext'
-import { goalReminders, savingsAlerts, type SavingsOverview } from '../domain/savings'
+import {
+  goalReminders,
+  savingsAlerts,
+  type SavingsCurrency,
+  type SavingsOverview,
+} from '../domain/savings'
 import { savingsKeys } from './queryKeys'
 import { getRewards, getSavingsPlanData, markRewardsSeen } from './rewardsRepository'
 import {
@@ -74,7 +79,7 @@ export function useCreateSavingsGoal() {
       input,
       requestKey,
     }: {
-      input: SavingsGoalInput & { initialCents: number | null }
+      input: SavingsGoalInput & { initialCents: number | null; addToSavings?: boolean }
       requestKey: string
     }) => createSavingsGoal(input, requestKey),
     onSuccess: invalidate,
@@ -97,11 +102,13 @@ export function useSetGoalStatus() {
       id,
       status,
       release,
+      currency,
     }: {
       id: string
       status: 'active' | 'paused' | 'completed' | 'archived'
       release?: boolean
-    }) => setGoalStatus(id, status, release),
+      currency?: SavingsCurrency
+    }) => setGoalStatus(id, status, release, currency),
     onSuccess: invalidate,
   })
 }
@@ -118,7 +125,11 @@ export function useWithdrawReserve() {
 
 export function useVoidMovement() {
   const invalidate = useInvalidateSavings()
-  return useMutation({ mutationFn: voidMovement, onSuccess: invalidate })
+  return useMutation({
+    mutationFn: ({ id, currency }: { id: string; currency?: SavingsCurrency }) =>
+      voidMovement(id, currency),
+    onSuccess: invalidate,
+  })
 }
 
 export function useSnoozeReminder() {

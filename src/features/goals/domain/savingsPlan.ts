@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { formatMonthShortYear, monthNameOf } from '@/shared/lib/dates'
 import { formatArs, toCents, type Cents } from '@/shared/lib/money'
 import { monthStart, shiftMonth, type IsoDate } from '@/shared/lib/month'
-import type { SavingsGoal } from './savings'
+import type { SavingsCurrency, SavingsGoal } from './savings'
 
 // Savings plan: how much a person saved each month (real contributions and withdrawals) against how much the goals
 // asked them to save. Everything is derived from the goals and the monthly movements the database reports; nothing is
@@ -24,6 +24,7 @@ export interface GoalLife {
   completedAt: string | null
   archivedAt: string | null
   pausedAt: string | null
+  currency?: SavingsCurrency
 }
 
 export interface PlanData {
@@ -49,6 +50,7 @@ const rawPlan = z.object({
       completed_at: z.string().nullable(),
       archived_at: z.string().nullable(),
       paused_at: z.string().nullable(),
+      currency: z.enum(['ARS', 'USD']).default('ARS'),
     }),
   ),
 })
@@ -72,9 +74,19 @@ export function parsePlanData(raw: unknown): PlanData {
           completedAt: g.completed_at,
           archivedAt: g.archived_at,
           pausedAt: g.paused_at,
+          currency: g.currency,
         },
       ]),
     ),
+  }
+}
+
+/** Only the months and lives of goals in one currency: plans and totals never mix pesos with dollars. */
+export function planDataFor(data: PlanData, currency: SavingsCurrency): PlanData {
+  const own = (id: string) => (data.lives[id]?.currency ?? 'ARS') === currency
+  return {
+    months: data.months.filter((m) => own(m.goalId)),
+    lives: Object.fromEntries(Object.entries(data.lives).filter(([id]) => own(id))),
   }
 }
 

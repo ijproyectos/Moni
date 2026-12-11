@@ -24,7 +24,7 @@ export function GoalDetailPage() {
   const savings = useSavings()
   const [contributing, setContributing] = useState(false)
   // Personal goals are real (Supabase); a shared goal (still simulated) is looked up in the local simulation.
-  const real = savings.data?.goals.find((g) => g.id === id)
+  const real = savings.data?.allGoals.find((g) => g.id === id)
   if (real && savings.data) return <SavingsGoalDetail goal={real} overview={savings.data} />
   if (!goal) {
     if (savings.isLoading) {

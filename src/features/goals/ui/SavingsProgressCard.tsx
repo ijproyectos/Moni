@@ -18,6 +18,7 @@ import {
   type MonthPoint,
   type PlanInput,
   type ProgressStatus,
+  planDataFor,
 } from '../domain/savingsPlan'
 import { monthShort, monthTitle, WINDOW_MONTHS } from './chartMonths'
 import { SavingsChart } from './SavingsChart'
@@ -50,7 +51,7 @@ export function SavingsProgressCard({ overview }: { overview: SavingsOverview })
 
   const input = useMemo<PlanInput | null>(
     () =>
-      planData.data ? { today: overview.today, goals: overview.goals, data: planData.data } : null,
+      planData.data ? { today: overview.today, goals: overview.goals, data: planDataFor(planData.data, 'ARS') } : null,
     [planData.data, overview.today, overview.goals],
   )
   const now = useMemo(() => (input ? planNow(input) : null), [input])

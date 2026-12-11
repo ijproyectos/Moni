@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { z } from 'zod'
+import { formatSaving } from '@/features/ahorros/domain/ahorros'
 import { formatArs, toCents, type Cents } from '@/shared/lib/money'
 import { addDays, daysInMonth, weekdayIndex, type IsoDate } from '@/shared/lib/month'
 import type { AccountKind } from '@/shared/lib/database.types'
@@ -18,6 +19,7 @@ import type { AccountKind } from '@/shared/lib/database.types'
 
 export type SavingsIconId =
   'viaje' | 'auto' | 'casa' | 'computadora' | 'emergencia' | 'estudios' | 'otra'
+export type SavingsCurrency = 'ARS' | 'USD'
 export type GoalStatus = 'active' | 'paused' | 'completed' | 'archived'
 export type GoalFrequency = 'weekly' | 'biweekly' | 'monthly' | 'free'
 
@@ -109,9 +111,12 @@ export interface SavingsGoal {
   name: string
   icon: string
   targetCents: Cents
-  accountId: string
+  /** Each goal lives in its own currency; amounts are never converted or mixed. */
+  currency: SavingsCurrency
+  /** Null for a dollar goal: it reserves inside the dollar savings, not in an account. */
+  accountId: string | null
   accountName: string
-  accountKind: AccountKind
+  accountKind: AccountKind | null
   /** The account is active and not a credit card: deposits are possible. */
   accountUsable: boolean
   targetDate: IsoDate | null
@@ -149,9 +154,23 @@ export interface SavingsMovement {
   status: 'posted' | 'voided'
 }
 
+export interface UsdSavings {
+  balanceCents: Cents
+  /** Dollars already assigned to dollar goals. */
+  assignedCents: Cents
+  /** What is left of the dollar savings for goals. */
+  freeCents: Cents
+}
+
 export interface SavingsOverview {
   today: IsoDate
+  /** Peso goals only: the rest of the app (health, stories, assistant…) reads these and must never mix currencies. */
   goals: SavingsGoal[]
+  /** Dollar goals. */
+  usdGoals: SavingsGoal[]
+  /** Every goal, in creation order, for the goals screens. */
+  allGoals: SavingsGoal[]
+  usdSavings: UsdSavings
   accounts: SavingsAccount[]
   movements: SavingsMovement[]
 }
@@ -166,9 +185,10 @@ const rawSchema = z.object({
       name: z.string(),
       icon: z.string(),
       target_amount: money,
-      account_id: z.string(),
-      account_name: z.string(),
-      account_kind: z.enum(['cash', 'bank', 'wallet', 'credit_card']),
+      currency: z.enum(['ARS', 'USD']).default('ARS'),
+      account_id: z.string().nullable().default(null),
+      account_name: z.string().nullable().default(null),
+      account_kind: z.enum(['cash', 'bank', 'wallet', 'credit_card']).nullable().default(null),
       account_usable: z.boolean(),
       target_date: z.string().nullable(),
       frequency: z.enum(['weekly', 'biweekly', 'monthly', 'free']),
@@ -192,6 +212,9 @@ const rawSchema = z.object({
       free: money,
     }),
   ),
+  usd_savings: z
+    .object({ balance: money, assigned: money, free: money })
+    .nullish(),
   movements: z.array(
     z.object({
       id: z.string(),
@@ -208,15 +231,14 @@ const rawSchema = z.object({
 /** Validates and converts what public.get_savings_overview returns (amounts become cents). */
 export function parseSavingsOverview(raw: unknown): SavingsOverview {
   const data = rawSchema.parse(raw)
-  return {
-    today: data.today,
-    goals: data.goals.map((g) => ({
+  const allGoals: SavingsGoal[] = data.goals.map((g) => ({
       id: g.id,
       name: g.name,
       icon: g.icon,
       targetCents: g.target_amount,
+      currency: g.currency,
       accountId: g.account_id,
-      accountName: g.account_name,
+      accountName: g.account_name ?? '',
       accountKind: g.account_kind,
       accountUsable: g.account_usable,
       targetDate: g.target_date,
@@ -228,7 +250,17 @@ export function parseSavingsOverview(raw: unknown): SavingsOverview {
       reminderOn: g.reminder_on,
       status: g.status,
       reservedCents: g.reserved,
-    })),
+    }))
+  return {
+    today: data.today,
+    goals: allGoals.filter((g) => g.currency === 'ARS'),
+    usdGoals: allGoals.filter((g) => g.currency === 'USD'),
+    allGoals,
+    usdSavings: {
+      balanceCents: data.usd_savings?.balance ?? 0,
+      assignedCents: data.usd_savings?.assigned ?? 0,
+      freeCents: data.usd_savings?.free ?? 0,
+    },
     accounts: data.accounts.map((a) => ({
       id: a.id,
       name: a.name,
@@ -387,18 +419,20 @@ export interface GoalReminder {
 
 /** "Hoy te propusiste ahorrar $30.000 para tu viaje. ¿Querés agregar un aporte?" One per goal that is due. */
 export function reminderText(
-  goal: Pick<SavingsGoal, 'name' | 'suggestedCents'>,
+  goal: Pick<SavingsGoal, 'name' | 'suggestedCents'> & { currency?: SavingsCurrency },
   overdue: boolean,
 ): string {
   const lead = overdue ? 'Te propusiste' : 'Hoy te propusiste'
   return goal.suggestedCents !== null
-    ? `${lead} ahorrar ${formatArs(goal.suggestedCents)} para ${goal.name}. ¿Querés agregar un aporte?`
+    ? `${lead} ahorrar ${formatSaving(goal.suggestedCents, goal.currency ?? 'ARS')} para ${goal.name}. ¿Querés agregar un aporte?`
     : `${overdue ? 'Quedó pendiente tu' : 'Hoy es tu'} momento de ahorrar para ${goal.name}. ¿Querés agregar un aporte?`
 }
 
 /** Active goals whose reminder date has arrived. Paused, completed and archived goals never remind. */
-export function goalReminders(overview: Pick<SavingsOverview, 'goals' | 'today'>): GoalReminder[] {
-  return overview.goals
+export function goalReminders(
+  overview: Pick<SavingsOverview, 'goals' | 'today'> & Partial<Pick<SavingsOverview, 'allGoals'>>,
+): GoalReminder[] {
+  return (overview.allGoals ?? overview.goals)
     .filter(
       (g) =>
         g.status === 'active' &&

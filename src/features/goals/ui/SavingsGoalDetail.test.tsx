@@ -99,7 +99,7 @@ describe('SavingsGoalDetail', () => {
   it('pauses the goal and says it keeps its reserve', async () => {
     const user = setup()
     await user.click(screen.getByRole('button', { name: 'Pausar' }))
-    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'paused', release: false })
+    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'paused', release: false, currency: 'ARS' })
   })
 
   it('completing a goal with money offers to keep it reserved or to release it; the sheet itself never decides', async () => {
@@ -108,14 +108,14 @@ describe('SavingsGoalDetail', () => {
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Tiene $30.000 reservados')
     expect(setStatus).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Completar y mantener reservado' }))
-    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'completed', release: false })
+    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'completed', release: false, currency: 'ARS' })
   })
 
   it('completing and releasing frees the money in the same step', async () => {
     const user = setup()
     await user.click(screen.getByRole('button', { name: 'Marcar como completada' }))
     await user.click(screen.getByRole('button', { name: 'Completar y liberar $30.000' }))
-    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'completed', release: true })
+    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'completed', release: true, currency: 'ARS' })
   })
 
   it('dismissing the completion sheet changes nothing', async () => {
@@ -145,7 +145,7 @@ describe('SavingsGoalDetail', () => {
     )
     expect(setStatus).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Liberar $30.000 y archivar' }))
-    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'archived', release: true })
+    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'archived', release: true, currency: 'ARS' })
   })
 
   it('archiving an empty goal needs no release question', async () => {
@@ -153,13 +153,13 @@ describe('SavingsGoalDetail', () => {
     await user.click(screen.getByRole('button', { name: 'Archivar' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Conservás todo el historial')
     await user.click(screen.getAllByRole('button', { name: 'Archivar' }).at(-1) as HTMLElement)
-    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'archived', release: true })
+    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'archived', release: true, currency: 'ARS' })
   })
 
   it('a paused or archived goal can be reactivated', async () => {
     const user = setup({ status: 'paused' })
     await user.click(screen.getByRole('button', { name: 'Reactivar' }))
-    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'active', release: false })
+    expect(setStatus).toHaveBeenCalledWith({ id: 'g1', status: 'active', release: false, currency: 'ARS' })
   })
 
   it('an archived goal offers no money actions and no editing, only reactivating', () => {
@@ -177,7 +177,7 @@ describe('SavingsGoalDetail', () => {
     expect(screen.getByText(/baja lo reservado/)).toBeInTheDocument()
     expect(voidMovement).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Anular' }))
-    expect(voidMovement).toHaveBeenCalledWith('d1')
+    expect(voidMovement).toHaveBeenCalledWith({ id: 'd1', currency: 'ARS' })
   })
 
   it('shows the reminder schedule in words', () => {
