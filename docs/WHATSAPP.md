@@ -1,6 +1,6 @@
 # Cargar gastos por WhatsApp (Moni Plus)
 
-> **ESTADO: NADA de esto fue aplicado a producción.** La migración `20270103000000_whatsapp_link_codes.sql` no se aplicó, ninguna Edge Function se desplegó, no se cargó ningún secret y no se tocó Supabase remoto. Los tests pgTAP y los de Deno no se corrieron contra servicios reales. Todo requiere autorización explícita del dueño (ver el final).
+> **ESTADO (11/12/2026):** transporte elegido: **Meta Cloud API**. La migración `20270103000000_whatsapp_link_codes.sql` está aplicada en producción (con respaldo previo) y `whatsapp-webhook` está desplegado con la vinculación por código (versión 13). Los secrets de Meta (`WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`) están cargados, pero el token y el número son de **prueba**. Twilio no se usa y no está desplegado. Pendientes: `VITE_WHATSAPP_NUMBER` en el build, confirmar que Meta no tenga la cuenta bloqueada (error 131031 en noviembre) y pasar a un token permanente y al número dedicado. Los tests pgTAP y los de Deno no se corrieron contra servicios reales.
 
 ## Arquitectura
 
