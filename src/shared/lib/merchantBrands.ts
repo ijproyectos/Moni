@@ -5,7 +5,10 @@
  * Order matters: the first brand with a matching alias wins, so the more specific brands go first
  * ("GOOGLE *YouTube Premium" is YouTube, not Google; "Amazon Prime Video" is Prime Video).
  *
- * Left out (no logo file, see ATTRIBUTION.md): Amazon (the store).
+ * Left out (no logo file, see ATTRIBUTION.md): Amazon (the store), Rapipago, Hoyts, Farma 24, Havanna and Freddo (no verifiable source for the logo).
+ *
+ * Common words ("dia", "disco", "personal", "claro") only match in their multi-word forms ("supermercados dia",
+ * "disco supermercado", "personal flow", "claro argentina"), because matching is by whole words, not by brand.
  */
 const MERCHANT_BRANDS = [
   // Rides and delivery
@@ -60,6 +63,49 @@ const MERCHANT_BRANDS = [
     logo: 'aerolineas',
     aliases: ['aerolineas argentinas', 'aerolineasar', 'aerolineas ar'],
   },
+  // Supermarkets and pharmacies. "dia", "disco" and "coto" are common words, so only strict forms count.
+  {
+    id: 'coto',
+    label: 'Coto',
+    logo: 'coto',
+    aliases: ['coto cicsa', 'coto digital', 'cotodigital', 'merpago coto', 'mercadopago coto'],
+  },
+  { id: 'carrefour', label: 'Carrefour', logo: 'carrefour', aliases: ['carrefour'] },
+  { id: 'jumbo', label: 'Jumbo', logo: 'jumbo', aliases: ['jumbo'] },
+  {
+    id: 'disco',
+    label: 'Disco',
+    logo: 'disco',
+    aliases: ['disco supermercado', 'disco supermercados', 'supermercados disco', 'disco cencosud'],
+  },
+  {
+    id: 'dia',
+    label: 'Supermercados Día',
+    logo: 'dia',
+    aliases: ['supermercados dia', 'supermercado dia', 'dia argentina', 'dia sa'],
+  },
+  { id: 'farmacity', label: 'Farmacity', logo: 'farmacity', aliases: ['farmacity'] },
+  // Utilities
+  { id: 'metrogas', label: 'Metrogas', logo: 'metrogas', aliases: ['metrogas'] },
+  { id: 'edenor', label: 'Edenor', logo: 'edenor', aliases: ['edenor'] },
+  { id: 'edesur', label: 'Edesur', logo: 'edesur', aliases: ['edesur'] },
+  { id: 'aysa', label: 'AySA', logo: 'aysa', aliases: ['aysa'] },
+  // Internet and phone. "Personal" and "Claro" are everyday words, so only the explicit forms count.
+  { id: 'telecentro', label: 'Telecentro', logo: 'telecentro', aliases: ['telecentro'] },
+  {
+    id: 'personal',
+    label: 'Personal',
+    logo: 'personal',
+    aliases: ['personal flow', 'telecom personal', 'personal telecom'],
+  },
+  { id: 'claro', label: 'Claro', logo: 'claro', aliases: ['claro argentina', 'claro movil'] },
+  { id: 'movistar', label: 'Movistar', logo: 'movistar', aliases: ['movistar'] },
+  { id: 'fibertel', label: 'Fibertel', logo: 'fibertel', aliases: ['fibertel'] },
+  // Food and leisure
+  { id: 'mostaza', label: 'Mostaza', logo: 'mostaza', aliases: ['mostaza'] },
+  { id: 'cinemark', label: 'Cinemark', logo: 'cinemark', aliases: ['cinemark', 'cinemark hoyts'] },
+  // Bill payment. "Pago fácil" is also an ordinary phrase, so it is only matched as the brand's own name.
+  { id: 'pagofacil', label: 'Pago Fácil', logo: 'pagofacil', aliases: ['pagofacil', 'pago facil'] },
 ] as const
 
 export type BrandId = (typeof MERCHANT_BRANDS)[number]['id']

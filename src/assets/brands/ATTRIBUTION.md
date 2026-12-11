@@ -146,3 +146,40 @@ Aun así, el 08/12/2026 el dueño de Moni decidió **usarlos**, asumiendo explí
 decisión **debe revisarse antes de publicar la app en Play Store o App Store** (pedir autorización a cada empresa o
 retirar los logos). Para retirarlos hay que borrar `ypf.png` y `axion.png` de esta carpeta y las entradas `ypf` y
 `axion` de `MERCHANT_BRANDS` en `src/shared/lib/merchantBrands.ts`.
+
+### Logos de comercios, servicios y cines argentinos (recuperados el 2026-12-10)
+
+Mismo criterio y misma decisión del dueño que arriba (uso nominativo, riesgo de marca asumido; para retirar un logo
+se borra el archivo y su entrada en `MERCHANT_BRANDS`). Nivel 1 (kit de marca) no estuvo accesible en ninguna; nivel
+2 = archivo que sirve el sitio oficial; «Commons» = archivo de Wikimedia Commons (licencia indicada en la página del
+archivo: dominio público por ser solo texto/formas simples, con la advertencia `Trademarked`). No se dibujó ni
+recoloreó nada. Los SVG se limpiaron con un parser XML (sin metadatos de editor, scripts ni referencias externas). Los
+PNG se reescalaron (máx. 256 px) y perdieron sus metadatos; los ICO se convirtieron a PNG con su cuadro más grande.
+No se leyeron los términos de uso de los sitios (salvo lo indicado); hay que asumir «todos los derechos reservados».
+
+| Archivo | Marca | Fuente | Formato y cambios |
+| --- | --- | --- | --- |
+| `carrefour.svg` | Carrefour | https://www.carrefour.com.ar/ → https://carrefourar.vtexassets.com/assets/vtex/assets-builder/carrefourar.theme/17.1.1/logo/isotipo___6ef9d993a624c69c95cffe86770b1517.svg (ícono del sitio) | SVG 1 KB, limpiado, sin otros cambios |
+| `jumbo.png` | Jumbo | https://www.jumbo.com.ar/ → https://jumboargentinaio.vtexassets.com/assets/vtex.file-manager-graphql/images/f6057f1f-8694-4a53-8310-2be46ca00397___81e6efd7f5e25248d2438427af2cfa63.png (ícono del sitio) | PNG 192 px, reescalado de 600 px |
+| `disco.png` | Disco | https://www.disco.com.ar/ → https://discoargentina.vtexassets.com/assets/vtex.file-manager-graphql/images/f812021e-e4f8-4d42-b508-8c2778b22e03___9c80f4a8473f23115e31caf01f04ded3.png (ícono del sitio) | PNG 224 px, reescalado de 600 px |
+| `metrogas.png` | Metrogas | https://www.metrogas.com.ar/ → https://www.metrogas.com.ar/assets/themes/metrogas/apple-touch-icon.png | PNG 180 px, sin modificar |
+| `edenor.png` | Edenor | https://www.edenor.com/ → https://www.edenor.com/apple-icon.png | PNG 192 px, sin modificar |
+| `edesur.png` | Edesur | https://www.edesur.com.ar/ → https://www.edesur.com.ar/wp-content/uploads/2021/12/cropped-edesur-favicon-270x270.png | PNG reescalado de 270 a 256 px (la barra gris es parte del archivo original) |
+| `telecentro.png` | Telecentro | https://www.telecentro.com.ar/ → https://www.telecentro.com.ar/img/icons/favicon.ico | PNG 48 px (del ICO). Resolución justa: se ve algo blando en pantallas 2x |
+| `personal.png` | Personal (Telecom) | https://www.personal.com.ar/ → https://www.personal.com.ar/content/dam/teco-cms-ecosystem/assets/favicon-personal.png | PNG 97 px, sin modificar. Es solo el aro del favicon, sin el texto |
+| `claro.png` | Claro | https://www.claro.com.ar/personas → https://www.claro.com.ar/favicon.ico | PNG 64 px (del ICO). Es el isotipo del favicon (círculo y rayos), sin el texto |
+| `movistar.png` | Movistar | https://www.movistar.com.ar/ → https://www.movistar.com.ar/documents/10180/94725104/largetile.png | PNG reescalado de 310 a 256 px |
+| `mostaza.png` | Mostaza | https://mostaza.com.ar/ → https://mostaza.com.ar/wp-content/uploads/2026/11/icono-gota-512-300x300.png | PNG reescalado de 300 a 256 px (la gota, sin el texto) |
+| `cinemark.png` | Cinemark | https://www.cinemark.com.ar/ → https://www.cinemark.com.ar/images/logo-cinemark.png (logo del encabezado; el sitio cinemarkhoyts.com.ar redirige ahí) | PNG 256x134, reescalado de 1731x909 |
+| `pagofacil.png` | Pago Fácil | https://www.pagofacil.com.ar/ → https://www.pagofacil.com.ar/images_estaticas/PagoFacil_LOGO_Cuadrado_200x200.png (ícono declarado en el sitio) | PNG 200 px, sin modificar |
+| `aysa.svg` | AySA | Commons: https://commons.wikimedia.org/wiki/File:Aysa_logo.svg | SVG 7 KB, limpiado |
+| `coto.svg` | Coto | Commons: https://commons.wikimedia.org/wiki/File:Logo_Supermercado_Coto.svg (autor indicado: Coto CICSA). El favicon del sitio (32 px) era demasiado chico | SVG 5 KB, limpiado. Apaisado |
+| `dia.svg` | Día | Commons: https://commons.wikimedia.org/wiki/File:Dia_2019.svg (autor indicado: dia.es; el sitio argentino sirve su logo en blanco, que no se ve sobre fondo claro; es la misma marca) | SVG 1,5 KB, limpiado |
+| `fibertel.svg` | Fibertel | Commons: https://commons.wikimedia.org/wiki/File:Fibertel.svg (autor desconocido; fibertel.com.ar no respondió) | SVG 18 KB, limpiado. Apaisado |
+| `farmacity.png` | Farmacity | Commons: https://commons.wikimedia.org/wiki/File:Farmacity_logo.png (autor desconocido; el favicon del sitio mide 32 px) | PNG 91x104: recorte del escudo verde, sin el texto (el mismo escudo que sirve el sitio) |
+
+Sin archivo (siguen con el ícono de la categoría):
+
+- **Rapipago**: rapipago.com.ar no publica ningún logo accesible (el favicon da 404 y el HTML solo carga JavaScript); en Commons solo hay el de Rapiclub.
+- **Hoyts**: hoyts.com.ar da 404 y cinemarkhoyts.com.ar redirige a Cinemark; no hay fuente oficial verificable.
+- **Farma 24**: existe (farma24.com.ar, farmacia online de la zona sur del GBA) pero es una cadena regional con un nombre genérico que usan otras farmacias; se omitió para evitar falsos positivos.

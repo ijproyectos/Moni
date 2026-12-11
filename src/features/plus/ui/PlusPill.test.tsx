@@ -13,4 +13,10 @@ describe('PlusPill', () => {
     render(<PlusPill className="mt-1" />)
     expect(screen.getByText('✦ PLUS')).toHaveClass('mt-1', 'bg-gold')
   })
+
+  it('can show just "PLUS" for tight places', () => {
+    render(<PlusPill compact />)
+    expect(screen.getByText('PLUS')).toHaveClass('bg-gold')
+    expect(screen.queryByText('✦ PLUS')).toBeNull()
+  })
 })

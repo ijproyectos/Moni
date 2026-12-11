@@ -1,4 +1,4 @@
-import { SHORTCUT_FILE } from '../domain/shortcutWorkflow'
+import { SHORTCUT_FILE, SHORTCUT_IMPORT_URL, SHORTCUT_NAME } from '../domain/shortcutWorkflow'
 import { CopyField } from './CopyField'
 
 const FIELDS = [
@@ -34,14 +34,21 @@ export function ShortcutInstructions({ endpointUrl }: { endpointUrl: string }) {
         </li>
       </ol>
       <a
-        href={`/${SHORTCUT_FILE}`}
+        href={SHORTCUT_IMPORT_URL}
         className="flex min-h-11 items-center justify-center rounded-full bg-ink px-5 text-[15px] font-bold text-canvas"
       >
         Instalar atajo
       </a>
       <p className="text-[13px] leading-5 text-text-muted">
+        Si no se abre Atajos,{' '}
+        <a href={`/${SHORTCUT_FILE}`} className="font-semibold underline">
+          descargá el archivo
+        </a>{' '}
+        y abrilo desde Safari.
+      </p>
+      <p className="text-[13px] leading-5 text-text-muted">
         Si tu iPhone no incluye el disparador dentro del atajo, creá la automatización: Atajos ›
-        Automatización › Nueva › Transacción › Ejecutar inmediatamente, y elegí «Moni-Apple-Pay».
+        Automatización › Nueva › Transacción › Ejecutar inmediatamente, y elegí «{SHORTCUT_NAME}».
       </p>
       <details className="rounded-[14px] bg-sand px-3 py-2.5">
         <summary className="cursor-pointer text-[14px] font-semibold text-ink">

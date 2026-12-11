@@ -163,6 +163,8 @@ export default defineConfig({
           /^\/(rest|auth|functions|storage|realtime)\/v1\//,
           // The release check must always reach the network.
           /^\/version\.json/,
+          // The importable iOS Shortcut is a file, not a page of the app: a tap on its link must reach the network.
+          /\.shortcut$/,
         ],
         runtimeCaching: [
           { urlPattern: isSupabaseRequest, handler: 'NetworkOnly' },

@@ -182,7 +182,11 @@ describe('WalletImportPage', () => {
   it('offers the importable Shortcut as the main way to set it up', async () => {
     renderPage()
     const steps = await screen.findByRole('region', { name: 'Instalar el atajo en el iPhone' })
-    expect(within(steps).getByRole('link', { name: 'Instalar atajo' })).toHaveAttribute('href', '/Moni-Apple-Pay.shortcut')
+    expect(within(steps).getByRole('link', { name: 'Instalar atajo' })).toHaveAttribute(
+      'href',
+      'shortcuts://import-shortcut?url=https%3A%2F%2Fij-moni.netlify.app%2FMoni-Apple-Pay.shortcut&name=Moni%20Apple%20Pay',
+    )
+    expect(within(steps).getByRole('link', { name: 'descargá el archivo' })).toHaveAttribute('href', '/Moni-Apple-Pay.shortcut')
   })
 
   it('renders the step-by-step Shortcut instructions and the notes', async () => {

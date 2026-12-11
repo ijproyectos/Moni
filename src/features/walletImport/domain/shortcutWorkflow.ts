@@ -10,6 +10,14 @@
 export const SHORTCUT_ENDPOINT = 'https://ij-moni.netlify.app/pay'
 export const TOKEN_HEADER = 'x-moni-wallet-token'
 export const SHORTCUT_FILE = 'Moni-Apple-Pay.shortcut'
+export const SHORTCUT_NAME = 'Moni Apple Pay'
+export const SHORTCUT_ORIGIN = 'https://ij-moni.netlify.app'
+
+/**
+ * Opens the Shortcuts app on the "Add shortcut" screen for the published file. A custom-scheme link works from an installed
+ * PWA too, where a plain link to a file would just stay inside the app.
+ */
+export const SHORTCUT_IMPORT_URL = `shortcuts://import-shortcut?url=${encodeURIComponent(`${SHORTCUT_ORIGIN}/${SHORTCUT_FILE}`)}&name=${encodeURIComponent(SHORTCUT_NAME)}`
 export const TOKEN_QUESTION = 'Pegá tu código de Moni (Configuración › Apple Pay)'
 
 const TRIGGER = 'WFWalletTransactionTrigger'

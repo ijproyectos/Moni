@@ -95,7 +95,7 @@ export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; 
           <NavTab key={item.to} {...item} />
         ))}
         {/* The Plus pill is not inside the link (a button in a link is invalid): both share this box and the pill sits over the avatar. */}
-        <div className="relative aspect-square h-full shrink-0">
+        <div className="relative aspect-square h-full shrink-0 [container-type:inline-size]">
           <NavLink
             to="/perfil"
             aria-label="Perfil"
@@ -122,7 +122,13 @@ export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; 
               )}
             >
               {/* Sized to the avatar: it must never be wider than the circle it sits on. */}
-              <PlusPill className="h-3.5 px-1 indent-0 text-[7px] tracking-[0.02em]" />
+              <PlusPill
+                compact
+                className="h-3 px-1 indent-0 text-[6px] tracking-[0.02em]"
+                // Sized as a fraction of the avatar (container units) so it always stays well inside the circle; the
+                // classes above are the fallback where container units are not supported.
+                style={{ height: '22cqw', paddingInline: '7cqw', fontSize: '11.5cqw' }}
+              />
             </button>
           )}
         </div>
