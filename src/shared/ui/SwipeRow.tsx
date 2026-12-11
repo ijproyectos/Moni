@@ -123,12 +123,17 @@ export function SwipeRow({
     else setOffset(0)
   }
 
+  // The action layers sit under the sliding surface. While the row is closed their colour must not show: at fractional
+  // pixel positions it bled through as thin green/red lines at the row's edges. Opacity (not visibility) keeps the buttons
+  // focusable, and focusing one opens the row. Closing waits for the slide back before hiding them.
+  const layerVisibility = { opacity: offset === 0 ? 0 : 1, transition: offset === 0 ? 'opacity 0s linear 0.15s' : 'none' }
+
   return (
     <div ref={rootRef} className={cn('relative overflow-hidden', className)}>
       {leadingAction && (
         <div
           className="absolute inset-y-0 left-0 flex"
-          style={{ width: leadingWidth }}
+          style={{ width: leadingWidth, ...layerVisibility }}
           onFocusCapture={() => setOffset(leadingWidth)}
         >
           <ActionButton action={leadingAction} onDone={() => setOffset(0)} />
@@ -137,7 +142,7 @@ export function SwipeRow({
       {actions.length > 0 && (
         <div
           className="absolute inset-y-0 right-0 flex"
-          style={{ width: trailingWidth }}
+          style={{ width: trailingWidth, ...layerVisibility }}
           onFocusCapture={() => setOffset(-trailingWidth)}
         >
           {actions.map((action) => (

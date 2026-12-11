@@ -117,14 +117,14 @@ export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; 
               aria-haspopup="dialog"
               data-plus-pill
               className={cn(
-                'absolute -top-[7px] left-1/2 z-10 max-w-full -translate-x-1/2 rounded-full before:absolute before:-inset-x-3 before:-inset-y-3 before:content-[\'\']',
+                'absolute -bottom-[3px] left-1/2 z-10 max-w-full -translate-x-1/2 rounded-full before:absolute before:-inset-x-3 before:-inset-y-3 before:content-[\'\']',
                 RING,
               )}
             >
               {/* Sized to the avatar: it must never be wider than the circle it sits on. */}
               <PlusPill
                 compact
-                className="h-3 px-1 indent-0 text-[6px] tracking-[0.02em]"
+                className="h-3 px-1 indent-0 text-[6px] tracking-[0.02em] ring-2 ring-[#FAF8EC] dark:ring-[#16261C]"
                 // Sized as a fraction of the avatar (container units) so it always stays well inside the circle; the
                 // classes above are the fallback where container units are not supported.
                 style={{ height: '22cqw', paddingInline: '7cqw', fontSize: '11.5cqw' }}
