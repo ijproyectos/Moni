@@ -1,9 +1,17 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
-import { afterEach } from 'vitest'
+import { afterEach, beforeEach } from 'vitest'
+import { writeAiConsent } from '@/features/ai/domain/aiConsent'
 
 afterEach(() => {
   cleanup()
+})
+
+// The AI features ask for consent before first use. Most tests exercise those flows, so they start with the consent
+// given (the usual test user and the no-auth case); consent tests clear it with `localStorage.clear()`.
+beforeEach(() => {
+  writeAiConsent('u1')
+  writeAiConsent(null)
 })
 
 // jsdom ships its own AbortController/AbortSignal, which undici's native Request rejects ("Expected signal to

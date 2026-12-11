@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
 import { clearAssistantMemory } from '@/features/assistant/api/useAssistantChat'
 import { ASSISTANT_MEMORY_PATH } from '@/features/assistant/domain/memory'
+import { useAiConsent } from '@/features/ai/ui/useAiConsent'
 import { signOut, wipeLocalAccountData } from '@/features/auth/api/authActions'
 import { WELCOME_PATH } from '@/features/auth/ui/guards'
 import { DeleteAccountDialog } from './DeleteAccountDialog'
@@ -78,7 +79,7 @@ function ThemeSelector() {
   )
 }
 
-type Sheet = 'plus' | 'cancelPlus' | 'importPromo' | 'signout' | 'delete' | 'import' | 'currency' | null
+type Sheet = 'plus' | 'revokeAi' | 'cancelPlus' | 'importPromo' | 'signout' | 'delete' | 'import' | 'currency' | null
 
 /** Configuración: appearance, account (payment methods, plan, notifications), help and sign out. */
 export function SettingsPage() {
@@ -93,6 +94,7 @@ export function SettingsPage() {
   const currency = useSecondaryCurrency()
   const navigate = useNavigate()
   const [sheet, setSheet] = useState<Sheet>(null)
+  const aiConsent = useAiConsent()
   const [isSigningOut, setIsSigningOut] = useState(false)
 
   /** The server finished the whole deletion: close the session, wipe what this device kept and go to the welcome screen. */
@@ -222,6 +224,21 @@ export function SettingsPage() {
           subtitle="Las notas que Moni guardó de vos"
           to={ASSISTANT_MEMORY_PATH}
         />
+        <SettingRow
+          title="Inteligencia artificial"
+          subtitle={aiConsent.granted ? 'Aceptado' : 'Sin aceptar'}
+          trailing={
+            aiConsent.granted ? (
+              <button
+                type="button"
+                onClick={() => setSheet('revokeAi')}
+                className="min-h-11 px-2 text-[14px] font-bold text-expense underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-ink"
+              >
+                Retirar consentimiento
+              </button>
+            ) : undefined
+          }
+        />
         <ExportMovementsRow />
         <SettingRow
           title="Importar desde Excel"
@@ -288,6 +305,28 @@ export function SettingsPage() {
       <AppVersion onSecretUnlock={() => setSheet('plus')} />
       <UpdateCheck />
 
+      {sheet === 'revokeAi' && (
+        <DecisionSheet
+          icon={<ChevronLeft className="size-6" />}
+          iconTone="neutral"
+          title="¿Retirar el consentimiento?"
+          onClose={() => setSheet(null)}
+          actions={[
+            { label: 'Quedarme', onClick: () => setSheet(null) },
+            {
+              label: 'Retirar consentimiento',
+              tone: 'outline',
+              onClick: () => {
+                aiConsent.revoke()
+                setSheet(null)
+                toast.show('Consentimiento retirado')
+              },
+            },
+          ]}
+        >
+          Moni no va a enviar tus datos al proveedor de inteligencia artificial hasta que lo aceptes de nuevo. La próxima vez que uses una función de IA te lo vamos a pedir.
+        </DecisionSheet>
+      )}
       {sheet === 'plus' && <PlusSheet onClose={() => setSheet(null)} />}
       {sheet === 'cancelPlus' && <CancelPlusSheet expiresAt={plus.expiresAt} onClose={() => setSheet(null)} />}
       {sheet === 'importPromo' && <PlusPromoDialog feature="excel_import" onClose={() => setSheet(null)} />}

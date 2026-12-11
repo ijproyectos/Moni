@@ -1,7 +1,7 @@
 import { House } from 'lucide-react'
 import { PlusPill } from '@/features/plus/ui/PlusPill'
 import type { ComponentType } from 'react'
-import { NavLink, useLocation } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import { cn } from './cn'
 import { useMyInitial } from './myInitialContext'
 
@@ -9,6 +9,8 @@ interface NavItem {
   to: string
   /** Where the tab counts as active (defaults to `to`). */
   match?: string
+  /** Other places that belong to this tab (Actividad is reached from Inicio and has no tab of its own). */
+  also?: readonly string[]
   label: string
   icon: ComponentType<{ className?: string; strokeWidth?: number }>
   end?: boolean
@@ -48,21 +50,23 @@ function ToolsIcon({ className }: { className?: string }) {
   )
 }
 
-/** The tabs of the floating bar; the profile is the round avatar at the end. Tarjetas opens Medios de pago. */
+/** The tabs of the floating bar; the profile is the round avatar at the end. Cuentas opens Medios de pago (the same name the guide uses). */
 const NAV_ITEMS: readonly NavItem[] = [
-  { to: '/', label: 'Inicio', icon: House, end: true },
+  { to: '/', label: 'Inicio', icon: House, end: true, also: ['/actividad'] },
   { to: '/grupos', label: 'Grupos', icon: GroupsIcon },
-  { to: '/cuentas', match: '/cuentas', label: 'Tarjetas', icon: CardIcon },
+  { to: '/cuentas', match: '/cuentas', label: 'Cuentas', icon: CardIcon },
   { to: '/mas', label: 'Explorar', icon: ToolsIcon },
 ]
 
 const RING = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B3D2E] dark:focus-visible:outline-mint-ink'
 
-function NavTab({ to, match, label, icon: Icon, end }: NavItem) {
+function NavTab({ to, match, also = [], label, icon: Icon, end }: NavItem) {
   const { pathname } = useLocation()
-  const isActive = end ? pathname === (match ?? to) : pathname.startsWith(match ?? to)
+  const isActive =
+    (end ? pathname === (match ?? to) : pathname.startsWith(match ?? to)) ||
+    also.some((path) => pathname === path || pathname.startsWith(`${path}/`))
   return (
-    <NavLink
+    <Link
       to={to}
       aria-label={label}
       title={label}
@@ -78,7 +82,7 @@ function NavTab({ to, match, label, icon: Icon, end }: NavItem) {
     >
       <Icon aria-hidden="true" className="size-[22px] shrink-0" strokeWidth={isActive ? 2.3 : 1.9} />
       {isActive && <span className="truncate text-[14px] font-extrabold">{label}</span>}
-    </NavLink>
+    </Link>
   )
 }
 

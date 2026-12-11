@@ -155,3 +155,34 @@ describe('AssistantPage: holiday season', () => {
     expect(screen.getByRole('status')).toHaveTextContent(THINKING)
   })
 })
+
+describe('AssistantPage AI consent', () => {
+  beforeEach(() => {
+    invoke.mockReset()
+    localStorage.clear()
+    Object.assign(plusState, { isFree: false, isPlus: true })
+  })
+
+  it('declining sends nothing and keeps the typed text', async () => {
+    const user = setup()
+    await user.type(screen.getByLabelText('Tu pregunta'), '¿Qué vence?')
+    await user.click(screen.getByRole('button', { name: 'Enviar' }))
+    await user.click(screen.getByRole('button', { name: 'Ahora no' }))
+    expect(invoke).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Tu pregunta')).toHaveValue('¿Qué vence?')
+  })
+
+  it('accepting sends the question once', async () => {
+    invoke.mockResolvedValue({ data: { reply: 'Listo' }, error: null })
+    const user = setup()
+    await user.type(screen.getByLabelText('Tu pregunta'), '¿Qué vence?')
+    await user.click(screen.getByRole('button', { name: 'Enviar' }))
+    expect(invoke).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Acepto y continuar' }))
+    expect(await screen.findByText('Listo')).toBeInTheDocument()
+    expect(invoke).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText('Tu pregunta')).toHaveValue('')
+  })
+})
+

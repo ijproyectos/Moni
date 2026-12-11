@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { readAiConsent, writeAiConsent } from '@/features/ai/domain/aiConsent'
 import { MemoryRouter } from 'react-router'
 import { HiddenAmountsProvider } from '@/shared/ui/HiddenAmountsProvider'
 import { PersonalDataPage } from './PersonalDataPage'
@@ -107,6 +109,29 @@ describe('Configuración', () => {
     expect(screen.getByRole('link', { name: /Ayuda y contacto/ })).toHaveAttribute('href', '/soporte')
     expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Eliminar cuenta' })).toBeInTheDocument()
+  })
+})
+
+describe('Configuración: inteligencia artificial', () => {
+  it('shows "Sin aceptar" with no withdraw action when there is no consent', () => {
+    localStorage.clear()
+    setup(SettingsPage)
+    expect(screen.getByText('Sin aceptar')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retirar consentimiento' })).toBeNull()
+  })
+
+  it('shows "Aceptado" and withdraws the consent after confirming', async () => {
+    localStorage.clear()
+    writeAiConsent('u1')
+    const user = userEvent.setup()
+    setup(SettingsPage)
+    expect(screen.getByText('Aceptado')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retirar consentimiento' }))
+    expect(readAiConsent('u1')).toBe(true)
+    const dialog = screen.getByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Retirar consentimiento' }))
+    expect(readAiConsent('u1')).toBe(false)
+    expect(screen.getByText('Sin aceptar')).toBeInTheDocument()
   })
 })
 

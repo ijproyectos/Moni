@@ -4,6 +4,7 @@ import { mergeDictation } from '@/features/ai/domain/dictation'
 import { useSpeechRecognition, type SpeechError } from '@/features/ai/ui/useSpeechRecognition'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
 import { useDefaultAccountId } from '@/features/accounts/api/useDefaultAccount'
+import { useAiConsent } from '@/features/ai/ui/useAiConsent'
 import { useParseMovements } from '@/features/ai/api/useParseMovements'
 import { warningsNotice, type DraftMovement } from '@/features/ai/domain/draft'
 import { useCategories } from '@/features/categories/api/useCategories'
@@ -100,6 +101,7 @@ export function AssistantConversation({
 }: AssistantConversationProps) {
   const plus = usePlus()
   const chat = useAssistantChat(memoryKey)
+  const consent = useAiConsent()
   const chips = useAssistantSuggestions(chat.messages, suggestions)
   const [draft, setDraft] = useState(initialDraft ?? '')
   const festive = useHolidaySeason()
@@ -121,7 +123,9 @@ export function AssistantConversation({
       return
     }
     dictationBase.current = draft
-    speech.start()
+    // Dictation may upload the audio to be transcribed: ask first.
+    if (consent.granted) speech.start()
+    else void consent.ensure().then((accepted) => accepted && speech.start())
   }
 
   function cancelDictation() {
@@ -145,7 +149,7 @@ export function AssistantConversation({
   const [parsePlus, setParsePlus] = useState(false)
 
   /** One chat for everything: a movement ("Gasté $18.000 en el chino") is read and confirmed; the rest goes to the assistant. */
-  const ask = useCallback(
+  const run = useCallback(
     (text: string): boolean => {
       if (!isSendable(text) || chat.isPending || parse.isPending) return false
       if (!looksLikeMovement(text)) return send(text)
@@ -182,6 +186,26 @@ export function AssistantConversation({
       return true
     },
     [accountsQuery.data, append, categoriesQuery.data, defaultAccountId, chat.isPending, parse, send],
+  )
+
+  /**
+   * Same as `run`, behind the AI consent: without it the sheet opens and nothing is sent (declining leaves the draft
+   * as it was). `onSent` runs once the message really went out, also after a late acceptance.
+   */
+  const ask = useCallback(
+    (text: string, onSent?: () => void): boolean => {
+      if (!isSendable(text) || chat.isPending || parse.isPending) return false
+      if (consent.granted) {
+        const sent = run(text)
+        if (sent) onSent?.()
+        return sent
+      }
+      void consent.ensure().then((accepted) => {
+        if (accepted && run(text)) onSent?.()
+      })
+      return false
+    },
+    [chat.isPending, parse.isPending, consent, run],
   )
 
   /** "Aceptar": saves the drafts as they are, through the same path as the confirmation sheet. */
@@ -230,7 +254,7 @@ export function AssistantConversation({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (dictating) speech.cancel()
-    if (ask(draft)) setDraft('')
+    ask(draft, () => setDraft(''))
   }
 
   // The client gate is only UX (shown after the server said "free"); the function enforces it anyway.
@@ -454,6 +478,7 @@ export function AssistantConversation({
           }}
         />
       )}
+      {consent.sheet}
       {parsePlus && <PlusPromoDialog feature="voice" onClose={() => setParsePlus(false)} />}
       {reviewing && (
         <DraftConfirmation

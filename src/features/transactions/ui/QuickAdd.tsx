@@ -1,6 +1,7 @@
 import { Camera, Mic, Pencil } from 'lucide-react'
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useParseReceipt } from '@/features/ai/api/useParseReceipt'
+import { useAiConsent } from '@/features/ai/ui/useAiConsent'
 import { RECEIPT_ACCEPT } from '@/features/ai/domain/receiptPdf'
 import { usePlus } from '@/features/plus/api/usePlus'
 import type { PlusFeature } from '@/features/plus/domain/entitlements'
@@ -22,11 +23,13 @@ export function QuickAdd() {
   const [receiptOpen, setReceiptOpen] = useState(false)
   /** The photo being read: the analyzing screen shows it under the scan sweep. */
   const [receiptFile, setReceiptFile] = useState<File | null>(null)
-  // Free plan: voice and photo open the Plus upsell instead (the server enforces it too).
+  // Free plan: voice and photo open the Plus upsell instead (the server enforces it too). So for Free the highlighted
+  // button is Manual, the one that always works: the first tap on Home must not end in a paywall.
   const { isFree } = usePlus()
   const [upsell, setUpsell] = useState<PlusFeature | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const scan = useParseReceipt()
+  const consent = useAiConsent()
   const { mutate: scanReceipt } = scan
 
   function openPicker() {
@@ -46,9 +49,15 @@ export function QuickAdd() {
     scanReceipt(file)
   }
 
+  // The consent comes after the Plus check: a Free person who gets the upsell is never asked for it.
   function onPhoto() {
-    if (isFree) setUpsell('photo')
-    else openPicker()
+    if (isFree) {
+      setUpsell('photo')
+      return
+    }
+    // Already granted: open the picker inside the same tap (some browsers require it).
+    if (consent.granted) openPicker()
+    else void consent.ensure().then((accepted) => accepted && openPicker())
   }
 
   function onVoice() {
@@ -56,8 +65,12 @@ export function QuickAdd() {
       setUpsell('voice')
       return
     }
-    setVoiceCount((n) => n + 1)
-    setVoiceOpen(true)
+    const openVoice = () => {
+      setVoiceCount((n) => n + 1)
+      setVoiceOpen(true)
+    }
+    if (consent.granted) openVoice()
+    else void consent.ensure().then((accepted) => accepted && openVoice())
   }
 
   function onManual() {
@@ -79,10 +92,11 @@ export function QuickAdd() {
         onChange={onFileChosen}
       />
       <section aria-label="Cargar un movimiento" className="flex items-start justify-center gap-7 px-[18px]">
-        <CaptureButton label="Foto" onClick={onPhoto} tag primary icon={<Camera aria-hidden="true" className="size-[22px]" strokeWidth={2.2} />} />
-        <CaptureButton label="Manual" onClick={onManual} icon={<Pencil aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
+        <CaptureButton label="Foto" onClick={onPhoto} tag primary={!isFree} icon={<Camera aria-hidden="true" className="size-[22px]" strokeWidth={2.2} />} />
+        <CaptureButton label="Manual" onClick={onManual} primary={isFree} icon={<Pencil aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
         <CaptureButton label="Voz" onClick={onVoice} tag icon={<Mic aria-hidden="true" className="size-[22px]" strokeWidth={2.2} />} />
       </section>
+      {consent.sheet}
       {upsell && <PlusPromoDialog feature={upsell} onClose={() => setUpsell(null)} />}
       {voiceOpen && <VoiceSheet key={voiceCount} onClose={() => setVoiceOpen(false)} />}
       {receiptOpen && (

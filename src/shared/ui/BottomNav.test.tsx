@@ -16,11 +16,11 @@ function renderNav(path = '/') {
 }
 
 describe('BottomNav', () => {
-  it('has Inicio, Grupos, Tarjetas, Explorar and the profile avatar', () => {
+  it('has Inicio, Grupos, Cuentas, Explorar and the profile avatar', () => {
     renderNav()
     const nav = screen.getByRole('navigation', { name: 'Navegación principal' })
     const links = Array.from(nav.querySelectorAll('a'))
-    expect(links.map((a) => a.getAttribute('aria-label'))).toEqual(['Inicio', 'Grupos', 'Tarjetas', 'Explorar', 'Perfil'])
+    expect(links.map((a) => a.getAttribute('aria-label'))).toEqual(['Inicio', 'Grupos', 'Cuentas', 'Explorar', 'Perfil'])
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/', '/grupos', '/cuentas', '/mas', '/perfil'])
   })
 
@@ -37,9 +37,15 @@ describe('BottomNav', () => {
     expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current')
   })
 
-  it('Tarjetas is active anywhere in Medios de pago', () => {
+  it('Cuentas is active anywhere in Medios de pago', () => {
     renderNav('/cuentas')
-    expect(screen.getByRole('link', { name: 'Tarjetas' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Cuentas' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('Actividad has no tab: Inicio stays marked while you are in it', () => {
+    renderNav('/actividad')
+    expect(screen.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Cuentas' })).not.toHaveAttribute('aria-current')
   })
 
   it('has no add button: adding lives in Inicio', () => {

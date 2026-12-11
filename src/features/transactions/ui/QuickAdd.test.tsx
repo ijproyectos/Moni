@@ -388,3 +388,43 @@ describe('QuickAdd receipt scan', () => {
     expect(mocks.invoke).not.toHaveBeenCalled()
   })
 })
+
+describe('QuickAdd AI consent', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('"Foto" asks first; declining opens no picker and sends nothing', async () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined)
+    const { user } = renderQuickAdd()
+    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    expect(screen.getByRole('button', { name: 'Acepto y continuar' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Ahora no' }))
+    expect(click).not.toHaveBeenCalled()
+    expect(mocks.invoke).not.toHaveBeenCalled()
+  })
+
+  it('"Foto" opens the picker after accepting, and does not ask again', async () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined)
+    const { user } = renderQuickAdd()
+    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Acepto y continuar' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    expect(click).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('"Voz" asks first and does not open the capture when declined', async () => {
+    const { user } = renderQuickAdd()
+    await user.click(screen.getByRole('button', { name: /Voz$/ }))
+    await user.click(screen.getByRole('button', { name: 'Ahora no' }))
+    expect(screen.queryByRole('dialog', { name: 'Carga por voz' })).toBeNull()
+  })
+
+  it('a free person gets the Plus upsell, not the consent', async () => {
+    plusState.isFree = true
+    const { user } = renderQuickAdd()
+    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+})
