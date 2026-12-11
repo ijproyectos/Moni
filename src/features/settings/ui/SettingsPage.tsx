@@ -34,6 +34,7 @@ import { SettingRow } from '@/shared/ui/SettingRow'
 import { useToast } from '@/shared/ui/toastContext'
 import { Link, useNavigate } from 'react-router'
 import { requestGuide } from '@/features/guide/ui/guideStore'
+import { WhatsAppSettingRow } from '@/features/whatsapp/ui/WhatsAppSettingRow'
 import { WalletImportSettingRow } from '@/features/walletImport/ui/WalletImportSettingRow'
 import { ShoppingBasket } from 'lucide-react'
 import { useSecondaryCurrency } from '../api/useSecondaryCurrency'
@@ -240,6 +241,7 @@ export function SettingsPage() {
           }
         />
         <ExportMovementsRow />
+        <WhatsAppSettingRow />
         <SettingRow
           title="Importar desde Excel"
           badge={<PlusTag />}

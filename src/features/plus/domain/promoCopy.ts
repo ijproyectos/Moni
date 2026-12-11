@@ -77,6 +77,11 @@ export const PLUS_PROMO: Record<PlusFeature, { title: string; text: string; masc
     text: 'Con Moni Plus, un atajo del iPhone me manda cada pago con Apple Pay y lo registro solo',
     mascot: 'carga-de-dinero',
   },
+  whatsapp: {
+    title: 'Cargá gastos por WhatsApp',
+    text: 'Con Moni Plus me mandás un mensaje como "almuerzo 2500" por WhatsApp y yo lo registro por vos',
+    mascot: 'carga-por-voz',
+  },
 }
 
 export type PromoMascot = 'carga-de-dinero' | 'carga-por-voz' | 'asistente' | 'gastos-en-grupo' | 'notificaciones' | 'metas-de-ahorro' | 'analista' | 'feliz' | 'alerta' | 'atento' | 'informe'

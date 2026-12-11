@@ -79,7 +79,17 @@ export function formatConfirmationReply(items: readonly ConfirmedMovement[]): st
   return [...lines, UNDO_HINT].join('\n')
 }
 
-export const REPLY_NOT_LINKED = 'Todavía no vinculé este número a tu cuenta de Moni.'
+export const REPLY_NOT_LINKED =
+  'Todavía no vinculé este número a tu cuenta de Moni. Generá tu código en Ajustes > WhatsApp y mandame "VINCULAR" seguido del código.'
+export const REPLY_LINK_DONE =
+  '¡Listo, vinculé este número a tu cuenta de Moni! Mandame un gasto, por ejemplo "almuerzo 2500". Para sacar el último, respondé "deshacer".'
+export const REPLY_LINK_INVALID =
+  'Ese código no sirve: puede estar mal escrito, vencido o ya usado. Generá uno nuevo en Ajustes > WhatsApp.'
+export const REPLY_LINK_RATE_LIMITED =
+  'Hiciste demasiados intentos con códigos que no sirven. Probá de nuevo en una hora.'
+export const REPLY_LINK_ALREADY_LINKED =
+  'Este número ya está vinculado a una cuenta de Moni. Para vincularlo a otra, primero desvinculalo desde Ajustes > WhatsApp.'
+export const REPLY_LINK_FAILED = 'No pude vincular tu número ahora, probá de nuevo en un rato.'
 export const REPLY_NO_TEXT = 'Por ahora solo entiendo mensajes de texto.'
 export const REPLY_NO_AMOUNT =
   'No encontré un monto claro. Probá de nuevo con el número, por ejemplo: "gasté 1500 en el super".'
@@ -106,6 +116,24 @@ export interface ExpenseMessage {
   body: string | null
 }
 
+/** Failed "VINCULAR" attempts one phone number may make per window before the code is not even checked. */
+export const LINK_MAX_FAILED_ATTEMPTS = 5
+export const LINK_ATTEMPT_WINDOW_MS = 60 * 60 * 1000
+
+// Same alphabet request_whatsapp_link_code generates: no 0/O/1/I/L.
+const LINK_CODE_PATTERN = /^[A-HJKMNP-Z2-9]{8}$/
+
+/**
+ * "VINCULAR <code>" (any case, extra spaces, dashes or spaces inside the code tolerated). Returns null when the
+ * message is not a link command at all; `code` is '' when the keyword came without a usable code.
+ */
+export function parseLinkCommand(text: string): { code: string } | null {
+  const match = /^\s*vincular(?:\s+([\s\S]*))?$/i.exec(text.trim())
+  if (!match) return null
+  const code = (match[1] ?? '').toUpperCase().replace(/[\s-]+/g, '')
+  return { code: LINK_CODE_PATTERN.test(code) ? code : '' }
+}
+
 export interface ExpenseEnv {
   admin: AdminClient
   anthropicKey: string | undefined
@@ -126,6 +154,51 @@ export async function findLinkedUser(admin: AdminClient, waId: string): Promise<
     return null
   }
   return (data as { user_id: string } | null)?.user_id ?? null
+}
+
+async function recordFailedLinkAttempt(env: ExpenseEnv, waId: string): Promise<void> {
+  const { error } = await env.admin.from('whatsapp_link_attempts').insert({ wa_id: waId })
+  if (error) console.error(`${env.logLabel}: link attempt record failed`, error.code)
+}
+
+/** A not-yet-linked number sent "VINCULAR <code>": checks the rate limit, then consumes the code atomically. */
+async function handleLinkAttempt(env: ExpenseEnv, waId: string, code: string): Promise<void> {
+  const since = new Date(Date.now() - LINK_ATTEMPT_WINDOW_MS).toISOString()
+  const attempts = await env.admin
+    .from('whatsapp_link_attempts')
+    .select('id', { count: 'exact', head: true })
+    .eq('wa_id', waId)
+    .gte('attempted_at', since)
+  if (attempts.error) {
+    // Fail closed: without the counter there is no brute-force protection.
+    console.error(`${env.logLabel}: link attempts lookup failed`, attempts.error.code)
+    return env.sendReply(waId, REPLY_LINK_FAILED)
+  }
+  if ((attempts.count ?? 0) >= LINK_MAX_FAILED_ATTEMPTS) return env.sendReply(waId, REPLY_LINK_RATE_LIMITED)
+
+  if (code === '') {
+    await recordFailedLinkAttempt(env, waId)
+    return env.sendReply(waId, REPLY_LINK_INVALID)
+  }
+
+  const result = await env.admin.rpc('consume_whatsapp_link_code', { p_code: code, p_wa_id: waId })
+  if (result.error) {
+    console.error(`${env.logLabel}: link consume failed`, result.error.code)
+    return env.sendReply(waId, REPLY_LINK_FAILED)
+  }
+  switch (result.data as string | null) {
+    case 'linked':
+      return env.sendReply(waId, REPLY_LINK_DONE)
+    case 'wa_taken':
+    case 'user_linked':
+      return env.sendReply(waId, REPLY_LINK_ALREADY_LINKED)
+    case 'invalid':
+      await recordFailedLinkAttempt(env, waId)
+      return env.sendReply(waId, REPLY_LINK_INVALID)
+    default:
+      console.error(`${env.logLabel}: link consume returned an unexpected result`)
+      return env.sendReply(waId, REPLY_LINK_FAILED)
+  }
 }
 
 async function handleUndo(env: ExpenseEnv, userId: string, waId: string): Promise<void> {
@@ -268,10 +341,14 @@ async function handleExpenseMessage(
 export async function processInboundMessage(env: ExpenseEnv, message: ExpenseMessage): Promise<void> {
   try {
     const userId = await findLinkedUser(env.admin, message.waId)
+    const link = parseLinkCommand(message.body ?? '')
     if (!userId) {
+      if (link) return await handleLinkAttempt(env, message.waId, link.code)
       await env.sendReply(message.waId, REPLY_NOT_LINKED)
       return
     }
+    // An already linked number never re-links (and never spends AI quota on the word "vincular").
+    if (link) return await env.sendReply(message.waId, REPLY_LINK_ALREADY_LINKED)
     if (isUndoCommand(message.body ?? '')) {
       return await handleUndo(env, userId, message.waId)
     }

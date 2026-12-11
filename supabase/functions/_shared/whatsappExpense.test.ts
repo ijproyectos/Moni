@@ -2,7 +2,17 @@ import {
   formatConfirmationReply,
   formatPesos,
   isUndoCommand,
+  LINK_MAX_FAILED_ATTEMPTS,
+  parseLinkCommand,
   pickFallbackCategoryId,
+  processInboundMessage,
+  REPLY_LINK_ALREADY_LINKED,
+  REPLY_LINK_DONE,
+  REPLY_LINK_FAILED,
+  REPLY_LINK_INVALID,
+  REPLY_LINK_RATE_LIMITED,
+  REPLY_NOT_LINKED,
+  type AdminClient,
   type ConfirmedMovement,
 } from './whatsappExpense.ts'
 import type { CategoryRef, ParsedMovement } from '../parse-movements/lib.ts'
@@ -81,5 +91,154 @@ describe('formatConfirmationReply', () => {
     const text = formatConfirmationReply(items)
     expect(text).toContain('Cargué $1.500 en Auto (nafta) 🐱.')
     expect(text).toContain('Cargué un ingreso de $50.000 🐱.')
+  })
+})
+
+describe('parseLinkCommand', () => {
+  it('reads "VINCULAR <code>" ignoring case, spacing and dashes inside the code', () => {
+    expect(parseLinkCommand('VINCULAR ABCD2345')).toEqual({ code: 'ABCD2345' })
+    expect(parseLinkCommand('  vincular   abcd-2345 ')).toEqual({ code: 'ABCD2345' })
+    expect(parseLinkCommand('Vincular ABCD 2345')).toEqual({ code: 'ABCD2345' })
+  })
+
+  it('returns an empty code when the keyword has no usable code, and null for anything else', () => {
+    expect(parseLinkCommand('vincular')).toEqual({ code: '' })
+    expect(parseLinkCommand('vincular ABC')).toEqual({ code: '' })
+    expect(parseLinkCommand('vincular 0OIL0OIL')).toEqual({ code: '' }) // ambiguous characters are never issued
+    expect(parseLinkCommand('vinculado ABCD2345')).toBeNull()
+    expect(parseLinkCommand('almuerzo 2500')).toBeNull()
+    expect(parseLinkCommand('')).toBeNull()
+  })
+})
+
+describe('processInboundMessage: linking a number with "VINCULAR <code>"', () => {
+  const WA = '5491155556666'
+  const CODE = 'ABCD2345'
+
+  interface FakeOptions {
+    linkedUserId?: string | null
+    failedAttempts?: number
+    consumeResult?: string
+    consumeError?: boolean
+  }
+
+  function setup(options: FakeOptions = {}) {
+    const calls = { rpc: [] as Array<{ fn: string; args: unknown }>, attemptInserts: 0, sent: [] as string[] }
+    const admin = {
+      from(table: string) {
+        if (table === 'whatsapp_links') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: options.linkedUserId ? { user_id: options.linkedUserId } : null,
+                  error: null,
+                }),
+              }),
+            }),
+          }
+        }
+        if (table === 'whatsapp_link_attempts') {
+          return {
+            select: () => ({
+              eq: () => ({
+                gte: async () => ({ count: options.failedAttempts ?? 0, error: null }),
+              }),
+            }),
+            insert: async () => {
+              calls.attemptInserts += 1
+              return { error: null }
+            },
+          }
+        }
+        throw new Error(`unexpected table ${table}`)
+      },
+      rpc: async (fn: string, args: unknown) => {
+        calls.rpc.push({ fn, args })
+        if (options.consumeError) return { data: null, error: { code: 'XX000' } }
+        return { data: options.consumeResult ?? 'linked', error: null }
+      },
+    } as unknown as AdminClient
+    const env = {
+      admin,
+      anthropicKey: undefined,
+      sendReply: async (_to: string, text: string) => {
+        calls.sent.push(text)
+      },
+      logLabel: 'test',
+    }
+    return { env, calls }
+  }
+
+  const send = (env: ReturnType<typeof setup>['env'], body: string | null) =>
+    processInboundMessage(env, { waId: WA, wamid: 'wamid.1', body })
+
+  it('links the number with a valid code and confirms', async () => {
+    const { env, calls } = setup({ consumeResult: 'linked' })
+    await send(env, `vincular ${CODE.toLowerCase()}`)
+    expect(calls.rpc).toEqual([{ fn: 'consume_whatsapp_link_code', args: { p_code: CODE, p_wa_id: WA } }])
+    expect(calls.sent).toEqual([REPLY_LINK_DONE])
+    expect(calls.attemptInserts).toBe(0)
+  })
+
+  it.each(['expired', 'already used', 'unknown'])(
+    'answers the same generic message for a %s code and counts a failed attempt',
+    async () => {
+      // The database returns 'invalid' for all three: nothing leaks about which codes exist.
+      const { env, calls } = setup({ consumeResult: 'invalid' })
+      await send(env, `VINCULAR ${CODE}`)
+      expect(calls.sent).toEqual([REPLY_LINK_INVALID])
+      expect(calls.attemptInserts).toBe(1)
+    },
+  )
+
+  it('rejects a malformed code without calling the database consume and counts the attempt', async () => {
+    const { env, calls } = setup()
+    await send(env, 'vincular 123')
+    expect(calls.rpc).toHaveLength(0)
+    expect(calls.sent).toEqual([REPLY_LINK_INVALID])
+    expect(calls.attemptInserts).toBe(1)
+  })
+
+  it('stops checking codes after too many failed attempts', async () => {
+    const { env, calls } = setup({ failedAttempts: LINK_MAX_FAILED_ATTEMPTS })
+    await send(env, `VINCULAR ${CODE}`)
+    expect(calls.rpc).toHaveLength(0)
+    expect(calls.sent).toEqual([REPLY_LINK_RATE_LIMITED])
+  })
+
+  it('still checks the code one attempt below the limit', async () => {
+    const { env, calls } = setup({ failedAttempts: LINK_MAX_FAILED_ATTEMPTS - 1, consumeResult: 'linked' })
+    await send(env, `VINCULAR ${CODE}`)
+    expect(calls.sent).toEqual([REPLY_LINK_DONE])
+  })
+
+  it('does not re-link a number that is already linked (no consume, no AI)', async () => {
+    const { env, calls } = setup({ linkedUserId: 'user-1' })
+    await send(env, `VINCULAR ${CODE}`)
+    expect(calls.rpc).toHaveLength(0)
+    expect(calls.sent).toEqual([REPLY_LINK_ALREADY_LINKED])
+  })
+
+  it('reports the already-linked reply when the database refuses (number taken / user already linked)', async () => {
+    for (const consumeResult of ['wa_taken', 'user_linked']) {
+      const { env, calls } = setup({ consumeResult })
+      await send(env, `VINCULAR ${CODE}`)
+      expect(calls.sent).toEqual([REPLY_LINK_ALREADY_LINKED])
+      expect(calls.attemptInserts).toBe(0)
+    }
+  })
+
+  it('fails with a retry message when the consume RPC errors', async () => {
+    const { env, calls } = setup({ consumeError: true })
+    await send(env, `VINCULAR ${CODE}`)
+    expect(calls.sent).toEqual([REPLY_LINK_FAILED])
+  })
+
+  it('keeps answering "not linked" (with the how-to) to any other message from an unlinked number', async () => {
+    const { env, calls } = setup()
+    await send(env, 'almuerzo 2500')
+    expect(calls.sent).toEqual([REPLY_NOT_LINKED])
+    expect(calls.rpc).toHaveLength(0)
   })
 })

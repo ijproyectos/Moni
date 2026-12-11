@@ -26,6 +26,7 @@ const COPY: Record<PlusFeature, [string, string]> = {
   smart_notices: ['Dejá que yo te avise', 'Con Moni Plus puedo avisarte sobre próximos pagos, aumentos de precio y límites de gastos'],
   excel_import: ['Traé tus movimientos a Moni', 'Con Moni Plus podés importar tus movimientos desde Excel sin tener que cargarlos uno por uno'],
   apple_pay: ['Pagá con Apple Pay y listo', 'Con Moni Plus, un atajo del iPhone me manda cada pago con Apple Pay y lo registro solo'],
+  whatsapp: ['Cargá gastos por WhatsApp', 'Con Moni Plus me mandás un mensaje como "almuerzo 2500" por WhatsApp y yo lo registro por vos'],
 }
 
 describe('PlusPromoDialog', () => {

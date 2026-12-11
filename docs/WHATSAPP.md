@@ -1,0 +1,65 @@
+# Cargar gastos por WhatsApp (Moni Plus)
+
+> **ESTADO: NADA de esto fue aplicado a producción.** La migración `20270103000000_whatsapp_link_codes.sql` no se aplicó, ninguna Edge Function se desplegó, no se cargó ningún secret y no se tocó Supabase remoto. Los tests pgTAP y los de Deno no se corrieron contra servicios reales. Todo requiere autorización explícita del dueño (ver el final).
+
+## Arquitectura
+
+- **Núcleo compartido:** `supabase/functions/_shared/whatsappExpense.ts`. Decide qué significa un mensaje (vincular, deshacer, cargar gasto) sin importar el transporte.
+- **Transportes** (solo parsean su formato y envían la respuesta):
+  - Meta Cloud API: `supabase/functions/whatsapp-webhook`.
+  - Twilio: `supabase/functions/twilio-whatsapp-webhook`.
+- **Base de datos:**
+  - `whatsapp_links` (número ↔ usuario), `whatsapp_expense_log` (deshacer e idempotencia), `whatsapp_inbound_messages` (bandeja de entrada).
+  - Nuevas: `whatsapp_link_codes` (un código vigente por usuario, solo se guarda el hash sha256, vence a los 10 minutos, un solo uso) y `whatsapp_link_attempts` (intentos fallidos por número).
+  - RPCs para la app (autenticadas): `request_whatsapp_link_code()` (exige Plus), `whatsapp_link_status()`, `unlink_whatsapp()`.
+  - RPC solo `service_role`: `consume_whatsapp_link_code(code, wa_id)` (atómica).
+- **Front:** `src/features/whatsapp` (fila "WhatsApp" en Ajustes, hoja de vinculación, consentimiento propio y versionado `moni.whatsappConsent.v1:<userId>`).
+
+### Flujo de vinculación
+
+1. En Ajustes > WhatsApp la persona (Plus) acepta el consentimiento y genera un código de 8 caracteres (10 minutos, un solo uso; generar otro invalida el anterior).
+2. Manda `VINCULAR <código>` al número de Moni (mayúsculas/minúsculas y espacios no importan).
+3. El webhook (Meta o Twilio) llama al núcleo: si el número no está vinculado, consume el código y crea la fila en `whatsapp_links`. Un código inválido, vencido o usado recibe siempre la misma respuesta.
+4. Límite: 5 intentos fallidos por número por hora; superado, ni siquiera se revisa el código.
+5. Un número ya vinculado no se re-vincula: primero hay que desvincular desde la app. Desvincular borra la fila; borrar la cuenta borra todo en cascada (`on delete cascade` sobre `auth.users`), y `wipeLocalAccountData` limpia las claves locales que empiezan con `moni`.
+
+## Variables y secrets
+
+**Frontend (público, `.env`):** `VITE_WHATSAPP_NUMBER` = número de WhatsApp de Moni, solo dígitos con código de país y sin `+`. Vacío: la app muestra "Próximamente" y no deja generar códigos.
+
+**Secrets de Edge Functions (`supabase secrets set NOMBRE=...`, nunca en el repo):**
+
+| Transporte | Secrets |
+| --- | --- |
+| Ambos | `ANTHROPIC_API_KEY` (ya existe) |
+| Meta (`whatsapp-webhook`) | `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` |
+| Twilio (`twilio-whatsapp-webhook`) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_NUMBER`, `TWILIO_WEBHOOK_URL` (la URL pública exacta configurada en Twilio) |
+
+Se elige un transporte; el otro puede quedar sin desplegar.
+
+## Pasos de despliegue (en este orden, siempre con respaldo previo)
+
+1. Respaldo de la base de datos.
+2. Aplicar la migración `20270103000000_whatsapp_link_codes.sql` y correr `supabase test db` (incluye `supabase/tests/whatsapp_link.test.sql`).
+3. Desplegar las funciones del transporte elegido (el núcleo compartido viaja dentro de cada una): `supabase functions deploy whatsapp-webhook` y/o `supabase functions deploy twilio-whatsapp-webhook` (el `verify_jwt = false` ya está en `supabase/config.toml`).
+4. Cargar los secrets del transporte (tabla de arriba).
+5. Configurar la URL del webhook: `https://<proyecto>.supabase.co/functions/v1/whatsapp-webhook` (Meta, con el verify token) o `.../twilio-whatsapp-webhook` (Twilio, igual a `TWILIO_WEBHOOK_URL`).
+6. Definir `VITE_WHATSAPP_NUMBER` en el entorno de build del frontend y publicar la app.
+
+## Checklist de prueba
+
+- [ ] Free: la fila "WhatsApp" abre el promo de Plus; no se puede generar código (la RPC responde `plus_required`).
+- [ ] Plus sin `VITE_WHATSAPP_NUMBER`: la hoja dice "Próximamente".
+- [ ] Plus: aceptar consentimiento, generar código, ver cuenta regresiva y botón Copiar.
+- [ ] Mandar `VINCULAR <código>` desde otro teléfono: llega la confirmación y la hoja pasa sola a "Vinculado ••••1234".
+- [ ] Reusar el mismo código, uno vencido o uno inventado: misma respuesta genérica; al 6.º intento fallido en una hora responde que probe más tarde.
+- [ ] Mandar "almuerzo 2500": se crea el gasto y llega la confirmación; "deshacer" lo borra.
+- [ ] Mandar `VINCULAR` desde un número ya vinculado: responde que ya está vinculado.
+- [ ] Desvincular desde la app: el número vuelve a recibir "todavía no vinculé este número".
+- [ ] Eliminar la cuenta: no quedan filas en `whatsapp_links`, `whatsapp_link_codes` ni `whatsapp_expense_log`.
+- [ ] Repetir con el otro transporte si se despliegan los dos.
+
+## Riesgos conocidos
+
+- Los webhooks guardan el cuerpo de cada mensaje en `whatsapp_inbound_messages` antes de procesarlo, así que `VINCULAR <código>` queda ahí. El código es de un solo uso y vence a los 10 minutos, pero conviene purgar esa tabla o redactar los mensajes `VINCULAR` si se quiere endurecer.
+- El consentimiento se guarda solo en el dispositivo; el servidor no lo exige (vincular el número ya es el acto explícito).
