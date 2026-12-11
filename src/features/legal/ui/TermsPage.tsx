@@ -66,6 +66,15 @@ export function TermsPage() {
         </p>
       </LegalSection>
 
+      <LegalSection heading="Suscripción a Moni Plus">
+        <p>
+          En Android, Moni Plus se cobra y se gestiona a través de Google Play Billing. La suscripción se renueva
+          automáticamente en cada período hasta que la canceles, y podés hacerlo cuando quieras desde Google Play
+          &gt; Suscripciones. Si cancelás, seguís teniendo acceso a Plus hasta el fin del período que ya pagaste. En la
+          versión web, el pago se hace con Mercado Pago. Para procesar las compras usamos RevenueCat como proveedor.
+        </p>
+      </LegalSection>
+
       <LegalSection heading="Disponibilidad y cambios">
         <p>
           Hacemos lo posible para que Moni esté siempre disponible, pero no garantizamos un servicio sin

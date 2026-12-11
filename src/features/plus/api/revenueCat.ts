@@ -28,17 +28,25 @@ function apiKeyForPlatform(): string | null {
   return null
 }
 
-let configuredForUserId: string | null = null
+// Whether Purchases.configure() already ran in this app process, and which Moni user the SDK is currently logged in as.
+let sdkConfigured = false
+let currentUserId: string | null = null
 
 /**
- * Configures the RevenueCat SDK once per signed-in user, with the Supabase user id as `appUserID` — the same id
+ * Points the RevenueCat SDK at the signed-in user, with the Supabase user id as `appUserID` — the same id
  * revenuecat-webhook validates and writes to plus_entitlements, so there is one identity across Mercado Pago and
  * RevenueCat. No-op on web, and a no-op repeat call for the same user (RevenueCat keeps the session across app
- * restarts; there is no need to reconfigure). Switching the signed-in user (logout/login) is NOT handled here yet —
- * that needs Purchases.logOut() wired into the auth flow once there is a second real account to test it with.
+ * restarts). The SDK is configured only once per process; when another user shows up afterwards (a sign-out followed
+ * by a new login, or an account switch without an explicit sign-out) it is moved over with Purchases.logIn() instead
+ * of being reconfigured.
  */
 export async function configureRevenueCat(userId: string): Promise<void> {
-  if (!Capacitor.isNativePlatform() || configuredForUserId === userId) return
+  if (!Capacitor.isNativePlatform() || currentUserId === userId) return
+  if (sdkConfigured) {
+    await Purchases.logIn({ appUserID: userId })
+    currentUserId = userId
+    return
+  }
   const apiKey = apiKeyForPlatform()
   if (!apiKey) {
     console.warn('RevenueCat: falta la API key de este build (VITE_REVENUECAT_IOS_API_KEY / _ANDROID_API_KEY).')
@@ -46,7 +54,24 @@ export async function configureRevenueCat(userId: string): Promise<void> {
   }
   await Purchases.setLogLevel({ level: LOG_LEVEL.WARN })
   await Purchases.configure({ apiKey, appUserID: userId })
-  configuredForUserId = userId
+  sdkConfigured = true
+  currentUserId = userId
+}
+
+/**
+ * Detaches the SDK from the current user on sign-out so the next account never inherits this one's purchases or
+ * appUserID. No-op on web or when the SDK was never configured. It never throws: signing out must not depend on
+ * RevenueCat (offline, or already anonymous — logOut() rejects in that case).
+ */
+export async function logOutRevenueCat(): Promise<void> {
+  if (!Capacitor.isNativePlatform() || !sdkConfigured) return
+  // Forget the user first so the next configureRevenueCat() always logs in, even if logOut() fails below.
+  currentUserId = null
+  try {
+    await Purchases.logOut()
+  } catch {
+    // Offline or already anonymous: nothing to detach.
+  }
 }
 
 export interface NativeEntitlement {

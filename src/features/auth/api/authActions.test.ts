@@ -7,6 +7,9 @@ vi.mock('@/shared/lib/supabase', () => ({
   getSupabase: () => ({ auth: { signOut: supabaseSignOut } }),
 }))
 
+const logOutRevenueCat = vi.hoisted(() => vi.fn())
+vi.mock('@/features/plus/api/revenueCat', () => ({ logOutRevenueCat }))
+
 describe('signOut', () => {
   beforeEach(() => {
     supabaseSignOut.mockReset()
@@ -27,6 +30,20 @@ describe('signOut', () => {
     await signOut(client)
     expect(client.getQueryCache().getAll()).toHaveLength(0)
     expect(loadDraft('user-a')).toBeNull()
+  })
+
+  it('detaches RevenueCat after a successful sign-out, and never breaks it if that fails', async () => {
+    supabaseSignOut.mockResolvedValue({ error: null })
+    logOutRevenueCat.mockReset().mockRejectedValue(new Error('sdk'))
+    await expect(signOut(new QueryClient())).resolves.toBeUndefined()
+    expect(logOutRevenueCat).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not detach RevenueCat when the sign-out fails', async () => {
+    supabaseSignOut.mockResolvedValue({ error: new Error('offline') })
+    logOutRevenueCat.mockReset()
+    await expect(signOut(new QueryClient())).rejects.toThrow('offline')
+    expect(logOutRevenueCat).not.toHaveBeenCalled()
   })
 
   it('keeps the cache when the sign-out fails', async () => {

@@ -26,7 +26,21 @@ export async function signInWithApple(): Promise<void> {
 export async function signOut(queryClient: QueryClient): Promise<void> {
   const { error } = await getSupabase().auth.signOut()
   if (error) throw error
+  await detachPurchases()
   clearUserData(queryClient)
+}
+
+/**
+ * Detaches RevenueCat from the account that is leaving. Imported lazily so the native SDK never loads on web
+ * and auth keeps no static dependency on the plus feature. Never throws.
+ */
+async function detachPurchases(): Promise<void> {
+  try {
+    const { logOutRevenueCat } = await import('@/features/plus/api/revenueCat')
+    await logOutRevenueCat()
+  } catch {
+    // Signing out never depends on the purchases SDK.
+  }
 }
 
 /** Clears the query cache (memory and persisted copy) and per-user local data; device prefs (hidden amounts) are kept. */
@@ -47,6 +61,7 @@ export async function wipeLocalAccountData(queryClient: QueryClient): Promise<vo
   } catch {
     // The account no longer exists server-side: the local session is cleared below either way.
   }
+  await detachPurchases()
   clearUserData(queryClient)
   try {
     const registration = await navigator.serviceWorker?.getRegistration()

@@ -58,6 +58,15 @@ export function PrivacyPage() {
         </p>
       </LegalSection>
 
+      <LegalSection heading="Suscripción a Moni Plus">
+        <p>
+          En Android, la suscripción a Moni Plus se cobra y se gestiona a través de Google Play Billing; Google
+          procesa tu pago y sus datos de facturación, que nosotros no vemos. Usamos RevenueCat como proveedor para
+          procesar los datos de la compra: tu identificador de usuario de Moni y el estado de tu suscripción. En la
+          versión web, el pago se hace con Mercado Pago.
+        </p>
+      </LegalSection>
+
       <LegalSection heading="Notificaciones">
         <p>
           Si activás las notificaciones, usamos ese permiso para avisarte cosas como vencimientos, resúmenes o
@@ -77,7 +86,7 @@ export function PrivacyPage() {
         <p>
           No vendemos tus datos. Los compartimos solo con los proveedores que necesitamos para que Moni funcione
           (por ejemplo, el que aloja la base de datos, el que envía las notificaciones push, y los proveedores de
-          inteligencia artificial y de Mercado Pago mencionados arriba), y solo lo necesario para prestar ese
+          inteligencia artificial, de Mercado Pago y de suscripciones mencionados arriba), y solo lo necesario para prestar ese
           servicio.
         </p>
       </LegalSection>
