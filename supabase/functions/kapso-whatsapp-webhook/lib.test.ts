@@ -1,6 +1,5 @@
 import { vi } from 'vitest'
 import {
-  buildKapsoContactBody,
   buildKapsoImageBody,
   buildKapsoInteractiveButtonBody,
   buildKapsoSendBody,
@@ -11,6 +10,7 @@ import {
   sendKapsoWelcome,
   computeKapsoSignature,
   downloadKapsoMedia,
+  parseMediaInfo,
   kapsoMessagesUrl,
   normalizeWhatsAppNumber,
   parseKapsoEvent,
@@ -197,6 +197,26 @@ describe('parseKapsoEvent: media', () => {
   })
 })
 
+describe('parseMediaInfo', () => {
+  it('prefers Kapso\'s download_url over Meta\'s lookaside url (which needs Meta credentials)', () => {
+    const info = parseMediaInfo({
+      url: 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1',
+      download_url: 'https://api.kapso.ai/meta/whatsapp/media_download?token=abc',
+      mime_type: 'image/jpeg',
+      file_size: '303833',
+    })
+    expect(info).toEqual({
+      url: 'https://api.kapso.ai/meta/whatsapp/media_download?token=abc',
+      mimeType: 'image/jpeg',
+      fileSize: 303833,
+    })
+  })
+
+  it('falls back to url when there is no download_url', () => {
+    expect(parseMediaInfo({ url: 'https://example.com/a' })?.url).toBe('https://example.com/a')
+  })
+})
+
 describe('downloadKapsoMedia', () => {
   const params = { apiKey: 'k', mediaId: 'm1', phoneNumberId: 'p1', maxBytes: 10 }
   const info = (extra: Record<string, unknown> = {}) =>
@@ -326,20 +346,6 @@ describe('rich message bodies', () => {
     expect(clipped).toBe('aaa…')
     expect(clipped.length).toBeLessThanOrEqual(5)
   })
-
-  it('builds the contact card, or null without a plausible number', () => {
-    expect(buildKapsoContactBody('5491155556666', '+1 (201) 409-3990')).toEqual({
-      messaging_product: 'whatsapp',
-      to: '5491155556666',
-      type: 'contacts',
-      contacts: [
-        { name: { formatted_name: 'Moni', first_name: 'Moni' }, phones: [{ phone: '+12014093990', type: 'MOBILE', wa_id: '12014093990' }] },
-      ],
-    })
-    expect(buildKapsoContactBody('1', undefined)).toBeNull()
-    expect(buildKapsoContactBody('1', '')).toBeNull()
-    expect(buildKapsoContactBody('1', '123')).toBeNull()
-  })
 })
 
 describe('rich senders', () => {
@@ -375,25 +381,18 @@ describe('rich senders', () => {
     expect(network.bodies).toHaveLength(1)
   })
 
-  it('welcome: image then contact', async () => {
-    const { fn, bodies } = fakeFetch([200, 200])
-    const outcome = await sendKapsoWelcome({ ...params, text: 'Hola', businessNumber: '12014093990' }, fn)
-    expect(outcome).toEqual({ image: true, text: false, contact: true })
-    expect(bodies.map((b) => b.type)).toEqual(['image', 'contacts'])
+  it('welcome: only the image, no contact card', async () => {
+    const { fn, bodies } = fakeFetch([200])
+    const outcome = await sendKapsoWelcome({ ...params, text: 'Hola' }, fn)
+    expect(outcome).toEqual({ image: true, text: false })
+    expect(bodies.map((b) => b.type)).toEqual(['image'])
   })
 
   it('welcome: failed image falls back to text with the same content', async () => {
-    const { fn, bodies } = fakeFetch([422, 200, 200])
-    const outcome = await sendKapsoWelcome({ ...params, text: 'Hola', businessNumber: '12014093990' }, fn)
-    expect(outcome).toEqual({ image: false, text: true, contact: true })
-    expect(bodies.map((b) => b.type)).toEqual(['image', 'text', 'contacts'])
-    expect(bodies[1].text).toEqual({ body: 'Hola' })
-  })
-
-  it('welcome: skips the contact without the business number, no error', async () => {
-    const { fn, bodies } = fakeFetch([200])
+    const { fn, bodies } = fakeFetch([422, 200])
     const outcome = await sendKapsoWelcome({ ...params, text: 'Hola' }, fn)
-    expect(outcome).toEqual({ image: true, text: false, contact: null })
-    expect(bodies).toHaveLength(1)
+    expect(outcome).toEqual({ image: false, text: true })
+    expect(bodies.map((b) => b.type)).toEqual(['image', 'text'])
+    expect(bodies[1].text).toEqual({ body: 'Hola' })
   })
 })

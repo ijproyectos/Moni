@@ -29,7 +29,6 @@ import {
   downloadKapsoMedia,
   kapsoMessagesUrl,
   MAX_BODY_BYTES,
-  normalizeWhatsAppNumber,
   parseKapsoPayload,
   sendKapsoCard,
   sendKapsoWelcome,
@@ -91,14 +90,13 @@ function makeSendReply(apiKey: string, phoneNumberId: string): (to: string, text
 }
 
 /** Rich sends (expense card, welcome) for one conversation. Both are best-effort; see lib.ts for the fallbacks. */
-function makeRichSenders(apiKey: string, phoneNumberId: string, businessNumber: string | null) {
+function makeRichSenders(apiKey: string, phoneNumberId: string) {
   const params = { apiKey, phoneNumberId }
   return {
     sendCard: (to: string, card: ExpenseCard) => sendKapsoCard({ ...params, to, card }),
     sendWelcome: async (to: string, text: string) => {
-      const outcome = await sendKapsoWelcome({ ...params, to, text, businessNumber })
+      const outcome = await sendKapsoWelcome({ ...params, to, text })
       if (!outcome.image) console.error(`${LOG}: welcome image failed`, outcome.text ? 'sent as text' : 'text failed too')
-      if (outcome.contact === false) console.error(`${LOG}: welcome contact failed`)
     },
   }
 }
@@ -160,9 +158,6 @@ async function handle(req: Request): Promise<Response> {
         }
       : undefined
 
-  // Optional secret (digits only): the number shown in the welcome's contact card. Missing => no contact card.
-  const businessNumber = normalizeWhatsAppNumber(Deno.env.get('WHATSAPP_BUSINESS_NUMBER') ?? '') || null
-
   let handled = 0
   const background: Promise<void>[] = []
   let noPhone = 0
@@ -215,7 +210,7 @@ async function handle(req: Request): Promise<Response> {
         assistant,
         notifyPush,
         sendReply: makeSendReply(kapsoApiKey, phoneNumberId),
-        ...makeRichSenders(kapsoApiKey, phoneNumberId, businessNumber),
+        ...makeRichSenders(kapsoApiKey, phoneNumberId),
         logLabel: LOG,
       },
       message,

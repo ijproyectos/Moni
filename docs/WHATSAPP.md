@@ -34,7 +34,7 @@
 | --- | --- |
 | Ambos | `ANTHROPIC_API_KEY` (ya existe) |
 | Meta (`whatsapp-webhook`) | `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` |
-| Kapso (`kapso-whatsapp-webhook`) | `KAPSO_API_KEY`, `KAPSO_WEBHOOK_SECRET`, opcional `WHATSAPP_BUSINESS_NUMBER` (más `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`, que Supabase ya provee) |
+| Kapso (`kapso-whatsapp-webhook`) | `KAPSO_API_KEY`, `KAPSO_WEBHOOK_SECRET` (más `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`, que Supabase ya provee) |
 | Twilio (`twilio-whatsapp-webhook`) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_NUMBER`, `TWILIO_WEBHOOK_URL` (la URL pública exacta configurada en Twilio) |
 
 Se elige un transporte; los otros pueden quedar sin desplegar.
@@ -99,24 +99,23 @@ Con el transporte Kapso, Moni suma mensajes enriquecidos **opcionales**. Meta y 
 
 **Qué manda**
 
-- **Bienvenida al vincular** (después de la confirmación de siempre): (1) una imagen del gatito (`public/whatsapp/moni-gatito.png`, 512x512, se sirve en `https://ij-moni.netlify.app/whatsapp/moni-gatito.png`) con un caption de presentación ("¡Hola! Soy Moni, tu asistente 🐱 ..."), y (2) una **tarjeta de contacto** "Moni" con el número del negocio para guardarlo.
+- **Bienvenida al vincular** (después de la confirmación de siempre): una imagen del gatito (`public/whatsapp/moni-gatito.png`, 512x512, se sirve en `https://ij-moni.netlify.app/whatsapp/moni-gatito.png`) con un caption de presentación ("¡Hola! Soy Moni, tu asistente 🐱 ..."). Ya no se manda tarjeta de contacto.
 - **Tarjeta por gasto** (texto, voz o foto): mensaje interactivo compacto, sin imagen ni pie: cuerpo con el monto en negrita, categoría (o "Ingreso"), nota y fecha si no es hoy, y un botón **Deshacer** (`id` = `undo:<id de la transacción>`). Con varios movimientos la tarjeta los resume y el botón dice "Deshacer el último": deshace solo la última, igual que escribir "deshacer" (así funciona `handleUndo`).
 - **Botón Deshacer:** Kapso manda `message.type = "interactive"` con `interactive.button_reply.{id,title}`. El núcleo valida que el id tenga forma `undo:<uuid>`, que la transacción esté en `whatsapp_expense_log` **del usuario vinculado** y dentro de los 10 minutos (misma ventana `UNDO_WINDOW_MS`). Ajena, vencida o ya deshecha: "Ya pasó el tiempo para deshacer ese gasto (o ya lo habías deshecho)." Id desconocido: respuesta genérica amable. Número no vinculado: el aviso de vincular. No cobra cuota ni llama a la IA. Un reenvío del mismo mensaje (mismo `wamid`) se descarta.
 - Preguntas del asistente y errores siguen en texto plano.
 
 **Fallbacks (nunca rompen lo ya registrado)**
 
-- Bienvenida: si la imagen no responde 2xx, se manda el mismo contenido como texto. Si falla la bienvenida, la vinculación queda igual (ya está confirmada). Sin número de negocio, se omite el contacto sin error.
+- Bienvenida: si la imagen no responde 2xx, se manda el mismo contenido como texto. Si falla la bienvenida, la vinculación queda igual (ya está confirmada).
 - Tarjeta de gasto: si el envío interactivo falla, se manda el texto plano de siempre (sin reintento). Un error de red tampoco se reintenta (el primer envío pudo haber llegado).
 - Fuera de la ventana de 24 h Kapso/Meta responde 422 (código 131047): como el usuario siempre escribe primero, no debería pasar.
 
-**Secret opcional:** `WHATSAPP_BUSINESS_NUMBER` (solo dígitos, con código de país, p. ej. `12014093990`). Si falta, no se manda la tarjeta de contacto. Hay que cargarlo a mano (`supabase secrets set`), con autorización.
 
 **Despliegue:** la imagen vive en el sitio, así que `public/whatsapp/moni-gatito.png` tiene que estar **desplegado en Netlify** antes de probar; si no, la imagen falla y todo cae al texto/tarjeta sin header. La función `kapso-whatsapp-webhook` también hay que desplegarla (con autorización).
 
 **Incógnitas a probar con un mensaje real**
 
-2. Imágenes y contactos en el **sandbox** de Kapso no están documentados.
+1. Imágenes en el **sandbox** de Kapso no están documentados.
 3. Que el webhook entrante del botón llegue como `interactive.button_reply` en el evento `whatsapp.message.received`.
 
 ## Aviso push al cargar un gasto (Kapso, Meta y Twilio)

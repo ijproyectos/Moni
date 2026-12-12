@@ -289,23 +289,6 @@ export function buildKapsoInteractiveButtonBody(toWaId: string, params: KapsoInt
   return { messaging_product: 'whatsapp' as const, to: normalizeWhatsAppNumber(toWaId), type: 'interactive' as const, interactive }
 }
 
-/** A contact card for the business number; null when the number is missing or not a plausible phone number. */
-export function buildKapsoContactBody(toWaId: string, businessNumber: string | null | undefined, name = 'Moni') {
-  const digits = normalizeWhatsAppNumber(businessNumber ?? '')
-  if (digits.length < 7 || digits.length > 15) return null
-  return {
-    messaging_product: 'whatsapp' as const,
-    to: normalizeWhatsAppNumber(toWaId),
-    type: 'contacts' as const,
-    contacts: [
-      {
-        name: { formatted_name: name, first_name: name },
-        phones: [{ phone: `+${digits}`, type: 'MOBILE', wa_id: digits }],
-      },
-    ],
-  }
-}
-
 export interface KapsoSendParams {
   apiKey: string
   phoneNumberId: string
@@ -353,18 +336,16 @@ export async function sendKapsoCard(
 
 /**
  * Welcome after linking: the cat image with `text` as caption (plain text with the same content if the image fails),
- * then the business contact card when `businessNumber` is set. Failures never throw.
+ * Failures never throw.
  */
 export async function sendKapsoWelcome(
-  params: KapsoSendParams & { to: string; text: string; businessNumber?: string | null },
+  params: KapsoSendParams & { to: string; text: string },
   fetchFn: typeof fetch = fetch,
-): Promise<{ image: boolean; text: boolean; contact: boolean | null }> {
+): Promise<{ image: boolean; text: boolean }> {
   const image = await postKapsoMessage(params, buildKapsoImageBody(params.to, MONI_CAT_IMAGE_URL, params.text), fetchFn)
   let text = false
   if (!image.ok) text = (await postKapsoMessage(params, buildKapsoSendBody(params.to, params.text), fetchFn)).ok
-  const contactBody = buildKapsoContactBody(params.to, params.businessNumber)
-  const contact = contactBody ? (await postKapsoMessage(params, contactBody, fetchFn)).ok : null
-  return { image: image.ok, text, contact }
+  return { image: image.ok, text }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -384,7 +365,9 @@ export function kapsoMediaInfoUrl(mediaId: string, phoneNumberId: string): strin
 /** Picks the temporary download URL (they expire in minutes) and the announced size out of the media-info JSON. */
 export function parseMediaInfo(json: unknown): { url: string; mimeType: string | null; fileSize: number | null } | null {
   if (!isRecord(json)) return null
-  const url = str(json.url) ?? str(json.download_url)
+  // Kapso returns BOTH: `url` is Meta's lookaside link (needs Meta credentials, we have none) and `download_url` is Kapso's own
+  // tokenized link. Only the latter can be fetched, so it wins.
+  const url = str(json.download_url) ?? str(json.url)
   if (!url) return null
   const size = typeof json.file_size === 'number' ? json.file_size : Number(json.file_size)
   return {
