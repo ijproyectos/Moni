@@ -100,8 +100,6 @@ export function formatConfirmationReply(items: readonly ConfirmedMovement[]): st
   return [...lines, UNDO_HINT].join('\n')
 }
 
-const CARD_FOOTER = 'Podés deshacerlo por 10 min'
-
 /** "2026-11-21" -> "21/11". */
 function shortDate(isoDate: string): string {
   const [, month, day] = isoDate.split('-')
@@ -121,14 +119,13 @@ export function buildExpenseCard(
   const lines = items.map(({ movement, categoryName }) => {
     const amount = formatPesos(movement.amountCents)
     const noteSuffix = movement.note ? ` (${movement.note})` : ''
-    const dateSuffix = movement.occurredOn && movement.occurredOn !== today ? ` Fecha: ${shortDate(movement.occurredOn)}.` : ''
+    const dateSuffix = movement.occurredOn && movement.occurredOn !== today ? ` · ${shortDate(movement.occurredOn)}` : ''
     return movement.kind === 'expense'
-      ? `Cargué ${amount} en ${categoryName}${noteSuffix} 🐱.${dateSuffix}`
-      : `Cargué un ingreso de ${amount}${noteSuffix} 🐱.${dateSuffix}`
+      ? `*${amount}* · ${categoryName}${noteSuffix}${dateSuffix}`
+      : `*+${amount}* · Ingreso${noteSuffix}${dateSuffix}`
   })
   return {
     body: lines.join('\n'),
-    footer: CARD_FOOTER,
     undoButton: { id: undoButtonId(lastTransactionId), title: items.length > 1 ? 'Deshacer el último' : 'Deshacer' },
   }
 }

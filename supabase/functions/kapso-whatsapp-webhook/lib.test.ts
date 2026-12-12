@@ -357,23 +357,19 @@ describe('rich senders', () => {
   }
   const card = { body: 'Cargué $2.500', footer: 'Moni', undoButton: { id: 'undo:1', title: 'Deshacer' } }
 
-  it('card: one interactive message with the cat header when it works', async () => {
+  it('card: one compact interactive message, no image header and no footer', async () => {
     const { fn, bodies } = fakeFetch([200])
     expect(await sendKapsoCard({ ...params, card }, fn)).toBe(true)
     expect(bodies).toHaveLength(1)
-    expect((bodies[0].interactive as { header: unknown }).header).toEqual({ type: 'image', image: { link: MONI_CAT_IMAGE_URL } })
+    expect(bodies[0].type).toBe('interactive')
+    expect(bodies[0].interactive).not.toHaveProperty('header')
+    expect(bodies[0].interactive).not.toHaveProperty('footer')
   })
 
-  it('card: retries once without header after a 422', async () => {
-    const { fn, bodies } = fakeFetch([422, 200])
-    expect(await sendKapsoCard({ ...params, card }, fn)).toBe(true)
-    expect(bodies).toHaveLength(2)
-    expect(bodies[1].type).toBe('interactive')
-    expect(bodies[1].interactive).not.toHaveProperty('header')
-  })
-
-  it('card: false (caller sends text) when both attempts fail, and no retry after a network error', async () => {
-    expect(await sendKapsoCard({ ...params, card }, fakeFetch([422, 500]).fn)).toBe(false)
+  it('card: false (caller sends text) on a failure, with no retry', async () => {
+    const failed = fakeFetch([422])
+    expect(await sendKapsoCard({ ...params, card }, failed.fn)).toBe(false)
+    expect(failed.bodies).toHaveLength(1)
     const network = fakeFetch(['throw'])
     expect(await sendKapsoCard({ ...params, card }, network.fn)).toBe(false)
     expect(network.bodies).toHaveLength(1)

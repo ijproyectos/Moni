@@ -332,29 +332,23 @@ export async function postKapsoMessage(
 
 export interface KapsoCard {
   body: string
-  footer: string
   undoButton: KapsoButton
 }
 
 /**
- * Expense card: interactive reply-button message with the cat as header; if that fails, once more without header;
- * false when both fail (the caller then sends the plain text). A thrown/network error is not retried (the first
- * attempt may have been delivered).
+ * Expense card: compact interactive reply-button message (amount in bold, no image, no footer);
+ * false when it fails (the caller then sends the plain text). A network error is not retried (it may have been delivered).
  */
 export async function sendKapsoCard(
   params: KapsoSendParams & { to: string; card: KapsoCard },
   fetchFn: typeof fetch = fetch,
 ): Promise<boolean> {
-  const base = { body: params.card.body, footer: params.card.footer, buttons: [params.card.undoButton] }
-  const first = await postKapsoMessage(
+  const result = await postKapsoMessage(
     params,
-    buildKapsoInteractiveButtonBody(params.to, { ...base, headerImageLink: MONI_CAT_IMAGE_URL }),
+    buildKapsoInteractiveButtonBody(params.to, { body: params.card.body, buttons: [params.card.undoButton] }),
     fetchFn,
   )
-  if (first.ok) return true
-  if (first.status === 0) return false
-  const second = await postKapsoMessage(params, buildKapsoInteractiveButtonBody(params.to, base), fetchFn)
-  return second.ok
+  return result.ok
 }
 
 /**

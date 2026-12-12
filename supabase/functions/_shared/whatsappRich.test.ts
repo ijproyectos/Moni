@@ -190,8 +190,7 @@ describe('expense card', () => {
     expect(calls.sent).toEqual([])
     expect(calls.cards).toEqual([
       {
-        body: 'Cargué $2.500 en Comida (almuerzo) 🐱.',
-        footer: 'Podés deshacerlo por 10 min',
+        body: '*$2.500* · Comida (almuerzo)',
         undoButton: { id: 'undo:t1', title: 'Deshacer' },
       },
     ])
@@ -230,7 +229,7 @@ describe('expense card', () => {
       'tx-last',
       '2026-11-21',
     )
-    expect(card.body).toBe('Cargué $100 en Comida 🐱. Fecha: 20/11.\nCargué un ingreso de $100 🐱.')
+    expect(card.body).toBe('*$100* · Comida · 20/11\n*+$100* · Ingreso')
     expect(card.undoButton).toEqual({ id: 'undo:tx-last', title: 'Deshacer el último' })
   })
 })
