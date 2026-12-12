@@ -28,6 +28,7 @@ import {
 } from '../parse-movements/lib.ts'
 import { escapeForPrompt } from '../parse-movements/lib.ts'
 import { routeIntent } from './routeIntent.ts'
+import { buildMovementsPush, type ExpensePushContent } from './pushUser.ts'
 import {
   buildRequestBody as buildReceiptRequestBody,
   extractToolInput as extractReceiptToolInput,
@@ -285,6 +286,11 @@ export interface ExpenseEnv {
   sendCard?: (to: string, card: ExpenseCard) => Promise<boolean>
   /** Optional welcome after a successful link (image + contact in Kapso). Best-effort; `text` is the intro copy. */
   sendWelcome?: (to: string, text: string) => Promise<void>
+  /**
+   * Optional web push to the person's Moni devices after movements were recorded: called once per incoming message,
+   * never for undo / assistant / errors. Best-effort: the core swallows any failure. Transports without it skip it.
+   */
+  notifyPush?: (userId: string, content: ExpensePushContent) => Promise<void>
   /** Only for log labels, so a failure in one transport's logs is not confused with the other's. */
   logLabel: string
 }
@@ -534,6 +540,19 @@ async function persistAndReply(
   if (confirmed.length === 0) {
     return env.sendReply(message.waId, REPLY_NO_DESTINATION)
   }
+  try {
+    await sendConfirmation(env, message, confirmed, lastTransactionId)
+  } finally {
+    await notifyLogged(env, userId, confirmed)
+  }
+}
+
+async function sendConfirmation(
+  env: ExpenseEnv,
+  message: ExpenseMessage,
+  confirmed: readonly ConfirmedMovement[],
+  lastTransactionId: string | null,
+): Promise<void> {
   if (env.sendCard && lastTransactionId) {
     let delivered = false
     try {
@@ -544,6 +563,30 @@ async function persistAndReply(
     if (delivered) return
   }
   return env.sendReply(message.waId, formatConfirmationReply(confirmed))
+}
+
+/** One push per incoming message (a summary when there are several movements). Never throws. */
+async function notifyLogged(
+  env: ExpenseEnv,
+  userId: string,
+  confirmed: readonly ConfirmedMovement[],
+): Promise<void> {
+  if (!env.notifyPush) return
+  try {
+    await env.notifyPush(
+      userId,
+      buildMovementsPush(
+        confirmed.map(({ movement, categoryName }) => ({
+          kind: movement.kind,
+          amountText: formatPesos(movement.amountCents),
+          categoryName,
+          note: movement.note,
+        })),
+      ),
+    )
+  } catch (error) {
+    console.error(`${env.logLabel}: push notify failed`, error instanceof Error ? error.name : 'unknown')
+  }
 }
 
 /**

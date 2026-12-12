@@ -176,6 +176,17 @@ export interface IngestDeps {
   ingest(args: IngestArgs): Promise<{ data: unknown; error: { code?: string } | null }>
   now(): Date
   log(label: string): void
+  /**
+   * Optional best-effort hook, called only when a NEW movement was created (never for duplicates, skips or errors).
+   * It must not throw, but the handler swallows any failure anyway: the movement is already saved.
+   */
+  onCreated?(info: CreatedInfo): Promise<void>
+}
+
+export interface CreatedInfo {
+  transactionId: string | null
+  amount: number
+  merchant: string
 }
 
 type IngestStatus = 'created' | 'duplicate' | 'skipped_mp' | 'rejected'
@@ -259,6 +270,17 @@ export async function handleWalletIngest(req: Request, deps: IngestDeps): Promis
       const savedMerchant = typeof data.merchant === 'string' && data.merchant !== '' ? data.merchant : merchant
       const accountName = typeof data.account_name === 'string' && data.account_name !== '' ? data.account_name : null
       const shownAmount = Number.isFinite(savedAmount) ? savedAmount : amount.amount
+      if (deps.onCreated) {
+        try {
+          await deps.onCreated({
+            transactionId: typeof data.transaction_id === 'string' ? data.transaction_id : null,
+            amount: shownAmount,
+            merchant: savedMerchant,
+          })
+        } catch {
+          deps.log('wallet-ingest: push hook failed')
+        }
+      }
       return reply(200, true, createdMessage(shownAmount, savedMerchant, accountName), status)
     }
     case 'duplicate':

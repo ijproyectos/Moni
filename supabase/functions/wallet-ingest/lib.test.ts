@@ -282,3 +282,46 @@ describe('handleWalletIngest', () => {
     expect(logs.join(' ')).not.toContain('bad token!')
   })
 })
+
+describe('handleWalletIngest: push hook', () => {
+  const created = { status: 'created', transaction_id: 'tx-1', amount: 1234.56, merchant: 'Café', account_name: 'Visa Galicia' }
+
+  it('calls onCreated once for a newly created movement', async () => {
+    const { deps } = setup({ data: created, error: null })
+    const onCreated = vi.fn(async () => {})
+    const res = await read(await handleWalletIngest(request(BODY), { ...deps, onCreated }))
+    expect(res.json.status).toBe('created')
+    expect(onCreated).toHaveBeenCalledTimes(1)
+    expect(onCreated).toHaveBeenCalledWith({ transactionId: 'tx-1', amount: 1234.56, merchant: 'Café' })
+  })
+
+  it.each([
+    [{ status: 'duplicate', amount: 1, merchant: 'x' }],
+    [{ status: 'skipped_mp', reason: 'mp_card' }],
+    [{ status: 'rejected', reason: 'plus_required' }],
+    [{ status: 'rejected', reason: 'invalid_token' }],
+  ])('does not call onCreated for %j', async (data) => {
+    const { deps } = setup({ data, error: null })
+    const onCreated = vi.fn(async () => {})
+    await handleWalletIngest(request(BODY), { ...deps, onCreated })
+    expect(onCreated).not.toHaveBeenCalled()
+  })
+
+  it('does not call onCreated when the database fails or the request is rejected', async () => {
+    const { deps } = setup({ data: null, error: { code: 'XX000' } })
+    const onCreated = vi.fn(async () => {})
+    await handleWalletIngest(request(BODY), { ...deps, onCreated })
+    await handleWalletIngest(request({ ...BODY, amount: 'US$ 10' }), { ...deps, onCreated })
+    expect(onCreated).not.toHaveBeenCalled()
+  })
+
+  it('still answers created when the hook throws', async () => {
+    const { deps } = setup({ data: created, error: null })
+    const onCreated = vi.fn(async () => {
+      throw new Error('push down')
+    })
+    const res = await read(await handleWalletIngest(request(BODY), { ...deps, onCreated }))
+    expect(res.status).toBe(200)
+    expect(res.json).toMatchObject({ ok: true, status: 'created' })
+  })
+})

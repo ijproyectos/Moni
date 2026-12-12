@@ -1,0 +1,160 @@
+// Web push for "a movement was just logged for you" (Apple Pay via wallet-ingest, WhatsApp via the shared core).
+// Pure logic with injected dependencies (web-standard APIs only, so Vitest runs it from Node). The Deno wiring that
+// builds the real dependencies (admin client + web-push) lives in pushUserRuntime.ts.
+//
+// Contract: notifyExpenseLogged NEVER throws or rejects. Logging a movement must never fail because of a push.
+// Logs are generic labels: never endpoints, keys or payloads.
+
+import {
+  BODY_MAX,
+  filterSuspended,
+  isRelativePath,
+  sendToAll,
+  TITLE_MAX,
+  type PushSubscriptionRow,
+} from '../push-send/lib.ts'
+
+export const EXPENSE_PUSH_KIND = 'expense_logged'
+export const EXPENSE_PUSH_TITLE = 'Moni'
+export const EXPENSE_PUSH_URL = '/actividad'
+/** Upper bound for the whole notification; the movement is already saved, so we never wait longer than this. */
+export const EXPENSE_PUSH_TIMEOUT_MS = 5000
+
+export interface PushUserDeps {
+  /** The person's subscriptions, each carrying user_id. Rejects on a database error. */
+  loadSubscriptions(userId: string): Promise<PushSubscriptionRow[]>
+  /** The subset of `userIds` whose accounts are suspended. Rejects on a database error. */
+  loadSuspendedIds(userIds: readonly string[]): Promise<Set<string>>
+  /** notification_prefs.hide_details. Implementations must fail closed (true) when it cannot be read. */
+  isHideDetails(userId: string): Promise<boolean>
+  /** Sends one already-serialized payload. Rejects with an error carrying `statusCode` on push-service failures. */
+  send(subscription: PushSubscriptionRow, payload: string): Promise<unknown>
+  /** Deletes dead subscriptions (404 / 410). */
+  prune(ids: string[]): Promise<void>
+  /** Optional: overrides EXPENSE_PUSH_TIMEOUT_MS (tests). */
+  timeoutMs?: number
+  /** Generic label only. */
+  log?(label: string): void
+}
+
+export interface ExpensePushInput {
+  userId: string
+  title: string
+  /** Detailed text (amount, category / merchant). */
+  body: string
+  /** Text used instead of `body` when the person hides details in notifications. */
+  genericBody: string
+  url: string
+}
+
+export interface ExpensePushContent {
+  title: string
+  body: string
+  genericBody: string
+  url: string
+}
+
+export interface PushedMovement {
+  kind: 'expense' | 'income'
+  /** Already formatted, e.g. "$2.500". */
+  amountText: string
+  categoryName: string
+  note: string | null
+}
+
+function clip(text: string, max: number): string {
+  const chars = Array.from(text)
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`
+}
+
+/** WhatsApp: one push per incoming message. One movement shows its detail; several collapse into a count. */
+export function buildMovementsPush(items: readonly PushedMovement[]): ExpensePushContent {
+  const first = items[0]
+  if (!first) {
+    return { title: EXPENSE_PUSH_TITLE, body: 'Cargué un gasto nuevo', genericBody: 'Cargué un gasto nuevo', url: EXPENSE_PUSH_URL }
+  }
+  if (items.length > 1) {
+    const text = `Cargué ${items.length} movimientos`
+    return { title: EXPENSE_PUSH_TITLE, body: text, genericBody: text, url: EXPENSE_PUSH_URL }
+  }
+  const note = first.note ? ` (${first.note})` : ''
+  const body =
+    first.kind === 'expense'
+      ? `Cargué ${first.amountText} en ${first.categoryName}${note}`
+      : `Cargué un ingreso de ${first.amountText}${note}`
+  return {
+    title: EXPENSE_PUSH_TITLE,
+    body,
+    genericBody: first.kind === 'expense' ? 'Cargué un gasto nuevo' : 'Cargué un ingreso nuevo',
+    url: EXPENSE_PUSH_URL,
+  }
+}
+
+/** Apple Pay: "Apple Pay: $1.200 en Supermercado". */
+export function buildApplePayPush(amountText: string, merchant: string): ExpensePushContent {
+  return {
+    title: EXPENSE_PUSH_TITLE,
+    body: `Apple Pay: ${amountText} en ${merchant}`,
+    genericBody: 'Cargué un gasto nuevo',
+    url: EXPENSE_PUSH_URL,
+  }
+}
+
+async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms)
+  })
+  try {
+    return await Promise.race([work, timeout])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+async function run(deps: PushUserDeps, input: ExpensePushInput): Promise<void> {
+  if (!isRelativePath(input.url)) return
+  const loaded = await deps.loadSubscriptions(input.userId)
+  if (loaded.length === 0) return
+  const suspended = await deps.loadSuspendedIds([input.userId])
+  const subscriptions = filterSuspended(
+    loaded.map((s) => ({ ...s, user_id: s.user_id ?? input.userId })),
+    suspended,
+  )
+  if (subscriptions.length === 0) return
+
+  let hide = true
+  try {
+    hide = await deps.isHideDetails(input.userId)
+  } catch {
+    hide = true // fail closed: an unreadable preference means "hide"
+  }
+  const payload = JSON.stringify({
+    title: clip(input.title, TITLE_MAX),
+    body: clip(hide ? input.genericBody : input.body, BODY_MAX),
+    url: input.url,
+    kind: EXPENSE_PUSH_KIND,
+  })
+  const outcome = await sendToAll(subscriptions, (s) => deps.send(s, payload))
+  if (outcome.removedIds.length > 0) {
+    try {
+      await deps.prune(outcome.removedIds)
+    } catch {
+      deps.log?.('push-user: could not prune dead subscriptions')
+    }
+  }
+  if (outcome.sent === 0 && outcome.failed > 0) deps.log?.('push-user: delivery failed')
+}
+
+/** Best-effort push to the person's devices. Resolves always; a failure or a timeout only produces a generic log. */
+export async function notifyExpenseLogged(deps: PushUserDeps, input: ExpensePushInput): Promise<void> {
+  try {
+    await withTimeout(run(deps, input), deps.timeoutMs ?? EXPENSE_PUSH_TIMEOUT_MS)
+  } catch {
+    try {
+      deps.log?.('push-user: notification failed')
+    } catch {
+      // nothing else to do
+    }
+  }
+}

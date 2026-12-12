@@ -119,6 +119,15 @@ Con el transporte Kapso, Moni suma mensajes enriquecidos **opcionales**. Meta y 
 2. Imágenes y contactos en el **sandbox** de Kapso no están documentados.
 3. Que el webhook entrante del botón llegue como `interactive.button_reply` en el evento `whatsapp.message.received`.
 
+## Aviso push al cargar un gasto (Kapso, Meta y Twilio)
+
+Cada mensaje que carga movimientos (texto, voz o foto) manda **un** push web de Moni a los dispositivos del usuario (`push_subscriptions`): "Cargué $2.500 en Comida (almuerzo)". Con varios movimientos en el mismo mensaje, un solo resumen ("Cargué 3 movimientos"). No avisa en "deshacer", preguntas al asistente ni errores.
+
+- **Privacidad:** con `notification_prefs.hide_details` activo (o si no se puede leer la preferencia) el texto es genérico ("Cargué un gasto nuevo"), sin monto ni categoría.
+- **Best-effort:** nunca falla ni demora la carga; cuentas suspendidas no reciben nada, las suscripciones muertas (404/410) se podan, y todo tiene un tope de 5 s. Usa los secrets `VAPID_*` de push-send (los secrets son compartidos por proyecto); sin ellos el push queda apagado sin error.
+- **Código:** `supabase/functions/_shared/pushUser.ts` (lógica) y `pushUserRuntime.ts` (cableado Deno); el núcleo lo usa vía `env.notifyPush` opcional. No registra nada en `push_messages`.
+- **Despliegue (con autorización):** `kapso-whatsapp-webhook`, `whatsapp-webhook` y `twilio-whatsapp-webhook`, más `wallet-ingest` para Apple Pay.
+
 ## Pasos de despliegue (en este orden, siempre con respaldo previo)
 
 1. Respaldo de la base de datos.

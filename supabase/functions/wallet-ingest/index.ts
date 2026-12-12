@@ -8,7 +8,9 @@
 //   * No CORS: the caller is the Shortcuts app, not a browser.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
-import { handleWalletIngest, MESSAGES } from './lib.ts'
+import { handleWalletIngest, formatArs, MESSAGES } from './lib.ts'
+import { buildApplePayPush } from '../_shared/pushUser.ts'
+import { createExpensePushNotifier } from '../_shared/pushUserRuntime.ts'
 
 function serverError(): Response {
   return new Response(JSON.stringify({ ok: false, status: 'error', message: MESSAGES.server_error }), {
@@ -29,6 +31,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
+    const notifyPush = createExpensePushNotifier(admin, 'wallet-ingest')
     return await handleWalletIngest(req, {
       ingest: async (args) => {
         const { data, error } = await admin.rpc('ingest_wallet_transaction', args)
@@ -36,6 +39,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
       },
       now: () => new Date(),
       log: (label) => console.log(label),
+      // Best-effort push for a newly created movement. The RPC does not return the owner, so it is read from the transaction.
+      onCreated: notifyPush
+        ? async ({ transactionId, amount, merchant }) => {
+            if (!transactionId) return
+            const { data } = await admin.from('transactions').select('owner_id').eq('id', transactionId).maybeSingle()
+            const ownerId = (data as { owner_id?: string } | null)?.owner_id
+            if (!ownerId) return
+            await notifyPush(ownerId, buildApplePayPush(formatArs(amount), merchant))
+          }
+        : undefined,
     })
   } catch (error) {
     console.error('wallet-ingest: unexpected error', error instanceof Error ? error.name : 'unknown')

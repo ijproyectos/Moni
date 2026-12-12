@@ -17,6 +17,7 @@
 //     or the access token.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
+import { createExpensePushNotifier } from '../_shared/pushUserRuntime.ts'
 import { processInboundMessage, type ExpenseMessage } from '../_shared/whatsappExpense.ts'
 import {
   buildSendTextPayload,
@@ -144,9 +145,10 @@ async function handleEvent(req: Request, appSecret: string): Promise<Response> {
     return reply(200, { handled: messages.length })
   }
   const sendReply = makeSendReply(waToken, phoneNumberId)
+  const notifyPush = createExpensePushNotifier(admin, LOG) ?? undefined
   for (const message of messages) {
     const expenseMessage: ExpenseMessage = { waId: message.waId, wamid: message.wamid, body: message.body }
-    await processInboundMessage({ admin, anthropicKey, sendReply, logLabel: LOG }, expenseMessage)
+    await processInboundMessage({ admin, anthropicKey, sendReply, notifyPush, logLabel: LOG }, expenseMessage)
   }
 
   return reply(200, { handled: messages.length })

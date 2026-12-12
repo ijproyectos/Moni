@@ -20,6 +20,7 @@
 //     token.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
+import { createExpensePushNotifier } from '../_shared/pushUserRuntime.ts'
 import { processInboundMessage, type ExpenseMessage } from '../_shared/whatsappExpense.ts'
 import {
   buildTwilioSendForm,
@@ -137,8 +138,9 @@ async function handle(req: Request): Promise<Response> {
 
   const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY')
   const sendReply = makeSendReply(accountSid, authToken, fromAddress)
+  const notifyPush = createExpensePushNotifier(admin, LOG) ?? undefined
   const message: ExpenseMessage = { waId, wamid: parsed.messageSid, body: parsed.body }
-  await processInboundMessage({ admin, anthropicKey, sendReply, logLabel: LOG }, message)
+  await processInboundMessage({ admin, anthropicKey, sendReply, notifyPush, logLabel: LOG }, message)
 
   return reply(200, { handled: 1 })
 }

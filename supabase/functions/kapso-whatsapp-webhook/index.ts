@@ -19,6 +19,7 @@
 //     The assistant reads data through an ephemeral session of the LINKED user (_shared/userScopedClient.ts).
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
+import { createExpensePushNotifier } from '../_shared/pushUserRuntime.ts'
 import { mayBeAssistantQuestion, processInboundMessage, type ExpenseCard, type ExpenseMessage } from '../_shared/whatsappExpense.ts'
 import { askAssistant } from '../_shared/whatsappAssistant.ts'
 import { buildUserScopedDeps } from '../_shared/userScopedClient.ts'
@@ -135,6 +136,7 @@ async function handle(req: Request): Promise<Response> {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY')
+  const notifyPush = createExpensePushNotifier(admin, LOG) ?? undefined
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
   // Without the anon key (or the Anthropic key) there is no assistant: every text keeps being read as an expense.
   const assistant =
@@ -211,6 +213,7 @@ async function handle(req: Request): Promise<Response> {
         admin,
         anthropicKey,
         assistant,
+        notifyPush,
         sendReply: makeSendReply(kapsoApiKey, phoneNumberId),
         ...makeRichSenders(kapsoApiKey, phoneNumberId, businessNumber),
         logLabel: LOG,

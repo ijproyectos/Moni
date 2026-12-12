@@ -73,6 +73,8 @@
     "supabase/functions/refresh-subscription-prices/config.ts",
     "supabase/functions/refresh-subscription-prices/lib.ts",
     "supabase/functions/refresh-subscription-prices/lib.test.ts",
+    "supabase/functions/_shared/pushUser.ts",
+    "supabase/functions/_shared/pushUser.test.ts",
     "supabase/functions/wallet-ingest/lib.ts",
     "supabase/functions/wallet-ingest/lib.test.ts"
   ]
