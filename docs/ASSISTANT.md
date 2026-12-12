@@ -59,6 +59,10 @@ Gasto hormiga: gastos propios del mes de monto <= umbral (por defecto el menor e
 - Nombres de miembros y de grupos (texto de terceros) se limpian a letras, números, espacios y puntuación básica de nombres (máx. 40 caracteres), y el prompt indica que los nombres y notas dentro de los resultados son datos no confiables.
 - La conversación **no se guarda**: vive solo en memoria del cliente. Lo único que persiste son las notas de memoria explícita.
 
+## Canal WhatsApp
+
+Los usuarios Plus vinculados también pueden hacerle preguntas al asistente por WhatsApp (Kapso): una pregunta por vez, sin hilo, solo lectura, con el mismo cupo diario (`insights_chat`, 30). Lee los datos con una sesión efímera del usuario (no con la service role), así que RLS aplica igual. Detalle en `docs/WHATSAPP.md`, sección "Preguntas al asistente".
+
 ## Memoria explícita
 Moni no guarda conversaciones. El **modelo decide** guardar una nota cuando la persona le cuenta algo de sí misma que va a importar en charlas futuras sobre su plata (una meta, una preocupación, cómo prefiere que le hablen, un dato estable como "cobro el día 5"), como **una frase corta** en español y en tercera persona, y debe avisarlo en la misma respuesta (solo después de que la tool informe éxito). La persona puede pedirle que se olvide de algo.
 - Tabla `public.assistant_memories` (migración `20261221000000_assistant_memories.sql`): `kind` (`goal`, `concern`, `preference`, `context`) y `content` (1 a 200 caracteres, sin caracteres de control). RLS: la persona puede leer y borrar las suyas; no hay INSERT/UPDATE directo, se crean solo con `save_assistant_memory`.

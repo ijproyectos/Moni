@@ -77,6 +77,22 @@ Con el transporte Kapso, un usuario Plus puede mandar una **nota de voz** o una 
 1. Que Kapso envíe el transcript en el primer evento `whatsapp.message.received` (la doc no dice cuándo se completa). Si llega vacío, la voz no funciona hasta sumar un speech-to-text propio.
 2. Si la descarga de la URL temporal necesita autenticación: se intenta sin `X-API-Key` y, si responde 401/403 en `api.kapso.ai`, se reintenta una vez con la clave.
 
+## Preguntas al asistente (solo Kapso, Moni Plus)
+
+Un usuario Plus vinculado puede **preguntarle** a Moni por WhatsApp (texto o nota de voz) lo mismo que al Asistente de Informes: la respuesta llega por WhatsApp como texto plano.
+
+**Cómo se enruta** (`_shared/routeIntent.ts`, función pura `routeIntent`): va al asistente si el texto es una pregunta (tiene `?`/`¿` o empieza con cuánto/qué/cómo/cuándo/dónde/cuál/quién/por qué/puedo/me alcanza/debo/tengo/hay/resumen/balance/saldo/"gastos de|en"/dame/mostrame/decime...) o si no trae ningún dígito ni número escrito que pueda ser un monto ("hola"). Todo lo demás (hay monto y no es pregunta: "almuerzo 2500", "cobré 50000") sigue como gasto. "deshacer" y "vincular" tienen prioridad; la transcripción de una nota de voz usa la misma regla y nunca es un comando. Un mensaje mal clasificado cuesta como máximo una cuota.
+
+**Solo Kapso:** el núcleo solo enruta preguntas si el transporte le inyecta el puente (`env.assistant`). Meta y Twilio no lo hacen: no pueden esperar hasta ~50 s ni reservan el mensaje antes (un reintento cobraría dos veces), así que siguen leyendo todo texto como gasto.
+
+**Sesión efímera por consulta, y por qué no se firma un JWT:** el asistente lee con el JWT de la persona y la anon key para que RLS aísle los datos. Un mensaje de WhatsApp no tiene JWT y el proyecto firma con una clave asimétrica (ES256) cuya parte privada no existe en las funciones, así que no se puede firmar uno. En su lugar (`_shared/userScopedClient.ts`): `admin.getUserById` -> `admin.generateLink('magiclink')` (no envía mail) -> `verifyOtp(token_hash)` con un cliente anon -> sesión real del usuario. Se **exige** que el `user.id` de la sesión sea exactamente el vinculado por el teléfono (si no, no se ejecuta ninguna tool). Al terminar se revoca esa sesión con `signOut(token, 'local')` (el alcance por defecto, `global`, cerraría la sesión del usuario en todos sus dispositivos). Requiere email confirmado; si falla cualquier paso, responde "No pude consultar tus datos ahora, probá en un rato". Nunca se loguean tokens, emails ni ids.
+
+**Cuota compartida:** `consume_ai_quota_for(usuario, 'insights_chat', 30)`, el mismo cupo diario que la app. Free recibe el aviso de función Plus antes de armar sesión o llamar al modelo.
+
+**Plazo de 10 s de Kapso:** las preguntas (texto y voz) reservan el id del mensaje primero (si ya existía, se corta: un reintento no paga dos veces), responden 200 de inmediato y trabajan en segundo plano (`EdgeRuntime.waitUntil`). El texto de gastos sigue síncrono. El webhook decide con `mayBeAssistantQuestion(texto)` (pura, misma regla que el núcleo).
+
+**Límites:** solo lectura (las tools `remember`/`forget_memory` heredadas del asistente siguen existiendo), una pregunta por vez, sin hilo (un único mensaje de usuario), pregunta máx. 1000 caracteres, respuesta máx. 2000, hasta 5 vueltas del modelo y 50 s. Requiere el secret `SUPABASE_ANON_KEY` (lo provee Supabase) y `ANTHROPIC_API_KEY`; si falta alguno, todo texto se lee como gasto.
+
 ## Pasos de despliegue (en este orden, siempre con respaldo previo)
 
 1. Respaldo de la base de datos.

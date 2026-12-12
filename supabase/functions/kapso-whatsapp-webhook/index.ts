@@ -14,9 +14,15 @@
 //   * Voice notes / photos: the message is RESERVED first (a duplicate id stops everything), the 200 goes out
 //     immediately and the download + AI work runs in the background (EdgeRuntime.waitUntil). Files live in memory
 //     only for that one message: never stored, never logged.
+//   * Questions for the assistant (text the shared core would route to it, see mayBeAssistantQuestion, and voice
+//     notes) follow the same pattern because the assistant can take up to ~50 s. Expense text stays synchronous.
+//     The assistant reads data through an ephemeral session of the LINKED user (_shared/userScopedClient.ts).
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
-import { processInboundMessage, type ExpenseMessage } from '../_shared/whatsappExpense.ts'
+import { mayBeAssistantQuestion, processInboundMessage, type ExpenseMessage } from '../_shared/whatsappExpense.ts'
+import { askAssistant } from '../_shared/whatsappAssistant.ts'
+import { buildUserScopedDeps } from '../_shared/userScopedClient.ts'
+import type { Db } from '../insights-chat/tools.ts'
 import {
   buildKapsoSendBody,
   downloadKapsoMedia,
@@ -113,6 +119,28 @@ async function handle(req: Request): Promise<Response> {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY')
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
+  // Without the anon key (or the Anthropic key) there is no assistant: every text keeps being read as an expense.
+  const assistant =
+    anonKey && anthropicKey
+      ? {
+          ask: (userId: string, text: string) =>
+            askAssistant(
+              {
+                scoped: buildUserScopedDeps<Db>({
+                  admin: admin as unknown as Parameters<typeof buildUserScopedDeps>[0]['admin'],
+                  supabaseUrl,
+                  anonKey,
+                  createClient: createClient as never,
+                }),
+                anthropicKey,
+                modelEnv: Deno.env.get('INSIGHTS_CHAT_MODEL'),
+              },
+              userId,
+              text,
+            ),
+        }
+      : undefined
 
   let handled = 0
   const background: Promise<void>[] = []
@@ -126,6 +154,8 @@ async function handle(req: Request): Promise<Response> {
     const { messageId, waId, body, phoneNumberId, kind, media } = result.message
     const mediaKind = kind === 'audio' || kind === 'image' ? kind : null
     const isMedia = mediaKind !== null && media !== undefined
+    // Paid and slow work (download + AI, or the assistant's tool loop): reserved first, answered in the background.
+    const isSlow = isMedia || (assistant !== undefined && kind === 'text' && mayBeAssistantQuestion(body))
     const { error } = await admin.from('whatsapp_inbound_messages').insert({
       wamid: messageId,
       wa_id: waId,
@@ -134,10 +164,10 @@ async function handle(req: Request): Promise<Response> {
       sent_at: new Date().toISOString(),
     })
     const duplicate = error?.code === '23505'
-    // Media is paid work (download + AI): a redelivery must not run it again, so a duplicate stops here. Text keeps
-    // flowing on a duplicate (as before): it is cheap, and the expense log makes it idempotent, so a text whose
-    // first attempt died midway still gets processed on Kapso's retry.
-    if (duplicate && isMedia) continue
+    // Slow work is paid (download + AI, assistant quota): a redelivery must not run it again, so a duplicate stops
+    // here. Expense text keeps flowing on a duplicate (as before): it is cheap, and the expense log makes it
+    // idempotent, so a text whose first attempt died midway still gets processed on Kapso's retry.
+    if (duplicate && isSlow) continue
     if (error && !duplicate) {
       console.error(`${LOG}: insert failed`, error.code)
       if (idempotencyKey) seenIdempotencyKeys.delete(idempotencyKey)
@@ -156,10 +186,10 @@ async function handle(req: Request): Promise<Response> {
       }
     }
     const work = processInboundMessage(
-      { admin, anthropicKey, sendReply: makeSendReply(kapsoApiKey, phoneNumberId), logLabel: LOG },
+      { admin, anthropicKey, assistant, sendReply: makeSendReply(kapsoApiKey, phoneNumberId), logLabel: LOG },
       message,
     ).catch((e: unknown) => console.error(`${LOG}: background processing failed`, e instanceof Error ? e.name : 'unknown'))
-    if (isMedia) background.push(work)
+    if (isSlow) background.push(work)
     else await work
     handled++
   }

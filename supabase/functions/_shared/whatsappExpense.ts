@@ -27,6 +27,7 @@ import {
   type ParsedMovement,
 } from '../parse-movements/lib.ts'
 import { escapeForPrompt } from '../parse-movements/lib.ts'
+import { routeIntent } from './routeIntent.ts'
 import {
   buildRequestBody as buildReceiptRequestBody,
   extractToolInput as extractReceiptToolInput,
@@ -116,6 +117,8 @@ export const REPLY_NO_AMOUNT =
 export const REPLY_MODEL_UNAVAILABLE = 'No pude procesar tu mensaje ahora, probá de nuevo en un rato.'
 export const REPLY_PLUS_REQUIRED = 'Cargar gastos por WhatsApp es una función de Moni Plus.'
 export const REPLY_QUOTA_EXCEEDED = 'Llegaste al límite de cargas por WhatsApp de hoy. Probá de nuevo mañana.'
+export const REPLY_ASSISTANT_PLUS_REQUIRED = 'Preguntarle a Moni por WhatsApp es una función de Moni Plus.'
+export const REPLY_ASSISTANT_QUOTA_EXCEEDED = 'Llegaste al límite de consultas a Moni de hoy. Probá de nuevo mañana.'
 export const REPLY_UNDO_DONE = 'Listo, lo deshice.'
 export const REPLY_UNDO_NONE = 'No tengo nada reciente para deshacer.'
 export const REPLY_UNDO_FAILED = 'No pude deshacerlo ahora, probá de nuevo en un rato.'
@@ -179,8 +182,34 @@ export function parseLinkCommand(text: string): { code: string } | null {
   return { code: LINK_CODE_PATTERN.test(code) ? code : '' }
 }
 
+/**
+ * Answers one question of a linked user (read-only, no thread). Injected by the transport so this core imports
+ * no assistant code. Only transports that can wait for it (Kapso: background work) provide one; without it every
+ * text keeps being read as an expense, exactly as before.
+ */
+export interface AssistantBridge {
+  ask: (userId: string, text: string) => Promise<string>
+}
+
+/** Same feature/cap as the app's assistant (shared daily quota, see consume_ai_quota_for). */
+const ASSISTANT_FEATURE = 'insights_chat'
+const ASSISTANT_DAILY_LIMIT = 30
+
+/**
+ * True when a text message from this transport would be answered by the assistant (so it may take up to ~50 s).
+ * Mirrors the core's own decision order: link/undo commands are never questions. The webhook uses it to reserve the
+ * message and answer in the background before calling processInboundMessage.
+ */
+export function mayBeAssistantQuestion(body: string | null): boolean {
+  if (body === null) return false
+  if (parseLinkCommand(body) || isUndoCommand(body)) return false
+  return routeIntent(body) === 'assistant'
+}
+
 export interface ExpenseEnv {
   admin: AdminClient
+  /** Optional: enables routing questions to the assistant (see AssistantBridge). */
+  assistant?: AssistantBridge
   anthropicKey: string | undefined
   /** Best-effort: a failed send never rolls back work already recorded in the database. */
   sendReply: (to: string, text: string) => Promise<void>
@@ -296,6 +325,10 @@ async function chargeQuota(
   waId: string,
   feature: string,
   dailyLimit: number,
+  replies: { plusRequired: string; quotaExceeded: string } = {
+    plusRequired: REPLY_PLUS_REQUIRED,
+    quotaExceeded: REPLY_QUOTA_EXCEEDED,
+  },
 ): Promise<boolean> {
   const quota = await env.admin.rpc('consume_ai_quota_for', {
     p_user: userId,
@@ -304,8 +337,8 @@ async function chargeQuota(
   })
   if (!quota.error) return true
   const kind = classifyQuotaError(quota.error)
-  if (kind === 'plus_required') await env.sendReply(waId, REPLY_PLUS_REQUIRED)
-  else if (kind === 'quota_exceeded') await env.sendReply(waId, REPLY_QUOTA_EXCEEDED)
+  if (kind === 'plus_required') await env.sendReply(waId, replies.plusRequired)
+  else if (kind === 'quota_exceeded') await env.sendReply(waId, replies.quotaExceeded)
   else {
     console.error(`${env.logLabel}: quota check failed`, quota.error.code)
     await env.sendReply(waId, REPLY_MODEL_UNAVAILABLE)
@@ -391,6 +424,42 @@ async function persistAndReply(
     return env.sendReply(message.waId, REPLY_NO_DESTINATION)
   }
   return env.sendReply(message.waId, formatConfirmationReply(confirmed))
+}
+
+/**
+ * A question for the assistant. Order matters for cost: Plus check (free, no charge) -> ONE shared quota use ->
+ * ephemeral session + model. A misrouted message therefore costs at most one use. Idempotency is the transport's
+ * job (Kapso reserves the wamid before calling in); there is no per-message log here.
+ */
+async function handleAssistantQuestion(
+  env: ExpenseEnv,
+  assistant: AssistantBridge,
+  userId: string,
+  waId: string,
+  text: string,
+  plusAlreadyChecked: boolean,
+): Promise<void> {
+  if (!plusAlreadyChecked) {
+    const plus = await env.admin.rpc('is_plus_user', { p_user: userId })
+    if (plus.error) {
+      console.error(`${env.logLabel}: plus check failed`, plus.error.code)
+      return env.sendReply(waId, REPLY_MODEL_UNAVAILABLE)
+    }
+    if (plus.data !== true) return env.sendReply(waId, REPLY_ASSISTANT_PLUS_REQUIRED)
+  }
+  const charged = await chargeQuota(env, userId, waId, ASSISTANT_FEATURE, ASSISTANT_DAILY_LIMIT, {
+    plusRequired: REPLY_ASSISTANT_PLUS_REQUIRED,
+    quotaExceeded: REPLY_ASSISTANT_QUOTA_EXCEEDED,
+  })
+  if (!charged) return
+  let answer: string
+  try {
+    answer = await assistant.ask(userId, text)
+  } catch (error) {
+    console.error(`${env.logLabel}: assistant failed`, error instanceof Error ? error.name : 'unknown')
+    answer = REPLY_MODEL_UNAVAILABLE
+  }
+  return env.sendReply(waId, answer)
 }
 
 async function handleExpenseMessage(
@@ -532,11 +601,16 @@ async function handleMediaMessage(
   }
   const transcript = media.transcript?.trim() ?? ''
   if (transcript === '') return env.sendReply(message.waId, REPLY_AUDIO_NO_TRANSCRIPT)
-  // Same path as typed text; the transcript is never treated as a command (link/undo), only as an expense.
+  const spoken = transcript.slice(0, MAX_TRANSCRIPT_CHARS)
+  // Same routing rule as typed text; the transcript is never a command (link/undo). Plus was checked above. A
+  // question charges the shared assistant quota (not the voice one): one use per message either way.
+  if (env.assistant && routeIntent(spoken) === 'assistant') {
+    return handleAssistantQuestion(env, env.assistant, userId, message.waId, spoken, true)
+  }
   return handleExpenseMessage(env, anthropicKey, userId, message, {
     feature: WHATSAPP_VOICE_FEATURE,
     dailyLimit: WHATSAPP_VOICE_DAILY_LIMIT,
-    text: transcript.slice(0, MAX_TRANSCRIPT_CHARS),
+    text: spoken,
   })
 }
 
@@ -566,6 +640,10 @@ export async function processInboundMessage(env: ExpenseEnv, message: ExpenseMes
     }
     if (message.media) {
       await handleMediaMessage(env, env.anthropicKey, userId, message, message.media)
+      return
+    }
+    if (env.assistant && routeIntent(message.body ?? '') === 'assistant') {
+      await handleAssistantQuestion(env, env.assistant, userId, message.waId, message.body ?? '', false)
       return
     }
     await handleExpenseMessage(env, env.anthropicKey, userId, message, {
