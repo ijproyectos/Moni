@@ -29,10 +29,9 @@ import { useToast } from '@/shared/ui/toastContext'
 import { useAccounts, useArchiveAccount, useCreateAccount } from '../api/useAccounts'
 import { useCardCommitments } from '../api/useCardCommitments'
 import { useDefaultAccountId } from '../api/useDefaultAccount'
-import { commitmentOf, type CardCommitment } from '../domain/cardCommitments'
+import { commitmentOf } from '../domain/cardCommitments'
 import {
   ACCOUNT_KIND_LABELS,
-  availableCredit,
   isCreditCard,
   type Account,
   type AccountFormValues,
@@ -84,8 +83,6 @@ const PEEK = 68
 function AccountCard({
   account,
   tone,
-  reserve,
-  scheduledCents,
   front,
   first,
   isDefault,
@@ -93,9 +90,6 @@ function AccountCard({
 }: {
   account: Account
   tone: string
-  reserve: { reservedCents: number; freeCents: number } | undefined
-  /** Installments of a card not confirmed yet: they are not debt but they use the limit. */
-  scheduledCents: number
   front: boolean
   first: boolean
   isDefault: boolean
@@ -106,8 +100,6 @@ function AccountCard({
   const skin = skinForAccountName(account.name)
   const { icon: Icon } = KIND_ICONS[account.kind] ?? KIND_ICONS.bank
   const card = isCreditCard(account)
-  const credit = card ? availableCredit(account, scheduledCents) : null
-  const reserved = !card ? (reserve?.reservedCents ?? 0) : 0
   const balance = describeBalance(account)
   return (
     <li className="relative" style={{ marginTop: first ? 0 : PEEK - CARD_H }} data-front={front || undefined}>
@@ -160,7 +152,6 @@ function AccountCard({
                   />
                 </>
               )}
-              {balance.caption && <span className={cn(SOLID_PILL, 'mt-0.5')}>{balance.caption}</span>}
             </span>
           </span>
           <span className="flex flex-col gap-0.5 text-[12.5px]">
@@ -176,21 +167,6 @@ function AccountCard({
             {card && account.closingDay && account.dueDay && (
               <span className="opacity-90">Cierra el {account.closingDay} · vence el {account.dueDay}</span>
             )}
-            {credit !== null && (
-              <span className="opacity-90">
-                Disponible <AmountDisplay cents={credit} />
-              </span>
-            )}
-            {reserved > 0 && (
-              <span className="font-semibold">
-                Reservado para metas <AmountDisplay cents={reserved} />
-                {!balance.hidden && (
-                  <>
-                    {' '}· {(reserve?.freeCents ?? 0) < 0 ? '⚠ ' : ''}libre <AmountDisplay cents={reserve?.freeCents ?? 0} />
-                  </>
-                )}
-              </span>
-            )}
             <span className="mt-0.5 self-end text-[12px] font-bold opacity-90">{front ? 'Ver detalle ›' : ''}</span>
           </span>
         </button>
@@ -204,16 +180,12 @@ function CardStack({
   title,
   items,
   list,
-  reserve,
-  commitments,
   defaultAccountId,
   onOpen,
 }: {
   title: string
   items: Account[]
   list: Account[]
-  reserve: Map<string, { reservedCents: number; freeCents: number }>
-  commitments: ReadonlyMap<string, CardCommitment>
   defaultAccountId: string | null
   onOpen: (account: Account, tone: string, card: HTMLElement | null) => void
 }) {
@@ -232,8 +204,6 @@ function CardStack({
               key={account.id}
               account={account}
               tone={tone}
-              reserve={reserve.get(account.id)}
-              scheduledCents={commitmentOf(commitments, account.id).scheduledCents}
               front={isFront}
               first={position === 0}
               isDefault={account.id === defaultAccountId}
@@ -391,8 +361,6 @@ export function AccountsPage() {
                     title={group.title}
                     items={group.items}
                     list={list}
-                    reserve={reserve}
-                    commitments={commitments.byAccount}
                     defaultAccountId={defaultAccountId}
                     onOpen={openDetail}
                   />

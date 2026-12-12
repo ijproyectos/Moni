@@ -77,7 +77,7 @@ describe('Perfil: avatar con y sin Plus', () => {
     plusState.isPlus = true
     setup()
     const pill = screen.getByText('PLUS')
-    expect(pill).toHaveClass('border-[#CCD8AE]', 'text-[#CCD8AE]', 'bg-transparent', 'uppercase', 'rounded-full')
+    expect(pill).toHaveClass('border-[#CCD8AE]', 'text-[#CCD8AE]', 'bg-forest', 'uppercase', 'rounded-full')
     expect(pill.parentElement?.querySelector('span.bg-\\[\\#CCD8AE\\]')).not.toBeNull()
     expect(screen.queryByText('GRATIS')).toBeNull()
     plusState.isPlus = false

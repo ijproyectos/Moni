@@ -54,3 +54,21 @@ describe('purchase verdict card in the chat', () => {
     expect(screen.getByTestId('verdict-card')).toBeInTheDocument()
   })
 })
+
+describe('line breaks in the bubbles', () => {
+  it('shows an assistant list on separate lines and keeps the user text as typed', () => {
+    chatState.messages = [
+      { id: 'm1', role: 'user', content: 'Línea 1\nLínea 2' },
+      { id: 'm2', role: 'assistant', content: 'Gastaste: - Super $10 - Nafta $20 - Luz $5' },
+    ]
+    render(
+      <MemoryRouter>
+        <AssistantConversation memoryKey="k" suggestions={[]} greeting="hola" />
+      </MemoryRouter>,
+    )
+    const reply = screen.getByText(/Nafta/)
+    expect(reply).toHaveClass('whitespace-pre-wrap')
+    expect(reply.textContent).toContain('Gastaste:\n• Super $10\n• Nafta $20\n• Luz $5')
+    expect(screen.getByText(/Línea 1/).textContent).toContain('Línea 1\nLínea 2')
+  })
+})

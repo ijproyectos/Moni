@@ -47,38 +47,16 @@ function renderPage() {
 }
 
 describe('Medios de pago: what each account reserves for savings goals', () => {
-  it('shows the reserved and the free money next to the real balance of an account with goals', () => {
+  it('keeps the real balance but shows no reserved/free line, even for an account with goals', () => {
     savings.data = makeSavings({
       accounts: [
-        makeSavingsAccount({
-          id: 'galicia',
-          balanceCents: 150_000_00,
-          reservedCents: 30_000_00,
-          freeCents: 120_000_00,
-        }),
+        makeSavingsAccount({ id: 'galicia', balanceCents: 150_000_00, reservedCents: 30_000_00, freeCents: 120_000_00 }),
       ],
     })
     renderPage()
-    const line = screen.getByText(/Reservado para metas/)
-    expect(line).toHaveTextContent('$30.000')
-    expect(line).toHaveTextContent('libre $120.000')
-    // The balance itself is the real one, untouched by the reserve.
+    expect(screen.queryByText(/Reservado para metas/)).toBeNull()
     expect(screen.getByRole('button', { name: 'Abrir Galicia' })).toHaveTextContent('$150.000')
-  })
-
-  it('marks an account whose balance no longer covers its reserves', () => {
-    savings.data = makeSavings({
-      accounts: [
-        makeSavingsAccount({
-          id: 'galicia',
-          balanceCents: 20_000_00,
-          reservedCents: 30_000_00,
-          freeCents: -10_000_00,
-        }),
-      ],
-    })
-    renderPage()
-    expect(screen.getByText(/Reservado para metas/)).toHaveTextContent('⚠ libre -$10.000')
+    expect(screen.getByRole('button', { name: 'Abrir Galicia' })).not.toHaveTextContent('libre')
   })
 
   it('accounts without reserves, and credit cards, show no reserve line', () => {

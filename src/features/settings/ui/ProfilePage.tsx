@@ -75,7 +75,7 @@ export function ProfilePage() {
               }
             />
             {plus.isPlus && (
-              <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#CCD8AE] bg-transparent px-2.5 py-0.5 text-[11px] font-medium uppercase leading-none tracking-[0.08em] text-[#CCD8AE]">
+              <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#CCD8AE] bg-forest px-2.5 py-0.5 text-[11px] font-medium uppercase leading-none tracking-[0.08em] text-[#CCD8AE]">
                 PLUS
               </span>
             )}

@@ -37,15 +37,17 @@ function renderWith(list: unknown[]) {
 }
 
 describe('Medios de pago: derived balances on the tiles', () => {
-  it('captions cash and bank but not wallets or credit cards', () => {
+  it('shows the balance but no "Según tus movimientos" legend on any tile', () => {
     renderWith([
       makeAccount({ id: '1', name: 'Efectivo', kind: 'cash', balanceCents: 10_00 }),
       makeAccount({ id: '2', name: 'Santander', kind: 'bank', balanceCents: 10_00 }),
       makeAccount({ id: '3', name: 'Ualá', kind: 'wallet', balanceCents: 10_00 }),
       makeAccount({ id: '4', name: 'Visa', kind: 'credit_card', balanceCents: -10_00 }),
     ])
-    expect(screen.getAllByText('Según tus movimientos')).toHaveLength(2)
+    expect(screen.queryByText('Según tus movimientos')).toBeNull()
     expect(screen.queryByText('Revisá este saldo')).toBeNull()
+    expect(screen.getByText('Deuda')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Abrir Efectivo' })).toHaveTextContent('$10')
   })
 
   it('flags negative cash and bank with a text chip', () => {

@@ -44,8 +44,8 @@ vi.mock('@/features/transactions/ui/movementSheetContext', () => ({
   useMovementSheet: () => ({ openNew: vi.fn(), openEdit: vi.fn() }),
 }))
 
-describe('Medios de pago: available credit of a card', () => {
-  it('subtracts the installments still to confirm; a non-card account is untouched', () => {
+describe('Medios de pago: balance on the list tiles', () => {
+  it('keeps the main balance but not the available credit line', () => {
     render(
       <MemoryRouter>
         <ToastProvider>
@@ -53,8 +53,10 @@ describe('Medios de pago: available credit of a card', () => {
         </ToastProvider>
       </MemoryRouter>,
     )
-    // limit 500.000 - debt 60.000 - scheduled 30.000
-    expect(within(screen.getByRole('button', { name: 'Abrir Visa' })).getByText('$410.000')).toBeInTheDocument()
-    expect(within(screen.getByRole('button', { name: 'Abrir Efectivo' })).queryByText(/Disponible/)).toBeNull()
+    const visa = within(screen.getByRole('button', { name: 'Abrir Visa' }))
+    expect(visa.getByText('Deuda')).toBeInTheDocument()
+    expect(visa.getByText('$60.000')).toBeInTheDocument()
+    expect(visa.queryByText(/Disponible/)).toBeNull()
+    expect(within(screen.getByRole('button', { name: 'Abrir Efectivo' })).getByText('$5.000')).toBeInTheDocument()
   })
 })

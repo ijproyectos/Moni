@@ -132,7 +132,7 @@ export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; 
               aria-haspopup="dialog"
               data-plus-pill
               className={cn(
-                'absolute -bottom-[2px] left-1/2 z-10 -translate-x-1/2 rounded-full before:absolute before:-inset-x-3 before:-inset-y-3 before:content-[\'\']',
+                'absolute -bottom-[2px] left-1/2 z-10 -translate-x-1/2 rounded-full before:absolute before:inset-x-0 before:-inset-y-[3px] before:content-[\'\']',
                 RING,
               )}
             >

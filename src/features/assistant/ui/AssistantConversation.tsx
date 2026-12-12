@@ -29,6 +29,7 @@ import {
   isSendable,
   type ChatMessage,
 } from '../domain/chat'
+import { formatReply } from '../domain/formatReply'
 import { holidayGreeting, thinkingPhrase } from '../domain/holidayCopy'
 import { parsePurchaseQuestion } from '../domain/purchaseVerdict'
 import { AssistantCards } from './AssistantCards'
@@ -61,7 +62,7 @@ function Bubble({ message }: { message: ChatMessage }) {
       )}
     >
       <span className="sr-only">{mine ? 'Vos: ' : 'Moni: '}</span>
-      {message.content}
+      {mine ? message.content : formatReply(message.content)}
     </p>
   )
 }
