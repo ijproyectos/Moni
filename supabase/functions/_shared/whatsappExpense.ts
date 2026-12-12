@@ -100,10 +100,54 @@ export function formatConfirmationReply(items: readonly ConfirmedMovement[]): st
   return [...lines, UNDO_HINT].join('\n')
 }
 
+const CARD_FOOTER = 'Podés deshacerlo por 10 min'
+
+/** "2026-11-21" -> "21/11". */
+function shortDate(isoDate: string): string {
+  const [, month, day] = isoDate.split('-')
+  return month && day ? `${day}/${month}` : isoDate
+}
+
+/**
+ * Card version of the confirmation: the same lines as formatConfirmationReply (minus the text-only undo hint, the
+ * button replaces it) plus the date when it is not today. Account is not shown in the text reply, so not here either.
+ * With several movements the button undoes the LAST one only, exactly like typing "deshacer", and says so.
+ */
+export function buildExpenseCard(
+  items: readonly ConfirmedMovement[],
+  lastTransactionId: string,
+  today: string = serverToday(),
+): ExpenseCard {
+  const lines = items.map(({ movement, categoryName }) => {
+    const amount = formatPesos(movement.amountCents)
+    const noteSuffix = movement.note ? ` (${movement.note})` : ''
+    const dateSuffix = movement.occurredOn && movement.occurredOn !== today ? ` Fecha: ${shortDate(movement.occurredOn)}.` : ''
+    return movement.kind === 'expense'
+      ? `Cargué ${amount} en ${categoryName}${noteSuffix} 🐱.${dateSuffix}`
+      : `Cargué un ingreso de ${amount}${noteSuffix} 🐱.${dateSuffix}`
+  })
+  return {
+    body: lines.join('\n'),
+    footer: CARD_FOOTER,
+    undoButton: { id: undoButtonId(lastTransactionId), title: items.length > 1 ? 'Deshacer el último' : 'Deshacer' },
+  }
+}
+
 export const REPLY_NOT_LINKED =
   'Todavía no vinculé este número a tu cuenta de Moni. Generá tu código en Ajustes > WhatsApp y mandame "VINCULAR" seguido del código.'
 export const REPLY_LINK_DONE =
   '¡Listo, vinculé este número a tu cuenta de Moni! Mandame un gasto, por ejemplo "almuerzo 2500". Para sacar el último, respondé "deshacer".'
+/** Caption of the welcome image (and the plain-text fallback with the same content). Well under 1024 chars. */
+export const WELCOME_TEXT = [
+  '¡Hola! Soy Moni, tu asistente 🐱',
+  '',
+  'Desde acá podés:',
+  '• Mandarme un gasto escrito, por ejemplo "almuerzo 2500".',
+  '• Mandarme una foto del ticket o una nota de voz.',
+  '• Preguntarme cosas como "¿cuánto gasté este mes?".',
+  '',
+  'Si me equivoco, tocá "Deshacer" o escribí "deshacer" dentro de los 10 minutos.',
+].join('\n')
 export const REPLY_LINK_INVALID =
   'Ese código no sirve: puede estar mal escrito, vencido o ya usado. Generá uno nuevo en Ajustes > WhatsApp.'
 export const REPLY_LINK_RATE_LIMITED =
@@ -121,6 +165,8 @@ export const REPLY_ASSISTANT_PLUS_REQUIRED = 'Preguntarle a Moni por WhatsApp es
 export const REPLY_ASSISTANT_QUOTA_EXCEEDED = 'Llegaste al límite de consultas a Moni de hoy. Probá de nuevo mañana.'
 export const REPLY_UNDO_DONE = 'Listo, lo deshice.'
 export const REPLY_UNDO_NONE = 'No tengo nada reciente para deshacer.'
+export const REPLY_UNDO_EXPIRED = 'Ya pasó el tiempo para deshacer ese gasto (o ya lo habías deshecho).'
+export const REPLY_BUTTON_UNKNOWN = 'Ese botón ya no sirve. Mandame un gasto o escribí "deshacer" para sacar el último.'
 export const REPLY_UNDO_FAILED = 'No pude deshacerlo ahora, probá de nuevo en un rato.'
 export const REPLY_AUDIO_NO_TRANSCRIPT = 'No pude entender el audio, escribilo o mandalo de nuevo.'
 export const REPLY_AUDIO_TOO_LARGE = 'Ese audio es muy largo. Mandá uno más corto o escribilo.'
@@ -145,6 +191,28 @@ export interface ExpenseMessage {
   body: string | null
   /** Voice note or photo (only transports that support media set it; others leave it out and get REPLY_NO_TEXT). */
   media?: ExpenseMedia
+  /** A tapped quick-reply button (only transports that send interactive messages set it). Body is null then. */
+  action?: ExpenseAction
+}
+
+export interface ExpenseAction {
+  type: 'button'
+  /** The id Moni put on the button, e.g. "undo:<transaction id>". Untrusted: validated before use. */
+  id: string
+}
+
+/** Id of the "Deshacer" button of an expense card. */
+export function undoButtonId(transactionId: string): string {
+  return `undo:${transactionId}`
+}
+
+const UNDO_BUTTON_PATTERN = /^undo:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
+
+/** What an expense card shows. The transport decides how to render it (interactive buttons for Kapso). */
+export interface ExpenseCard {
+  body: string
+  footer: string
+  undoButton: { id: string; title: string }
 }
 
 export type MediaFetchResult =
@@ -213,6 +281,13 @@ export interface ExpenseEnv {
   anthropicKey: string | undefined
   /** Best-effort: a failed send never rolls back work already recorded in the database. */
   sendReply: (to: string, text: string) => Promise<void>
+  /**
+   * Optional rich confirmation for a recorded expense. Resolves true when something was delivered; false makes the
+   * core send the plain-text confirmation as always. Transports without it (Meta, Twilio) just get the text.
+   */
+  sendCard?: (to: string, card: ExpenseCard) => Promise<boolean>
+  /** Optional welcome after a successful link (image + contact in Kapso). Best-effort; `text` is the intro copy. */
+  sendWelcome?: (to: string, text: string) => Promise<void>
   /** Only for log labels, so a failure in one transport's logs is not confused with the other's. */
   logLabel: string
 }
@@ -262,7 +337,16 @@ async function handleLinkAttempt(env: ExpenseEnv, waId: string, code: string): P
   }
   switch (result.data as string | null) {
     case 'linked':
-      return env.sendReply(waId, REPLY_LINK_DONE)
+      await env.sendReply(waId, REPLY_LINK_DONE)
+      // The link is already committed: a failed welcome must never undo or break it.
+      if (env.sendWelcome) {
+        try {
+          await env.sendWelcome(waId, WELCOME_TEXT)
+        } catch (error) {
+          console.error(`${env.logLabel}: welcome failed`, error instanceof Error ? error.name : 'unknown')
+        }
+      }
+      return
     case 'wa_taken':
     case 'user_linked':
       return env.sendReply(waId, REPLY_LINK_ALREADY_LINKED)
@@ -291,14 +375,42 @@ async function handleUndo(env: ExpenseEnv, userId: string, waId: string): Promis
   }
   const row = data as { transaction_id: string } | null
   if (!row) return env.sendReply(waId, REPLY_UNDO_NONE)
+  return deleteLoggedTransaction(env, waId, row.transaction_id)
+}
 
+/** Deletes a transaction already validated against the user's own expense log. Shared by "deshacer" and the button. */
+async function deleteLoggedTransaction(env: ExpenseEnv, waId: string, transactionId: string): Promise<void> {
   // whatsapp_expense_log.transaction_id cascades on delete: removing the transaction removes the log row too.
-  const { error: deleteError } = await env.admin.from('transactions').delete().eq('id', row.transaction_id)
+  const { error: deleteError } = await env.admin.from('transactions').delete().eq('id', transactionId)
   if (deleteError) {
     console.error(`${env.logLabel}: undo delete failed`, deleteError.code)
     return env.sendReply(waId, REPLY_UNDO_FAILED)
   }
   return env.sendReply(waId, REPLY_UNDO_DONE)
+}
+
+/**
+ * Tapped button of a LINKED user. Only "undo:<transaction id>" exists. Same guarantees as typing "deshacer": the
+ * transaction must be in THIS user's whatsapp_expense_log and inside the undo window. No AI, no quota.
+ */
+async function handleButton(env: ExpenseEnv, userId: string, waId: string, action: ExpenseAction): Promise<void> {
+  const match = UNDO_BUTTON_PATTERN.exec(action.id)
+  if (!match) return env.sendReply(waId, REPLY_BUTTON_UNKNOWN)
+  const since = new Date(Date.now() - UNDO_WINDOW_MS).toISOString()
+  const { data, error } = await env.admin
+    .from('whatsapp_expense_log')
+    .select('transaction_id')
+    .eq('user_id', userId)
+    .eq('transaction_id', match[1])
+    .gte('created_at', since)
+    .maybeSingle()
+  if (error) {
+    console.error(`${env.logLabel}: undo lookup failed`, error.code)
+    return env.sendReply(waId, REPLY_UNDO_FAILED)
+  }
+  const row = data as { transaction_id: string } | null
+  if (!row) return env.sendReply(waId, REPLY_UNDO_EXPIRED)
+  return deleteLoggedTransaction(env, waId, row.transaction_id)
 }
 
 interface ExpenseTextOptions {
@@ -388,6 +500,7 @@ async function persistAndReply(
 ): Promise<void> {
   const categoryNameById = new Map(categories.map((c) => [c.id, c.name] as const))
   const confirmed: ConfirmedMovement[] = []
+  let lastTransactionId: string | null = null
   for (const movement of movements) {
     const categoryId = movement.categoryId ?? pickFallbackCategoryId(categories, movement.kind)
     // Receipts carry no account: they take the oldest one, the same default parse-movements applies to text.
@@ -417,11 +530,21 @@ async function persistAndReply(
       transaction_id: (inserted as { id: string }).id,
     })
     if (logError) console.error(`${env.logLabel}: expense log insert failed`, logError.code)
+    lastTransactionId = (inserted as { id: string }).id
     confirmed.push({ movement, categoryName: categoryNameById.get(categoryId) ?? 'Otros' })
   }
 
   if (confirmed.length === 0) {
     return env.sendReply(message.waId, REPLY_NO_DESTINATION)
+  }
+  if (env.sendCard && lastTransactionId) {
+    let delivered = false
+    try {
+      delivered = await env.sendCard(message.waId, buildExpenseCard(confirmed, lastTransactionId))
+    } catch (error) {
+      console.error(`${env.logLabel}: card send failed`, error instanceof Error ? error.name : 'unknown')
+    }
+    if (delivered) return
   }
   return env.sendReply(message.waId, formatConfirmationReply(confirmed))
 }
@@ -626,6 +749,7 @@ export async function processInboundMessage(env: ExpenseEnv, message: ExpenseMes
     }
     // An already linked number never re-links (and never spends AI quota on the word "vincular").
     if (link) return await env.sendReply(message.waId, REPLY_LINK_ALREADY_LINKED)
+    if (message.action) return await handleButton(env, userId, message.waId, message.action)
     if (isUndoCommand(message.body ?? '')) {
       return await handleUndo(env, userId, message.waId)
     }

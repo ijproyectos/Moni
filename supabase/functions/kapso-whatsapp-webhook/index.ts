@@ -19,7 +19,7 @@
 //     The assistant reads data through an ephemeral session of the LINKED user (_shared/userScopedClient.ts).
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
-import { mayBeAssistantQuestion, processInboundMessage, type ExpenseMessage } from '../_shared/whatsappExpense.ts'
+import { mayBeAssistantQuestion, processInboundMessage, type ExpenseCard, type ExpenseMessage } from '../_shared/whatsappExpense.ts'
 import { askAssistant } from '../_shared/whatsappAssistant.ts'
 import { buildUserScopedDeps } from '../_shared/userScopedClient.ts'
 import type { Db } from '../insights-chat/tools.ts'
@@ -28,7 +28,10 @@ import {
   downloadKapsoMedia,
   kapsoMessagesUrl,
   MAX_BODY_BYTES,
+  normalizeWhatsAppNumber,
   parseKapsoPayload,
+  sendKapsoCard,
+  sendKapsoWelcome,
   verifyKapsoSignature,
 } from './lib.ts'
 
@@ -83,6 +86,19 @@ function makeSendReply(apiKey: string, phoneNumberId: string): (to: string, text
     } catch (error) {
       console.error(`${LOG}: reply send failed`, error instanceof Error ? error.name : 'unknown')
     }
+  }
+}
+
+/** Rich sends (expense card, welcome) for one conversation. Both are best-effort; see lib.ts for the fallbacks. */
+function makeRichSenders(apiKey: string, phoneNumberId: string, businessNumber: string | null) {
+  const params = { apiKey, phoneNumberId }
+  return {
+    sendCard: (to: string, card: ExpenseCard) => sendKapsoCard({ ...params, to, card }),
+    sendWelcome: async (to: string, text: string) => {
+      const outcome = await sendKapsoWelcome({ ...params, to, text, businessNumber })
+      if (!outcome.image) console.error(`${LOG}: welcome image failed`, outcome.text ? 'sent as text' : 'text failed too')
+      if (outcome.contact === false) console.error(`${LOG}: welcome contact failed`)
+    },
   }
 }
 
@@ -142,6 +158,9 @@ async function handle(req: Request): Promise<Response> {
         }
       : undefined
 
+  // Optional secret (digits only): the number shown in the welcome's contact card. Missing => no contact card.
+  const businessNumber = normalizeWhatsAppNumber(Deno.env.get('WHATSAPP_BUSINESS_NUMBER') ?? '') || null
+
   let handled = 0
   const background: Promise<void>[] = []
   let noPhone = 0
@@ -151,7 +170,7 @@ async function handle(req: Request): Promise<Response> {
       continue
     }
     if (result.kind !== 'message') continue
-    const { messageId, waId, body, phoneNumberId, kind, media } = result.message
+    const { messageId, waId, body, phoneNumberId, kind, media, action } = result.message
     const mediaKind = kind === 'audio' || kind === 'image' ? kind : null
     const isMedia = mediaKind !== null && media !== undefined
     // Paid and slow work (download + AI, or the assistant's tool loop): reserved first, answered in the background.
@@ -159,7 +178,7 @@ async function handle(req: Request): Promise<Response> {
     const { error } = await admin.from('whatsapp_inbound_messages').insert({
       wamid: messageId,
       wa_id: waId,
-      message_type: kind === 'other' ? 'unknown' : kind,
+      message_type: kind === 'other' ? 'unknown' : kind, // 'button' fits the 30-char column, no migration needed
       body,
       sent_at: new Date().toISOString(),
     })
@@ -167,13 +186,15 @@ async function handle(req: Request): Promise<Response> {
     // Slow work is paid (download + AI, assistant quota): a redelivery must not run it again, so a duplicate stops
     // here. Expense text keeps flowing on a duplicate (as before): it is cheap, and the expense log makes it
     // idempotent, so a text whose first attempt died midway still gets processed on Kapso's retry.
-    if (duplicate && isSlow) continue
+    // A button tap is not idempotent by itself (a redelivery would answer twice), so a duplicate stops here too.
+    if (duplicate && (isSlow || kind === 'button')) continue
     if (error && !duplicate) {
       console.error(`${LOG}: insert failed`, error.code)
       if (idempotencyKey) seenIdempotencyKeys.delete(idempotencyKey)
       return reply(500, { error: 'server_error' })
     }
     const message: ExpenseMessage = { waId, wamid: messageId, body }
+    if (action) message.action = { type: 'button', id: action.id }
     if (mediaKind && media) {
       message.media = {
         kind: mediaKind,
@@ -186,7 +207,14 @@ async function handle(req: Request): Promise<Response> {
       }
     }
     const work = processInboundMessage(
-      { admin, anthropicKey, assistant, sendReply: makeSendReply(kapsoApiKey, phoneNumberId), logLabel: LOG },
+      {
+        admin,
+        anthropicKey,
+        assistant,
+        sendReply: makeSendReply(kapsoApiKey, phoneNumberId),
+        ...makeRichSenders(kapsoApiKey, phoneNumberId, businessNumber),
+        logLabel: LOG,
+      },
       message,
     ).catch((e: unknown) => console.error(`${LOG}: background processing failed`, e instanceof Error ? e.name : 'unknown'))
     if (isSlow) background.push(work)

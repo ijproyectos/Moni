@@ -59,11 +59,20 @@ export interface KapsoInboundMessage {
   kind: KapsoMessageKind
   /** Present only for kind 'audio' | 'image'. Never carries the file itself, only what is needed to fetch it. */
   media?: KapsoInboundMedia
+  /** Present only for kind 'button': the quick-reply the user tapped (message.interactive.button_reply). */
+  action?: KapsoButtonAction
   /** Top-level phone_number_id of the Kapso-connected WhatsApp number; where the reply is sent from. */
   phoneNumberId: string
 }
 
-export type KapsoMessageKind = 'text' | 'audio' | 'image' | 'other'
+export type KapsoMessageKind = 'text' | 'audio' | 'image' | 'button' | 'other'
+
+export interface KapsoButtonAction {
+  type: 'button'
+  /** The reply.id Moni put on the button (e.g. "undo:<transaction id>"). */
+  id: string
+  title: string | null
+}
 
 export interface KapsoInboundMedia {
   mediaId: string
@@ -129,11 +138,26 @@ export function parseKapsoEvent(event: unknown): KapsoParseResult {
   if (message.type === 'text') {
     return { kind: 'message', message: { messageId, waId, body, kind: 'text', phoneNumberId } }
   }
+  const action = parseButtonReply(message)
+  if (action) {
+    return { kind: 'message', message: { messageId, waId, body: null, kind: 'button', action, phoneNumberId } }
+  }
   const media = parseMedia(message, kapso)
   if (media) {
     return { kind: 'message', message: { messageId, waId, body: null, kind: media.kind, media: media.media, phoneNumberId } }
   }
   return { kind: 'message', message: { messageId, waId, body: null, kind: 'other', phoneNumberId } }
+}
+
+/** message.type "interactive" + interactive.type "button_reply" + button_reply.{id,title}. list_reply is not used. */
+function parseButtonReply(message: Record<string, unknown>): KapsoButtonAction | null {
+  if (message.type !== 'interactive') return null
+  const interactive = isRecord(message.interactive) ? message.interactive : null
+  if (!interactive || interactive.type !== 'button_reply') return null
+  const reply = isRecord(interactive.button_reply) ? interactive.button_reply : null
+  const id = reply ? str(reply.id) : null
+  if (!reply || !id) return null
+  return { type: 'button', id, title: str(reply.title) }
 }
 
 /** Defensive: every field is optional on the wire, so nothing here assumes it exists. */
@@ -201,6 +225,152 @@ export function buildKapsoSendBody(toWaId: string, text: string): {
   text: { body: string }
 } {
   return { messaging_product: 'whatsapp', to: normalizeWhatsAppNumber(toWaId), type: 'text', text: { body: text } }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Rich messages: welcome image, contact card, expense card with an "undo" button. Everything is optional sugar on
+// top of plain text: each sender reports failure so the caller can fall back to the text it always sent.
+
+/** Public URL of Moni's cat (public/whatsapp/moni-gatito.png, served by the Netlify site). */
+export const MONI_CAT_IMAGE_URL = 'https://ij-moni.netlify.app/whatsapp/moni-gatito.png'
+
+/** WhatsApp Cloud API limits (verified in Kapso's docs). */
+export const KAPSO_LIMITS = {
+  imageCaption: 1024,
+  interactiveBody: 1024,
+  interactiveFooter: 60,
+  buttonTitle: 20,
+  buttonId: 256,
+  maxButtons: 3,
+} as const
+
+/** Cuts to `max` UTF-16 units without splitting a surrogate pair, marking the cut with an ellipsis. */
+export function clipText(text: string, max: number): string {
+  if (text.length <= max) return text
+  let end = max - 1
+  const last = text.charCodeAt(end - 1)
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1 // do not leave half an emoji
+  return `${text.slice(0, end)}…`
+}
+
+export function buildKapsoImageBody(toWaId: string, link: string, caption: string) {
+  return {
+    messaging_product: 'whatsapp' as const,
+    to: normalizeWhatsAppNumber(toWaId),
+    type: 'image' as const,
+    image: { link, caption: clipText(caption, KAPSO_LIMITS.imageCaption) },
+  }
+}
+
+export interface KapsoButton {
+  id: string
+  title: string
+}
+
+export interface KapsoInteractiveParams {
+  body: string
+  footer?: string
+  buttons: readonly KapsoButton[]
+  /** Public https PNG/JPEG link. Image headers on reply buttons come from the schema only (no official example). */
+  headerImageLink?: string
+}
+
+export function buildKapsoInteractiveButtonBody(toWaId: string, params: KapsoInteractiveParams) {
+  const interactive: Record<string, unknown> = { type: 'button' }
+  if (params.headerImageLink) interactive.header = { type: 'image', image: { link: params.headerImageLink } }
+  interactive.body = { text: clipText(params.body, KAPSO_LIMITS.interactiveBody) }
+  if (params.footer) interactive.footer = { text: clipText(params.footer, KAPSO_LIMITS.interactiveFooter) }
+  interactive.action = {
+    buttons: params.buttons.slice(0, KAPSO_LIMITS.maxButtons).map((button) => ({
+      type: 'reply',
+      reply: { id: button.id.slice(0, KAPSO_LIMITS.buttonId), title: clipText(button.title, KAPSO_LIMITS.buttonTitle) },
+    })),
+  }
+  return { messaging_product: 'whatsapp' as const, to: normalizeWhatsAppNumber(toWaId), type: 'interactive' as const, interactive }
+}
+
+/** A contact card for the business number; null when the number is missing or not a plausible phone number. */
+export function buildKapsoContactBody(toWaId: string, businessNumber: string | null | undefined, name = 'Moni') {
+  const digits = normalizeWhatsAppNumber(businessNumber ?? '')
+  if (digits.length < 7 || digits.length > 15) return null
+  return {
+    messaging_product: 'whatsapp' as const,
+    to: normalizeWhatsAppNumber(toWaId),
+    type: 'contacts' as const,
+    contacts: [
+      {
+        name: { formatted_name: name, first_name: name },
+        phones: [{ phone: `+${digits}`, type: 'MOBILE', wa_id: digits }],
+      },
+    ],
+  }
+}
+
+export interface KapsoSendParams {
+  apiKey: string
+  phoneNumberId: string
+}
+
+/** POSTs one message. Never throws and never logs bodies: ok=false covers non-2xx and network errors. */
+export async function postKapsoMessage(
+  params: KapsoSendParams,
+  body: unknown,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ ok: boolean; status: number }> {
+  try {
+    const response = await fetchFn(kapsoMessagesUrl(params.phoneNumberId), {
+      method: 'POST',
+      headers: { 'X-API-Key': params.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    await response.body?.cancel()
+    return { ok: response.ok, status: response.status }
+  } catch {
+    return { ok: false, status: 0 }
+  }
+}
+
+export interface KapsoCard {
+  body: string
+  footer: string
+  undoButton: KapsoButton
+}
+
+/**
+ * Expense card: interactive reply-button message with the cat as header; if that fails, once more without header;
+ * false when both fail (the caller then sends the plain text). A thrown/network error is not retried (the first
+ * attempt may have been delivered).
+ */
+export async function sendKapsoCard(
+  params: KapsoSendParams & { to: string; card: KapsoCard },
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  const base = { body: params.card.body, footer: params.card.footer, buttons: [params.card.undoButton] }
+  const first = await postKapsoMessage(
+    params,
+    buildKapsoInteractiveButtonBody(params.to, { ...base, headerImageLink: MONI_CAT_IMAGE_URL }),
+    fetchFn,
+  )
+  if (first.ok) return true
+  if (first.status === 0) return false
+  const second = await postKapsoMessage(params, buildKapsoInteractiveButtonBody(params.to, base), fetchFn)
+  return second.ok
+}
+
+/**
+ * Welcome after linking: the cat image with `text` as caption (plain text with the same content if the image fails),
+ * then the business contact card when `businessNumber` is set. Failures never throw.
+ */
+export async function sendKapsoWelcome(
+  params: KapsoSendParams & { to: string; text: string; businessNumber?: string | null },
+  fetchFn: typeof fetch = fetch,
+): Promise<{ image: boolean; text: boolean; contact: boolean | null }> {
+  const image = await postKapsoMessage(params, buildKapsoImageBody(params.to, MONI_CAT_IMAGE_URL, params.text), fetchFn)
+  let text = false
+  if (!image.ok) text = (await postKapsoMessage(params, buildKapsoSendBody(params.to, params.text), fetchFn)).ok
+  const contactBody = buildKapsoContactBody(params.to, params.businessNumber)
+  const contact = contactBody ? (await postKapsoMessage(params, contactBody, fetchFn)).ok : null
+  return { image: image.ok, text, contact }
 }
 
 // ---------------------------------------------------------------------------------------------------------

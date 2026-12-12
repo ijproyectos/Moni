@@ -1,5 +1,14 @@
+import { vi } from 'vitest'
 import {
+  buildKapsoContactBody,
+  buildKapsoImageBody,
+  buildKapsoInteractiveButtonBody,
   buildKapsoSendBody,
+  clipText,
+  KAPSO_LIMITS,
+  MONI_CAT_IMAGE_URL,
+  sendKapsoCard,
+  sendKapsoWelcome,
   computeKapsoSignature,
   downloadKapsoMedia,
   kapsoMessagesUrl,
@@ -234,5 +243,161 @@ describe('downloadKapsoMedia', () => {
       await downloadKapsoMedia(params, (async () => new Response(JSON.stringify({ url: 'http://x.test/a' }))) as unknown as typeof fetch),
     ).toEqual(failed)
     expect(await downloadKapsoMedia(params, (async () => { throw new Error('net') }) as unknown as typeof fetch)).toEqual(failed)
+  })
+})
+
+describe('button replies', () => {
+  const buttonEvent = (interactive: unknown) => textEvent({}, { type: 'interactive', text: undefined, interactive })
+
+  it('parses interactive.button_reply into a button action', () => {
+    const parsed = parseKapsoEvent(buttonEvent({ type: 'button_reply', button_reply: { id: 'undo:abc', title: 'Deshacer' } }))
+    expect(parsed).toEqual({
+      kind: 'message',
+      message: {
+        messageId: 'wamid.ABC',
+        waId: '16315551181',
+        body: null,
+        kind: 'button',
+        action: { type: 'button', id: 'undo:abc', title: 'Deshacer' },
+        phoneNumberId: '1514110878447723',
+      },
+    })
+  })
+
+  it('treats list replies and malformed interactives as "other"', () => {
+    expect(parseKapsoEvent(buttonEvent({ type: 'list_reply', list_reply: { id: 'x' } }))).toMatchObject({ message: { kind: 'other' } })
+    expect(parseKapsoEvent(buttonEvent({ type: 'button_reply', button_reply: { title: 'sin id' } }))).toMatchObject({ message: { kind: 'other' } })
+    expect(parseKapsoEvent(buttonEvent('junk'))).toMatchObject({ message: { kind: 'other' } })
+  })
+})
+
+describe('rich message bodies', () => {
+  it('builds the image body and clips the caption to 1024', () => {
+    expect(buildKapsoImageBody('+54 9 11 5555-6666', MONI_CAT_IMAGE_URL, 'hola')).toEqual({
+      messaging_product: 'whatsapp',
+      to: '5491155556666',
+      type: 'image',
+      image: { link: 'https://ij-moni.netlify.app/whatsapp/moni-gatito.png', caption: 'hola' },
+    })
+    expect(buildKapsoImageBody('1', MONI_CAT_IMAGE_URL, 'a'.repeat(2000)).image.caption).toHaveLength(1024)
+  })
+
+  it('builds the interactive body with and without header', () => {
+    const params = { body: 'Cargué $2.500', footer: 'Moni', buttons: [{ id: 'undo:1', title: 'Deshacer' }] }
+    const reply = { type: 'reply', reply: { id: 'undo:1', title: 'Deshacer' } }
+    expect(buildKapsoInteractiveButtonBody('5491155556666', { ...params, headerImageLink: 'https://x/y.png' })).toEqual({
+      messaging_product: 'whatsapp',
+      to: '5491155556666',
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        header: { type: 'image', image: { link: 'https://x/y.png' } },
+        body: { text: 'Cargué $2.500' },
+        footer: { text: 'Moni' },
+        action: { buttons: [reply] },
+      },
+    })
+    const noHeader = buildKapsoInteractiveButtonBody('5491155556666', params)
+    expect(noHeader.interactive).not.toHaveProperty('header')
+    expect(noHeader.interactive.action).toEqual({ buttons: [reply] })
+  })
+
+  it('clips body, footer, title and id, and allows at most 3 buttons', () => {
+    const body = buildKapsoInteractiveButtonBody('1', {
+      body: 'b'.repeat(1500),
+      footer: 'f'.repeat(100),
+      buttons: [1, 2, 3, 4].map((n) => ({ id: `${n}`.repeat(300), title: 't'.repeat(40) })),
+    })
+    const interactive = body.interactive as {
+      body: { text: string }
+      footer: { text: string }
+      action: { buttons: Array<{ reply: { id: string; title: string } }> }
+    }
+    expect(interactive.body.text).toHaveLength(KAPSO_LIMITS.interactiveBody)
+    expect(interactive.footer.text).toHaveLength(KAPSO_LIMITS.interactiveFooter)
+    expect(interactive.action.buttons).toHaveLength(3)
+    expect(interactive.action.buttons[0].reply.id).toHaveLength(256)
+    expect(interactive.action.buttons[0].reply.title).toHaveLength(20)
+  })
+
+  it('clipText does not split a surrogate pair', () => {
+    expect(clipText('ab', 5)).toBe('ab')
+    const clipped = clipText('aaa🐱bbb', 5) // cut would land inside the cat
+    expect(clipped).toBe('aaa…')
+    expect(clipped.length).toBeLessThanOrEqual(5)
+  })
+
+  it('builds the contact card, or null without a plausible number', () => {
+    expect(buildKapsoContactBody('5491155556666', '+1 (201) 409-3990')).toEqual({
+      messaging_product: 'whatsapp',
+      to: '5491155556666',
+      type: 'contacts',
+      contacts: [
+        { name: { formatted_name: 'Moni', first_name: 'Moni' }, phones: [{ phone: '+12014093990', type: 'MOBILE', wa_id: '12014093990' }] },
+      ],
+    })
+    expect(buildKapsoContactBody('1', undefined)).toBeNull()
+    expect(buildKapsoContactBody('1', '')).toBeNull()
+    expect(buildKapsoContactBody('1', '123')).toBeNull()
+  })
+})
+
+describe('rich senders', () => {
+  const params = { apiKey: 'k', phoneNumberId: 'pn1', to: '5491155556666' }
+  /** Answers each POST with the next status; records the bodies sent. */
+  function fakeFetch(statuses: Array<number | 'throw'>) {
+    const bodies: Array<Record<string, unknown>> = []
+    const fn = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)))
+      const status = statuses.shift() ?? 200
+      if (status === 'throw') throw new Error('network')
+      return new Response('{}', { status })
+    })
+    return { fn: fn as unknown as typeof fetch, bodies }
+  }
+  const card = { body: 'Cargué $2.500', footer: 'Moni', undoButton: { id: 'undo:1', title: 'Deshacer' } }
+
+  it('card: one interactive message with the cat header when it works', async () => {
+    const { fn, bodies } = fakeFetch([200])
+    expect(await sendKapsoCard({ ...params, card }, fn)).toBe(true)
+    expect(bodies).toHaveLength(1)
+    expect((bodies[0].interactive as { header: unknown }).header).toEqual({ type: 'image', image: { link: MONI_CAT_IMAGE_URL } })
+  })
+
+  it('card: retries once without header after a 422', async () => {
+    const { fn, bodies } = fakeFetch([422, 200])
+    expect(await sendKapsoCard({ ...params, card }, fn)).toBe(true)
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1].type).toBe('interactive')
+    expect(bodies[1].interactive).not.toHaveProperty('header')
+  })
+
+  it('card: false (caller sends text) when both attempts fail, and no retry after a network error', async () => {
+    expect(await sendKapsoCard({ ...params, card }, fakeFetch([422, 500]).fn)).toBe(false)
+    const network = fakeFetch(['throw'])
+    expect(await sendKapsoCard({ ...params, card }, network.fn)).toBe(false)
+    expect(network.bodies).toHaveLength(1)
+  })
+
+  it('welcome: image then contact', async () => {
+    const { fn, bodies } = fakeFetch([200, 200])
+    const outcome = await sendKapsoWelcome({ ...params, text: 'Hola', businessNumber: '12014093990' }, fn)
+    expect(outcome).toEqual({ image: true, text: false, contact: true })
+    expect(bodies.map((b) => b.type)).toEqual(['image', 'contacts'])
+  })
+
+  it('welcome: failed image falls back to text with the same content', async () => {
+    const { fn, bodies } = fakeFetch([422, 200, 200])
+    const outcome = await sendKapsoWelcome({ ...params, text: 'Hola', businessNumber: '12014093990' }, fn)
+    expect(outcome).toEqual({ image: false, text: true, contact: true })
+    expect(bodies.map((b) => b.type)).toEqual(['image', 'text', 'contacts'])
+    expect(bodies[1].text).toEqual({ body: 'Hola' })
+  })
+
+  it('welcome: skips the contact without the business number, no error', async () => {
+    const { fn, bodies } = fakeFetch([200])
+    const outcome = await sendKapsoWelcome({ ...params, text: 'Hola' }, fn)
+    expect(outcome).toEqual({ image: true, text: false, contact: null })
+    expect(bodies).toHaveLength(1)
   })
 })
