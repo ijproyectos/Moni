@@ -5,6 +5,8 @@ import type { AccountKind } from '@/shared/lib/database.types'
 
 export type SubscriptionStatus = 'active' | 'paused' | 'cancelled'
 export type SubscriptionPeriod = 'monthly' | 'yearly'
+/** Currency the service bills in. `amountCents` is always the ARS equivalent (the latest known one). */
+export type SubscriptionCurrency = 'ARS' | 'USD'
 /**
  * posted: the expense exists | not_charged: the person said it was not charged | linked: replaced by an
  * expense the person had typed | failed: could not be registered (account or category unavailable).
@@ -16,7 +18,11 @@ export interface Subscription {
   serviceId: string
   name: string
   plan: string | null
+  /** Always ARS: for a dollar subscription, the equivalent at the latest rate it was charged or saved with. */
   amountCents: Cents
+  currency: SubscriptionCurrency
+  /** The real price in US$ (cents of a dollar); null for a peso subscription. */
+  usdAmountCents: Cents | null
   period: SubscriptionPeriod
   nextChargeOn: IsoDate
   accountId: string
@@ -38,7 +44,13 @@ export interface SubscriptionCharge {
   id: string
   subscriptionId: string
   dueOn: IsoDate
+  /** Pesos actually registered. */
   amountCents: Cents
+  /** US$ cents of a charge billed in dollars (null for a peso one) and the ARS-per-USD rate it was converted at. */
+  originalUsdCents: Cents | null
+  fxRate: number | null
+  /** The rate of the charge day was not available: the latest earlier one was used (shown with "≈"). */
+  fxEstimated: boolean
   status: ChargeStatus
   /** Voided from Actividad: shown as not charged. */
   voidedElsewhere: boolean
@@ -68,6 +80,8 @@ const rawSchema = z.object({
       name: z.string(),
       plan: z.string().nullable(),
       amount: money,
+      currency: z.enum(['ARS', 'USD']).nullish(),
+      usd_amount: money.nullish(),
       period: z.enum(['monthly', 'yearly']),
       next_charge_on: z.string(),
       account_id: z.string(),
@@ -84,6 +98,9 @@ const rawSchema = z.object({
       subscription_id: z.string(),
       due_on: z.string(),
       amount: money,
+      original_amount: money.nullish(),
+      fx_rate: z.union([z.number(), z.string()]).nullish(),
+      fx_estimated: z.boolean().nullish(),
       status: z.enum(['posted', 'not_charged', 'linked', 'failed']),
       voided_elsewhere: z.boolean().nullable(),
       failure_reason: z.string().nullable(),
@@ -113,6 +130,8 @@ export function parseSubscriptionOverview(raw: unknown): SubscriptionOverview {
       name: s.name,
       plan: s.plan,
       amountCents: s.amount,
+      currency: s.currency ?? 'ARS',
+      usdAmountCents: s.currency === 'USD' ? (s.usd_amount ?? null) : null,
       period: s.period,
       nextChargeOn: s.next_charge_on,
       accountId: s.account_id,
@@ -127,6 +146,9 @@ export function parseSubscriptionOverview(raw: unknown): SubscriptionOverview {
       subscriptionId: c.subscription_id,
       dueOn: c.due_on,
       amountCents: c.amount,
+      originalUsdCents: c.original_amount ?? null,
+      fxRate: c.original_amount != null && c.fx_rate != null ? Number(c.fx_rate) : null,
+      fxEstimated: c.fx_estimated ?? false,
       status: c.status,
       voidedElsewhere: c.voided_elsewhere ?? false,
       failureReason: c.failure_reason,
@@ -143,6 +165,46 @@ export function parseSubscriptionOverview(raw: unknown): SubscriptionOverview {
         : null,
     })),
   }
+}
+
+const wholeFormat = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+const decimalFormat = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** Whole numbers without decimals, anything else with exactly two. */
+const formatPlain = (value: number) =>
+  Math.round(value * 100) % 100 === 0 ? wholeFormat.format(value) : decimalFormat.format(value)
+
+/** "US$ 20" or "US$ 20,50": the symbol says the currency, the number is never converted. */
+export function formatUsdCents(cents: Cents): string {
+  return `US$ ${formatPlain(cents / 100)}`
+}
+
+/** "$1.350" (up to two decimals): the ARS-per-USD rate. */
+export function formatFxRate(rate: number): string {
+  return `$${formatPlain(rate)}`
+}
+
+/** True when the subscription is billed in dollars and has its dollar amount. */
+export function isUsdSubscription(s: Pick<Subscription, 'currency' | 'usdAmountCents'>): boolean {
+  return s.currency === 'USD' && s.usdAmountCents !== null
+}
+
+/**
+ * Price increase of a subscription between its last two effective charges, measured in the currency it bills
+ * in: dollars for a USD subscription (so the dollar moving never counts as a rise), pesos otherwise. Two charges of
+ * different currencies are not comparable (null).
+ */
+export function chargeIncrease(
+  before: Pick<SubscriptionCharge, 'amountCents' | 'originalUsdCents'>,
+  last: Pick<SubscriptionCharge, 'amountCents' | 'originalUsdCents'>,
+): { percent: number; usd: boolean; fromCents: Cents; toCents: Cents } | null {
+  const beforeUsd = before.originalUsdCents ?? null
+  const lastUsd = last.originalUsdCents ?? null
+  if ((beforeUsd === null) !== (lastUsd === null)) return null
+  const usd = beforeUsd !== null && lastUsd !== null
+  const from = usd ? beforeUsd : before.amountCents
+  const to = usd ? lastUsd : last.amountCents
+  if (from <= 0 || to <= from) return null
+  return { percent: Math.round(((to - from) / from) * 100), usd, fromCents: from, toCents: to }
 }
 
 export function withStatus(

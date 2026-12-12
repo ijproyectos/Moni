@@ -27,6 +27,8 @@ import {
 import {
   antSubscriptions,
   monthlyAmountCents,
+  formatUsdCents,
+  isUsdSubscription,
   monthlyEstimateCents,
   needsAttention,
   remindersFor,
@@ -172,7 +174,7 @@ export function SubscriptionsPanel({ onAdd }: { onAdd: () => void }) {
           {formatMoney(yearlyEstimateCents(subscriptions))} al año
         </p>
         <p className="mt-1 text-[13px] text-text-muted-on-dark">
-          Estimado en pesos, según lo que cargaste.
+          Estimado en pesos, según lo que cargaste (las de dólares, al último dólar tarjeta).
         </p>
         {ants.length > 0 && (
           <p className="mt-2 text-[13px] text-text-muted-on-dark">
@@ -414,7 +416,14 @@ function SubscriptionRow({
           </span>
         </span>
         <span className="text-right">
-          <span className="block text-[18px] font-extrabold">{formatMoney(s.amountCents)}</span>
+          <span className="block text-[18px] font-extrabold">
+            {isUsdSubscription(s) && s.usdAmountCents !== null
+              ? formatUsdCents(s.usdAmountCents)
+              : formatMoney(s.amountCents)}
+          </span>
+          {isUsdSubscription(s) && (
+            <span className="block text-[13px] text-text-muted">≈ {formatMoney(s.amountCents)}</span>
+          )}
           <span className="block text-[14px] text-text-muted">
             {s.period === 'yearly' ? 'por año' : 'por mes'}
           </span>

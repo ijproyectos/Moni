@@ -95,6 +95,25 @@ describe('subscriptionInsights', () => {
   })
 })
 
+describe('subscriptionInsights in dollars', () => {
+  const usd = (dueOn: string, amountCents: number, originalUsdCents: number) =>
+    charge(dueOn, amountCents, { originalUsdCents })
+
+  it('does not flag a peso rise that comes only from the dollar', () => {
+    expect(
+      subscriptionInsights([sub()], [usd('2026-10-05', 27_000_00, 20_00), usd('2026-11-05', 29_700_00, 20_00)]),
+    ).toEqual([])
+  })
+
+  it('flags a real dollar price rise, measured in dollars', () => {
+    const [i] = subscriptionInsights(
+      [sub()],
+      [usd('2026-10-05', 27_000_00, 20_00), usd('2026-11-05', 33_000_00, 22_00)],
+    )
+    expect(i).toMatchObject({ percent: 10, fromCents: 20_00, toCents: 22_00, usd: true })
+  })
+})
+
 const slice = (categoryId: string, amountCents: number): CategorySlice => ({
   categoryId,
   name: categoryId,

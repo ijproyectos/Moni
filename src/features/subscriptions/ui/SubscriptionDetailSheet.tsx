@@ -8,7 +8,13 @@ import { SectionLabel } from '@/shared/ui/kit'
 import { useToast } from '@/shared/ui/toastContext'
 import { useFormatMoney } from '@/shared/ui/useFormatMoney'
 import { useSetSubscriptionStatus } from '../api/useSubscriptions'
-import { chargesOf, type Subscription, type SubscriptionCharge } from '../domain/subscription'
+import {
+  chargesOf,
+  formatUsdCents,
+  isUsdSubscription,
+  type Subscription,
+  type SubscriptionCharge,
+} from '../domain/subscription'
 import { ChargeRow } from './ChargeRow'
 import { ServiceLogo } from './ServiceLogo'
 
@@ -62,8 +68,15 @@ export function SubscriptionDetailSheet({
           <ServiceLogo serviceId={s.serviceId} size="lg" />
           <span className="min-w-0 flex-1">
             <span className="block font-display text-[26px] font-extrabold leading-8">
-              {formatMoney(s.amountCents)}
+              {isUsdSubscription(s) && s.usdAmountCents !== null
+                ? formatUsdCents(s.usdAmountCents)
+                : formatMoney(s.amountCents)}
             </span>
+            {isUsdSubscription(s) && (
+              <span className="block text-[15px] leading-5 text-text-muted">
+                ≈ {formatMoney(s.amountCents)} al último dólar tarjeta
+              </span>
+            )}
             <span className="block text-[15px] leading-5 text-text-muted">
               {s.period === 'yearly' ? 'por año' : 'por mes'}
               {s.plan ? ` · ${s.plan}` : ''} · {s.accountName}

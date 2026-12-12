@@ -4,6 +4,7 @@ import { assertOnline } from '@/shared/lib/offline'
 import { getSupabase } from '@/shared/lib/supabase'
 import {
   parseSubscriptionOverview,
+  type SubscriptionCurrency,
   type SubscriptionOverview,
   type SubscriptionPeriod,
   type SubscriptionStatus,
@@ -11,11 +12,21 @@ import {
 
 const toNumeric = (cents: Cents) => Number(fromCents(cents))
 
+const usdParam = (input: SubscriptionInput) =>
+  input.currency === 'USD' && input.usdAmountCents !== null ? toNumeric(input.usdAmountCents) : null
+
 export interface SubscriptionInput {
   serviceId: string
   name: string
   plan: string | null
+  /**
+   * ARS amount. For a dollar subscription it is the client's estimate at today's dólar tarjeta: the server
+   * recomputes it from its own stored rate and only falls back to this one when it has none yet.
+   */
   amountCents: Cents
+  currency: SubscriptionCurrency
+  /** US$ cents; required when currency is 'USD', null otherwise. */
+  usdAmountCents: Cents | null
   period: SubscriptionPeriod
   nextChargeOn: IsoDate
   accountId: string
@@ -53,6 +64,8 @@ export async function createSubscription(
     p_category: input.categoryId,
     p_remind: input.remind,
     p_request_key: requestKey,
+    p_currency: input.currency,
+    p_usd_amount: usdParam(input),
   })
   if (error) throw error
   return data
@@ -69,6 +82,8 @@ export async function updateSubscription(id: string, input: SubscriptionInput): 
     p_account: input.accountId,
     p_category: input.categoryId,
     p_remind: input.remind,
+    p_currency: input.currency,
+    p_usd_amount: usdParam(input),
   })
   if (error) throw error
 }

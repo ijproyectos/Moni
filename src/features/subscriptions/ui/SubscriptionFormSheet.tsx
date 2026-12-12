@@ -31,7 +31,12 @@ import {
   mayNeedDollarRate,
   resolveReferencePrice,
 } from '../domain/referencePriceTable'
-import type { Subscription, SubscriptionPeriod } from '../domain/subscription'
+import {
+  formatUsdCents,
+  type Subscription,
+  type SubscriptionCurrency,
+  type SubscriptionPeriod,
+} from '../domain/subscription'
 import { ServiceLogo } from './ServiceLogo'
 
 const fieldClass =
@@ -43,10 +48,12 @@ type Target =
   | { kind: 'edit'; subscription: Subscription }
 
 /**
- * Screen 075 — Nueva suscripción / Editar. Everything is saved in pesos (ARS). For services with a verified
- * reference price (owner-maintained table, bundled prices as fallback), the amount is prefilled until the
- * person edits it: ARS prices as is, USD prices × dólar tarjeta. The saved amount never follows the dollar
- * afterwards. Edits apply to the next charges.
+ * Screen 075 — Nueva suscripción / Editar. A subscription is billed in pesos (ARS, fixed amount) or in dollars
+ * (USD): a dollar one keeps its US$ price and each charge converts it to pesos at that day's dólar tarjeta, so
+ * the real price (in US$) can be told apart from the dollar moving. For services with a verified reference price
+ * (owner-maintained table, bundled prices as fallback), the amount is prefilled until the person edits it: ARS
+ * prices as is; USD prices as is in dollar mode, or × dólar tarjeta in peso mode. Edits (currency included) apply
+ * to the next charges.
  */
 export function SubscriptionFormSheet({
   target,
@@ -87,7 +94,11 @@ export function SubscriptionFormSheet({
     target.kind === 'custom' ? target.name : (editing?.name ?? service?.name ?? ''),
   )
   const [plan, setPlan] = useState(editing?.plan ?? '')
+  const [currency, setCurrency] = useState<SubscriptionCurrency>(editing?.currency ?? 'ARS')
   const [text, setText] = useState(editing ? formatAmountInput(editing.amountCents) : '')
+  const [usdText, setUsdText] = useState(
+    editing?.usdAmountCents != null ? formatAmountInput(editing.usdAmountCents) : '',
+  )
   const [period, setPeriod] = useState<SubscriptionPeriod>(editing?.period ?? 'monthly')
   const [nextOn, setNextOn] = useState(editing?.nextChargeOn ?? today)
   const [accountId, setAccountId] = useState(editing?.accountId ?? '')
@@ -99,14 +110,22 @@ export function SubscriptionFormSheet({
 
   const pricesQuery = useReferencePrices(!editing)
   const priceRows = pricesQuery.data
-  const rateQuery = useDollarCardRate(!editing && mayNeedDollarRate(priceRows, serviceId))
+  const isUsd = currency === 'USD'
+  const rateQuery = useDollarCardRate(isUsd || (!editing && mayNeedDollarRate(priceRows, serviceId)))
   const rate = rateQuery.data
   const hint = editing ? undefined : resolveReferencePrice(priceRows, serviceId, plan, period)
   let suggestedCents: number | null = null
   if (hint?.currency === 'ARS') suggestedCents = Math.round(hint.amount * 100)
   else if (hint && rate) suggestedCents = usdToArsCents(hint.amount, rate.sell)
-  const showSuggestion = !amountTouched && suggestedCents !== null
-  const amountText = showSuggestion && suggestedCents !== null ? formatAmountInput(suggestedCents) : text
+  // Dollar mode: a USD reference price goes in as is (no conversion); a peso one is not a dollar price.
+  const suggestedUsdCents = hint?.currency === 'USD' ? Math.round(hint.amount * 100) : null
+  const showSuggestion = !amountTouched && (isUsd ? suggestedUsdCents !== null : suggestedCents !== null)
+  const amountText =
+    showSuggestion && suggestedCents !== null && !isUsd ? formatAmountInput(suggestedCents) : text
+  const usdAmountText =
+    showSuggestion && suggestedUsdCents !== null && isUsd
+      ? formatAmountInput(suggestedUsdCents)
+      : usdText
 
   // Defaults once the lists arrive: the default (or first) account, and a category that suits the kind of service.
   const effectiveAccountId = pickDefaultAccountId({
@@ -120,10 +139,18 @@ export function SubscriptionFormSheet({
   }, [service, expenseCategories])
   const effectiveCategoryId = categoryId || hintedCategory || ''
 
-  const amountCents = parseAmountInput(amountText) ?? 0
+  const usdAmountCents = parseAmountInput(usdAmountText) ?? 0
+  // Dollar mode: pesos shown and sent are today's equivalent (the server recomputes it from its own stored rate;
+  // this one is only its fallback). With no rate at all an edit keeps the current peso estimate.
+  const estimatedCents = isUsd
+    ? usdAmountCents > 0 && rate
+      ? usdToArsCents(usdAmountCents / 100, rate.sell)
+      : (editing?.amountCents ?? 0)
+    : (parseAmountInput(amountText) ?? 0)
+  const amountCents = estimatedCents
   const valid =
     name.trim().length > 0 &&
-    amountCents > 0 &&
+    (isUsd ? usdAmountCents > 0 : amountCents > 0) &&
     isIsoDate(nextOn) &&
     nextOn >= today &&
     effectiveAccountId !== '' &&
@@ -138,6 +165,8 @@ export function SubscriptionFormSheet({
       name: name.trim(),
       plan: plan.trim() || null,
       amountCents,
+      currency,
+      usdAmountCents: isUsd ? usdAmountCents : null,
       period,
       nextChargeOn: nextOn,
       accountId: effectiveAccountId,
@@ -209,24 +238,71 @@ export function SubscriptionFormSheet({
           )}
         </div>
 
+        <SegmentedControl
+          label="Moneda"
+          value={currency}
+          onChange={setCurrency}
+          options={[
+            { value: 'ARS', label: 'Pesos' },
+            { value: 'USD', label: 'Dólares' },
+          ]}
+        />
+
         <div>
-          <SectionLabel>Cuánto pagás en pesos</SectionLabel>
+          <SectionLabel>{isUsd ? 'Cuánto pagás en dólares' : 'Cuánto pagás en pesos'}</SectionLabel>
           <div className="flex items-end gap-2">
-            <AmountInput
-              aria-label="Monto en pesos"
-              prefix="$"
-              value={amountText}
-              onChange={(e) => {
-                setAmountTouched(true)
-                setText(e.target.value)
-              }}
-              className="min-w-0 flex-1"
-            />
+            {isUsd ? (
+              <AmountInput
+                aria-label="Monto en US$"
+                prefix="US$"
+                value={usdAmountText}
+                onChange={(e) => {
+                  setAmountTouched(true)
+                  setUsdText(e.target.value)
+                }}
+                className="min-w-0 flex-1"
+              />
+            ) : (
+              <AmountInput
+                aria-label="Monto en pesos"
+                prefix="$"
+                value={amountText}
+                onChange={(e) => {
+                  setAmountTouched(true)
+                  setText(e.target.value)
+                }}
+                className="min-w-0 flex-1"
+              />
+            )}
             <span className="pb-3 text-[15px] text-text-muted">
               {period === 'monthly' ? 'por mes' : 'por año'}
             </span>
           </div>
-          {showSuggestion && hint?.currency === 'ARS' ? (
+          {isUsd ? (
+            <div className="mt-1 flex flex-col gap-1 text-[14px] leading-5 text-text-muted">
+              {usdAmountCents > 0 && rate ? (
+                <p aria-live="polite">
+                  Equivale a ≈ {formatArs(estimatedCents)} hoy (dólar tarjeta{' '}
+                  {formatArs(Math.round(rate.sell * 100))}, {formatRateDate(rate.updatedAt)}).
+                  {(rateQuery.isError || rateQuery.fetchStatus === 'paused') &&
+                    ' No pudimos actualizar la cotización.'}
+                </p>
+              ) : usdAmountCents > 0 ? (
+                <p>No pudimos traer la cotización de hoy. Igual podés guardarla.</p>
+              ) : null}
+              {showSuggestion && hint?.currency === 'USD' && (
+                <p>
+                  Precio de referencia, puede variar: {formatUsdCents(suggestedUsdCents ?? 0)} al{' '}
+                  {formatIsoDate(hint.checkedOn)}. Podés cambiarlo.
+                </p>
+              )}
+              <p>
+                Cada cobro se pasa a pesos al dólar tarjeta de ese día y Moni guarda los dólares:
+                así ves si el servicio subió de verdad. Sin impuestos: ajustalo a lo que te cobra
+                tu banco.
+              </p>
+            </div>
+          ) : showSuggestion && hint?.currency === 'ARS' ? (
             <p className="mt-1 text-[14px] leading-5 text-text-muted">
               Precio de referencia al {formatIsoDate(hint.checkedOn)}
               {hint.taxIncluded === true
@@ -243,8 +319,9 @@ export function SubscriptionFormSheet({
               {formatRateDate(rate.updatedAt)}).
               {(rateQuery.isError || rateQuery.fetchStatus === 'paused') &&
                 ` Cotización del ${formatRateDate(rate.updatedAt)} (no pudimos actualizarla).`}{' '}
-              Sin impuestos: ajustalo a lo que te cobra tu banco. El monto queda fijo en pesos y no
-              sigue al dólar. Precio en dólares al {formatIsoDate(hint.checkedOn)}.
+              Sin impuestos: ajustalo a lo que te cobra tu banco. En pesos el monto queda fijo; si
+              querés que siga al dólar, elegí «Dólares». Precio en dólares al{' '}
+              {formatIsoDate(hint.checkedOn)}.
             </p>
           ) : (
             <p className="mt-1 text-[14px] leading-5 text-text-muted">

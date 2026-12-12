@@ -7,6 +7,7 @@ import { AmountDisplay } from '@/shared/ui/AmountDisplay'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { useInsights } from '../api/useInsights'
+import { formatUsdCents } from '@/features/subscriptions/domain/subscription'
 import type { Insight, InsightKind } from '../domain/insights'
 
 const LOOK: Record<InsightKind, { icon: LucideIcon; tile: string; kicker: string; label: string; to: string }> = {
@@ -54,7 +55,9 @@ function Body({ insight }: { insight: Insight }) {
             {insight.name} subió {insight.percent}%
           </p>
           <p className="text-[13px] text-text-muted">
-            Pasó de <AmountDisplay cents={insight.fromCents} /> a <AmountDisplay cents={insight.toCents} />{' '}
+            Pasó de{' '}
+            {insight.usd ? formatUsdCents(insight.fromCents) : <AmountDisplay cents={insight.fromCents} />} a{' '}
+            {insight.usd ? formatUsdCents(insight.toCents) : <AmountDisplay cents={insight.toCents} />}{' '}
             {insight.period === 'yearly' ? 'por año' : 'por mes'}.
           </p>
         </>

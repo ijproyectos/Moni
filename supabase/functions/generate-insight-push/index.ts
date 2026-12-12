@@ -226,7 +226,7 @@ async function fetchCandidateInput(admin: ServiceClient, userId: string, today: 
     if (subscriptions.length > 0) {
       const { data, error } = await admin
         .from('subscription_charges')
-        .select('subscription_id, due_on, amount')
+        .select('subscription_id, due_on, amount, original_amount')
         .eq('owner_id', userId)
         .eq('status', 'posted')
         .in(
@@ -312,7 +312,7 @@ async function fetchWeeklyInput(admin: ServiceClient, userId: string, today: str
     if (subscriptions.length > 0) {
       const { data, error } = await admin
         .from('subscription_charges')
-        .select('subscription_id, due_on, amount')
+        .select('subscription_id, due_on, amount, original_amount')
         .eq('owner_id', userId)
         .eq('status', 'posted')
         .in(

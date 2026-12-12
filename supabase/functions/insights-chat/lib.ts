@@ -320,7 +320,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'get_subscriptions',
     description:
-      'The user\'s subscriptions (Netflix, Spotify...) that are active or paused: amount, period, next charge, and the monthly equivalent of the active ones.',
+      'The user\'s subscriptions (Netflix, Spotify...) that are active or paused: amount (ARS; for a subscription billed in dollars currency=USD and usd_amount is the real price, amount its latest peso equivalent), period, next charge, and the monthly equivalent of the active ones.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -1103,6 +1103,7 @@ export function summarizeSubscriptions(rows: unknown) {
       name: cleanText(r.name),
       ...(cleanText(r.plan) !== '' ? { plan: cleanText(r.plan) } : {}),
       amount: money(amount),
+      ...(r.currency === 'USD' ? { currency: 'USD', usd_amount: money(toNumber(r.usd_amount)) } : {}),
       period: r.period === 'yearly' ? 'yearly' : 'monthly',
       next_charge_on: String(r.next_charge_on ?? '').slice(0, 10),
       status: active ? 'active' : 'paused',

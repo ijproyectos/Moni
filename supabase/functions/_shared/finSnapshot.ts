@@ -501,6 +501,9 @@ export interface SubscriptionChargeRow {
   subscription_id: string
   due_on: string
   amount: Pesos
+  /** Dollars of a charge billed in USD (null/absent for a peso subscription). When both consecutive charges carry
+   *  it, the comparison is made in dollars, so the dollar moving never shows up as a price increase. */
+  original_amount?: number | null
   /** Caller passes only posted, non-voided charges (same convention as `src/features/subscriptions/domain/
    *  subscription.ts`'s `isCountedCharge`: `status === 'posted' && !voidedElsewhere`). */
 }
@@ -514,6 +517,9 @@ export interface SubscriptionIncrease {
   period: 'monthly' | 'yearly'
   /** `toPesos - fromPesos`, converted to a monthly figure when the subscription is yearly. */
   monthlyExtraCostPesos: Pesos
+  /** Present only when the increase was measured in dollars (the service raised its USD price). */
+  fromUsd?: number
+  toUsd?: number
 }
 
 /** Ported from `insights.ts`'s `subscriptionInsights`: active subscriptions whose last posted charge costs
@@ -530,7 +536,29 @@ export function detectSubscriptionIncreases(
       .sort((a, b) => (a.due_on < b.due_on ? -1 : 1))
     const last = posted[posted.length - 1]
     const before = posted[posted.length - 2]
-    if (!last || !before || before.amount <= 0 || last.amount <= before.amount) continue
+    if (!last || !before) continue
+    const lastUsd = last.original_amount ?? null
+    const beforeUsd = before.original_amount ?? null
+    if ((lastUsd === null) !== (beforeUsd === null)) continue // currency changed between charges: not comparable
+    if (lastUsd !== null && beforeUsd !== null) {
+      // Billed in dollars: compare the dollars. The extra cost in pesos uses the rate of the latest charge.
+      if (beforeUsd <= 0 || lastUsd <= beforeUsd || last.amount <= 0) continue
+      const extraUsd = round2(lastUsd - beforeUsd)
+      const extraPesos = round2(extraUsd * (last.amount / lastUsd))
+      out.push({
+        subscriptionId: sub.id,
+        name: sub.name,
+        percent: Math.round((extraUsd / beforeUsd) * 100),
+        fromPesos: round2(before.amount),
+        toPesos: round2(last.amount),
+        period: sub.period,
+        monthlyExtraCostPesos: sub.period === 'yearly' ? round2(extraPesos / 12) : extraPesos,
+        fromUsd: round2(beforeUsd),
+        toUsd: round2(lastUsd),
+      })
+      continue
+    }
+    if (before.amount <= 0 || last.amount <= before.amount) continue
     const extra = round2(last.amount - before.amount)
     out.push({
       subscriptionId: sub.id,

@@ -40,6 +40,8 @@ const sub = (over: Partial<Subscription> = {}): Subscription => ({
   name: 'Streaming',
   plan: null,
   amountCents: 10_000_00,
+  currency: 'ARS',
+  usdAmountCents: null,
   period: 'monthly',
   nextChargeOn: '2026-11-20',
   accountId: 'bank',

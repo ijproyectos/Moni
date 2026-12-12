@@ -164,6 +164,14 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/refresh-subscription-prices/index.ts"
 
+# verify_jwt is OFF on purpose, same reason as refresh-subscription-prices (pg_cron / curl, never a Supabase user), with
+# its OWN secret: the `x-moni-dollar-rate-secret` header is checked against DOLLAR_RATE_CRON_SECRET /
+# DOLLAR_RATE_ADMIN_SECRET. See refresh-dollar-card-rate/index.ts and docs/SUSCRIPCIONES_USD.md.
+[functions.refresh-dollar-card-rate]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/refresh-dollar-card-rate/index.ts"
+
 # verify_jwt is OFF on purpose: the iOS Shortcuts automation that sends Apple Pay purchases has no Supabase session. The
 # request is authenticated by the per-user `x-moni-wallet-token` header; only its sha256 reaches the service-role RPC
 # public.ingest_wallet_transaction(). See supabase/functions/wallet-ingest/index.ts.

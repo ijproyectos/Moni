@@ -5,6 +5,8 @@ import { Button } from '@/shared/ui/Button'
 import { cn } from '@/shared/ui/cn'
 import { useFormatMoney } from '@/shared/ui/useFormatMoney'
 import {
+  formatFxRate,
+  formatUsdCents,
   isEffectiveCharge,
   type Subscription,
   type SubscriptionCharge,
@@ -14,6 +16,7 @@ import { ServiceLogo } from './ServiceLogo'
 const FAILURES: Record<string, string> = {
   account_unavailable: 'No se registró: la cuenta ya no está disponible.',
   category_unavailable: 'No se registró: la categoría ya no está disponible.',
+  fx_unavailable: 'Todavía no hay cotización del dólar para este cobro. Moni lo reintenta solo.',
 }
 
 /** Past charges the person can still say "no se cobró" about. */
@@ -79,6 +82,18 @@ export function ChargeRow({
           >
             {formatMoney(charge.amountCents)}
           </span>
+          {charge.originalUsdCents !== null && (
+            <span className="block text-[13px] text-text-muted">
+              {formatUsdCents(charge.originalUsdCents)}
+              {charge.fxRate !== null && (
+                <>
+                  {' · dólar '}
+                  {charge.fxEstimated ? '≈ ' : ''}
+                  {formatFxRate(charge.fxRate)}
+                </>
+              )}
+            </span>
+          )}
           <span className="block text-[13px] text-text-muted">{status}</span>
         </span>
       </div>

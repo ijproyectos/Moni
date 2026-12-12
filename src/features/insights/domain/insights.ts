@@ -1,5 +1,9 @@
 import { isVirtualCategoryId, type CategorySlice } from '@/features/dashboard/domain/monthSummary'
-import type { Subscription, SubscriptionCharge } from '@/features/subscriptions/domain/subscription'
+import {
+  chargeIncrease,
+  type Subscription,
+  type SubscriptionCharge,
+} from '@/features/subscriptions/domain/subscription'
 import type { Cents } from '@/shared/lib/money'
 import type { AntExpenses } from './ants'
 
@@ -28,6 +32,8 @@ export type Insight =
       percent: number
       fromCents: Cents
       toCents: Cents
+      /** True when from/to are US$ cents (the service raised its dollar price), not pesos. */
+      usd?: boolean
       period: Subscription['period']
     }
   | {
@@ -74,14 +80,18 @@ export function subscriptionInsights(
       .sort((a, b) => a.dueOn.localeCompare(b.dueOn))
     const last = posted[posted.length - 1]
     const before = posted[posted.length - 2]
-    if (!last || !before || before.amountCents <= 0 || last.amountCents <= before.amountCents) continue
+    if (!last || !before) continue
+    // Dollar subscriptions are compared in dollars: the dollar moving is not a price increase.
+    const inc = chargeIncrease(before, last)
+    if (!inc) continue
     out.push({
       kind: 'subscription',
       key: `sub:${sub.id}:${last.dueOn}`,
       name: sub.name,
-      percent: Math.round(((last.amountCents - before.amountCents) / before.amountCents) * 100),
-      fromCents: before.amountCents,
-      toCents: last.amountCents,
+      percent: inc.percent,
+      fromCents: inc.fromCents,
+      toCents: inc.toCents,
+      ...(inc.usd ? { usd: true } : {}),
       period: sub.period,
     })
   }

@@ -100,6 +100,8 @@ describe('SubscriptionFormSheet', () => {
       name: 'Netflix',
       plan: 'Estándar',
       amountCents: 18_000_00,
+      currency: 'ARS',
+      usdAmountCents: null,
       period: 'monthly',
       nextChargeOn: argentinaTodayIso(),
       accountId: 'visa',
@@ -159,6 +161,8 @@ describe('SubscriptionFormSheet', () => {
       name: 'Netflix',
       plan: 'Premium',
       amountCents: 18_000_00,
+      currency: 'ARS',
+      usdAmountCents: null,
       period: 'monthly',
       nextChargeOn: '2999-01-18',
       accountId: 'galicia',
@@ -332,6 +336,103 @@ describe('SubscriptionFormSheet', () => {
     })
   })
 
+  describe('dollar subscriptions', () => {
+    const usdRate = { sell: 1350, updatedAt: '2026-12-01T18:00:00.000Z' }
+    const usdRow = (): ReferencePriceRow => ({
+      serviceId: 'claude',
+      plan: 'Pro',
+      currency: 'USD',
+      monthlyAmount: 20,
+      yearlyAmount: null,
+      sourceUrl: 'https://claude.ai/pricing',
+      checkedOn: '2026-12-01',
+      taxIncluded: false,
+    })
+
+    it('offers pesos and dollars; dollars show the input in US$ and the peso equivalent', async () => {
+      rateState.value = { data: usdRate, isError: false, fetchStatus: 'idle' }
+      const { user } = renderSheet({ kind: 'custom', name: 'ChatGPT' })
+      expect(screen.getByRole('button', { name: 'Pesos' })).toHaveAttribute('aria-pressed', 'true')
+      await user.click(screen.getByRole('button', { name: 'Dólares' }))
+      expect(screen.queryByLabelText('Monto en pesos')).not.toBeInTheDocument()
+      await user.type(screen.getByLabelText('Monto en US$'), '20')
+      expect(screen.getByText(/Equivale a ≈ \$27\.000 hoy \(dólar tarjeta \$1\.350/)).toBeInTheDocument()
+      expect(screen.getByText(/Sin impuestos: ajustalo a lo que te cobra tu banco/)).toBeInTheDocument()
+      expect(screen.queryByText(/queda fijo en pesos/)).not.toBeInTheDocument()
+    })
+
+    it('sends the currency, the US$ amount and the peso estimate', async () => {
+      rateState.value = { data: usdRate, isError: false, fetchStatus: 'idle' }
+      const { user } = renderSheet({ kind: 'custom', name: 'ChatGPT' })
+      await user.click(screen.getByRole('button', { name: 'Dólares' }))
+      await user.type(screen.getByLabelText('Monto en US$'), '20,50')
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+      expect(create.mock.calls[0]?.[0].input).toMatchObject({
+        currency: 'USD',
+        usdAmountCents: 20_50,
+        amountCents: 27_675_00,
+      })
+    })
+
+    it('can be saved without a rate (the server converts), but says so', async () => {
+      const { user } = renderSheet({ kind: 'custom', name: 'ChatGPT' })
+      await user.click(screen.getByRole('button', { name: 'Dólares' }))
+      await user.type(screen.getByLabelText('Monto en US$'), '20')
+      expect(screen.getByText(/No pudimos traer la cotización de hoy/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled()
+    })
+
+    it('loads a USD reference price directly in dollars, without converting', async () => {
+      rateState.value = { data: usdRate, isError: false, fetchStatus: 'idle' }
+      pricesState.value = { data: [usdRow()] }
+      const service = findService('claude')
+      if (!service) throw new Error('catalog')
+      const { user } = renderSheet({ kind: 'catalog', service })
+      await user.click(screen.getByRole('button', { name: 'Pro' }))
+      await user.click(screen.getByRole('button', { name: 'Dólares' }))
+      expect(screen.getByLabelText('Monto en US$')).toHaveValue('20')
+      expect(screen.getByText(/Precio de referencia, puede variar: US\$ 20 al 01\/12\/2026/)).toBeInTheDocument()
+    })
+
+    it('editing a dollar subscription starts in dollars and can switch to pesos for future charges', async () => {
+      rateState.value = { data: usdRate, isError: false, fetchStatus: 'idle' }
+      const subscription: Subscription = {
+        id: 's9',
+        serviceId: 'custom',
+        name: 'ChatGPT',
+        plan: null,
+        amountCents: 27_000_00,
+        currency: 'USD',
+        usdAmountCents: 20_00,
+        period: 'monthly',
+        nextChargeOn: '2999-01-18',
+        accountId: 'galicia',
+        accountName: 'Galicia',
+        accountKind: 'bank',
+        categoryId: CAT_SUBS,
+        remind: true,
+        status: 'active',
+      }
+      const { user } = renderSheet({ kind: 'edit', subscription })
+      expect(screen.getByLabelText('Monto en US$')).toHaveValue('20')
+      expect(screen.getByText(/valen para los próximos cobros/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Pesos' }))
+      await user.click(screen.getByRole('button', { name: 'Guardar' }))
+      await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+      expect(update.mock.calls[0]?.[0].input).toMatchObject({
+        currency: 'ARS',
+        usdAmountCents: null,
+        amountCents: 27_000_00,
+      })
+    })
+
+    it('keeps the peso copy honest: pesos stay fixed', () => {
+      renderSheet({ kind: 'custom', name: 'Mi club' })
+      expect(screen.getByLabelText('Monto en pesos')).toBeInTheDocument()
+    })
+  })
+
   describe('default account', () => {
     it('a new subscription starts on the profile default when the form offers it', () => {
       defaultState.id = 'visa'
@@ -353,6 +454,8 @@ describe('SubscriptionFormSheet', () => {
         name: 'Netflix',
         plan: 'Premium',
         amountCents: 18_000_00,
+        currency: 'ARS',
+        usdAmountCents: null,
         period: 'monthly',
         nextChargeOn: '2999-01-18',
         accountId: 'galicia',

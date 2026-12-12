@@ -119,6 +119,7 @@ const MESSAGES: Record<string, string> = {
   balance_not_zero:
     'No podés salir del grupo mientras tengas saldo pendiente. Saldá las cuentas primero.',
   invalid_amount: 'Ingresá un monto válido mayor a cero.',
+  fx_unavailable: 'Todavía no tenemos la cotización del dólar. Probá de nuevo en unos minutos.',
   invalid_description: 'Escribí una descripción de hasta 120 caracteres.',
   template_not_found: 'La categoría elegida no existe.',
   invalid_split_method: 'Elegí cómo dividir el gasto.',

@@ -6,11 +6,11 @@ import { buildCenterItems, unreadCount } from './centerItems'
 const TODAY = '2026-11-20'
 
 const sub = (over: Partial<Subscription> = {}): Subscription => ({
-  id: 's1', serviceId: 'netflix', name: 'Netflix', plan: null, amountCents: 10_000_00, period: 'monthly', nextChargeOn: '2026-11-22',
+  id: 's1', serviceId: 'netflix', name: 'Netflix', plan: null, amountCents: 10_000_00, currency: 'ARS', usdAmountCents: null, period: 'monthly', nextChargeOn: '2026-11-22',
   accountId: 'a', accountName: 'Banco', accountKind: 'bank', categoryId: 'c', remind: true, status: 'active', ...over,
 })
 const charge = (over: Partial<SubscriptionCharge>): SubscriptionCharge => ({
-  id: 'c1', subscriptionId: 's1', dueOn: '2026-11-01', amountCents: 8_000_00, status: 'posted', voidedElsewhere: false, failureReason: null,
+  id: 'c1', subscriptionId: 's1', dueOn: '2026-11-01', amountCents: 8_000_00, originalUsdCents: null, fxRate: null, fxEstimated: false, status: 'posted', voidedElsewhere: false, failureReason: null,
   negativeBalance: false, overLimit: false, balanceAfterCents: null, possibleDuplicate: null, ...over,
 })
 const notice = (over: Partial<Notice> = {}): Notice =>

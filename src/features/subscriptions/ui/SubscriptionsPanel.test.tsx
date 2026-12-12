@@ -41,6 +41,8 @@ const sub = (over: Partial<Subscription>): Subscription => ({
   name: 'Netflix',
   plan: null,
   amountCents: 18_000_00,
+  currency: 'ARS',
+  usdAmountCents: null,
   period: 'monthly',
   nextChargeOn: '2026-11-18',
   accountId: 'a1',
@@ -56,6 +58,9 @@ const charge = (over: Partial<SubscriptionCharge>): SubscriptionCharge => ({
   subscriptionId: 's1',
   dueOn: '2026-10-18',
   amountCents: 18_000_00,
+  originalUsdCents: null,
+  fxRate: null,
+  fxEstimated: false,
   status: 'posted',
   voidedElsewhere: false,
   failureReason: null,
@@ -266,5 +271,54 @@ describe('SubscriptionsPanel', () => {
     expect(screen.getByRole('button', { name: /Chica.*gasto hormiga/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Grande.*gasto hormiga/ })).toBeNull()
     expect(screen.getByText(/Tenés 1 suscripción chica que suma \$5\.000 por mes/)).toBeInTheDocument()
+  })
+})
+
+describe('SubscriptionsPanel with dollar subscriptions', () => {
+  const usdSub = (over: Partial<Subscription> = {}) =>
+    sub({ id: 'u1', name: 'ChatGPT', serviceId: 'custom', currency: 'USD', usdAmountCents: 20_00, amountCents: 27_000_00, ...over })
+
+  it('shows the price in US$ with its peso equivalent, and counts the peso equivalent in the estimate', () => {
+    setup({ subscriptions: [usdSub()] })
+    expect(screen.getByText('US$ 20')).toBeInTheDocument()
+    expect(screen.getByText('≈ $27.000')).toBeInTheDocument()
+    expect(screen.getByText(/\$27\.000 por mes · \$324\.000 al año/)).toBeInTheDocument()
+  })
+
+  it('the detail shows the US$ price and each charge with US$, pesos and the rate', () => {
+    setup(
+      {
+        subscriptions: [usdSub()],
+        charges: [
+          charge({ id: 'c1', subscriptionId: 'u1', amountCents: 27_000_00, originalUsdCents: 20_00, fxRate: 1350 }),
+          charge({
+            id: 'c2',
+            subscriptionId: 'u1',
+            dueOn: '2026-09-18',
+            amountCents: 26_000_00,
+            originalUsdCents: 20_00,
+            fxRate: 1300,
+            fxEstimated: true,
+          }),
+        ],
+      },
+      '/recurrentes?suscripcion=u1',
+    )
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getAllByText('US$ 20').length).toBeGreaterThanOrEqual(1)
+    expect(within(dialog).getByText('US$ 20 · dólar $1.350')).toBeInTheDocument()
+    expect(within(dialog).getByText('US$ 20 · dólar ≈ $1.300')).toBeInTheDocument()
+    expect(within(dialog).getByText('$27.000')).toBeInTheDocument()
+  })
+
+  it('explains a charge waiting for the dollar rate', () => {
+    setup(
+      {
+        subscriptions: [usdSub()],
+        charges: [charge({ id: 'c3', subscriptionId: 'u1', status: 'failed', failureReason: 'fx_unavailable' })],
+      },
+      '/recurrentes?suscripcion=u1',
+    )
+    expect(screen.getByRole('dialog')).toHaveTextContent('Todavía no hay cotización del dólar')
   })
 })

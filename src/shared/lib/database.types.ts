@@ -924,6 +924,9 @@ export interface Database {
           p_category: string
           p_remind?: boolean
           p_request_key?: string | null
+          /** Migration 20270105000000: 'ARS' (default) or 'USD'. */
+          p_currency?: string | null
+          p_usd_amount?: number | null
         }
         Returns: string
       }
@@ -938,6 +941,9 @@ export interface Database {
           p_account: string
           p_category: string
           p_remind: boolean
+          /** Migration 20270105000000: null keeps the current currency. */
+          p_currency?: string | null
+          p_usd_amount?: number | null
         }
         Returns: undefined
       }

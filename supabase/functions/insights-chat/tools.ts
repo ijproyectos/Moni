@@ -320,15 +320,20 @@ async function gatherSnapshot(db: Db, today: string): Promise<SnapshotInput> {
         const data = check(
           await db
             .from('subscription_charges')
-            .select('subscription_id, due_on, amount')
+            .select('subscription_id, due_on, amount, original_amount')
             .eq('status', 'posted')
             .in('subscription_id', subscriptions.map((x) => x.id))
             .order('due_on')
             .limit(400),
         )
         charges = (Array.isArray(data) ? data : []).map((c) => {
-          const r = c as { subscription_id?: unknown; due_on?: unknown; amount?: unknown }
-          return { subscription_id: String(r.subscription_id ?? ''), due_on: String(r.due_on ?? '').slice(0, 10), amount: money(r.amount) }
+          const r = c as { subscription_id?: unknown; due_on?: unknown; amount?: unknown; original_amount?: unknown }
+          return {
+            subscription_id: String(r.subscription_id ?? ''),
+            due_on: String(r.due_on ?? '').slice(0, 10),
+            amount: money(r.amount),
+            original_amount: r.original_amount === null || r.original_amount === undefined ? null : money(r.original_amount),
+          }
         })
       }
       return { subscriptions, charges }
@@ -507,7 +512,7 @@ export async function executeTool(
         const data = check(
           await db
             .from('subscriptions')
-            .select('name, plan, amount, period, next_charge_on, status')
+            .select('name, plan, amount, currency, usd_amount, period, next_charge_on, status')
             .in('status', ['active', 'paused'])
             .order('next_charge_on')
             .limit(60),

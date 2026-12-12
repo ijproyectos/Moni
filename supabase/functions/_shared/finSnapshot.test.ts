@@ -310,6 +310,32 @@ describe('detectSubscriptionIncreases', () => {
     })
   })
 
+  it('ignores a rise in pesos caused only by the dollar when the charges are in USD', () => {
+    const charges = [
+      { subscription_id: 's1', due_on: '2026-10-01', amount: 27_000, original_amount: 20 },
+      { subscription_id: 's1', due_on: '2026-11-01', amount: 29_700, original_amount: 20 },
+    ]
+    expect(detectSubscriptionIncreases([sub('s1')], charges)).toEqual([])
+  })
+
+  it('flags a real rise in dollars and measures it in dollars', () => {
+    const charges = [
+      { subscription_id: 's1', due_on: '2026-10-01', amount: 27_000, original_amount: 20 },
+      { subscription_id: 's1', due_on: '2026-11-01', amount: 36_000, original_amount: 24 },
+    ]
+    const r = detectSubscriptionIncreases([sub('s1')], charges)
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ percent: 20, fromUsd: 20, toUsd: 24, monthlyExtraCostPesos: 6_000 })
+  })
+
+  it('does not compare a dollar charge with a peso one (currency changed)', () => {
+    const charges = [
+      { subscription_id: 's1', due_on: '2026-10-01', amount: 1_000, original_amount: null },
+      { subscription_id: 's1', due_on: '2026-11-01', amount: 36_000, original_amount: 24 },
+    ]
+    expect(detectSubscriptionIncreases([sub('s1')], charges)).toEqual([])
+  })
+
   it('converts a yearly increase into a monthly-equivalent extra cost', () => {
     const charges = [
       { subscription_id: 's1', due_on: '2025-11-01', amount: 12_000 },
