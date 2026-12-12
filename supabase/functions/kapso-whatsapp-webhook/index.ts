@@ -11,10 +11,23 @@
 //   * DB access uses the SERVICE ROLE; wa_id is digits-only, no "+", so one number is one Moni link across transports.
 //   * Logs carry outcome labels and counts only: never message text, phone numbers, keys or the signature.
 //   * Always 200 once authenticated (Kapso expects < 10 s); reply send failures never break it.
+//   * Voice notes / photos: the message is RESERVED first (a duplicate id stops everything), the 200 goes out
+//     immediately and the download + AI work runs in the background (EdgeRuntime.waitUntil). Files live in memory
+//     only for that one message: never stored, never logged.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import { processInboundMessage, type ExpenseMessage } from '../_shared/whatsappExpense.ts'
-import { buildKapsoSendBody, kapsoMessagesUrl, MAX_BODY_BYTES, parseKapsoPayload, verifyKapsoSignature } from './lib.ts'
+import {
+  buildKapsoSendBody,
+  downloadKapsoMedia,
+  kapsoMessagesUrl,
+  MAX_BODY_BYTES,
+  parseKapsoPayload,
+  verifyKapsoSignature,
+} from './lib.ts'
+
+// Supabase Edge Runtime global: keeps the isolate alive for background work after the response is sent.
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined
 
 const LOG = 'kapso-whatsapp-webhook'
 const SEEN_KEYS_MAX = 500
@@ -102,6 +115,7 @@ async function handle(req: Request): Promise<Response> {
   const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY')
 
   let handled = 0
+  const background: Promise<void>[] = []
   let noPhone = 0
   for (const result of payload.results) {
     if (result.kind === 'no_phone') {
@@ -109,26 +123,50 @@ async function handle(req: Request): Promise<Response> {
       continue
     }
     if (result.kind !== 'message') continue
-    const { messageId, waId, body, phoneNumberId } = result.message
+    const { messageId, waId, body, phoneNumberId, kind, media } = result.message
+    const mediaKind = kind === 'audio' || kind === 'image' ? kind : null
+    const isMedia = mediaKind !== null && media !== undefined
     const { error } = await admin.from('whatsapp_inbound_messages').insert({
       wamid: messageId,
       wa_id: waId,
-      message_type: body !== null ? 'text' : 'unknown',
+      message_type: kind === 'other' ? 'unknown' : kind,
       body,
       sent_at: new Date().toISOString(),
     })
-    // A duplicate message id (Kapso retried the same delivery) is expected: unique violation => ok.
-    if (error && error.code !== '23505') {
+    const duplicate = error?.code === '23505'
+    // Media is paid work (download + AI): a redelivery must not run it again, so a duplicate stops here. Text keeps
+    // flowing on a duplicate (as before): it is cheap, and the expense log makes it idempotent, so a text whose
+    // first attempt died midway still gets processed on Kapso's retry.
+    if (duplicate && isMedia) continue
+    if (error && !duplicate) {
       console.error(`${LOG}: insert failed`, error.code)
       if (idempotencyKey) seenIdempotencyKeys.delete(idempotencyKey)
       return reply(500, { error: 'server_error' })
     }
     const message: ExpenseMessage = { waId, wamid: messageId, body }
-    await processInboundMessage(
+    if (mediaKind && media) {
+      message.media = {
+        kind: mediaKind,
+        mimeType: media.mimeType,
+        byteSize: media.byteSize,
+        transcript: media.transcript,
+        caption: media.caption,
+        fetchBytes: (maxBytes) =>
+          downloadKapsoMedia({ apiKey: kapsoApiKey, mediaId: media.mediaId, phoneNumberId, maxBytes }),
+      }
+    }
+    const work = processInboundMessage(
       { admin, anthropicKey, sendReply: makeSendReply(kapsoApiKey, phoneNumberId), logLabel: LOG },
       message,
-    )
+    ).catch((e: unknown) => console.error(`${LOG}: background processing failed`, e instanceof Error ? e.name : 'unknown'))
+    if (isMedia) background.push(work)
+    else await work
     handled++
+  }
+  if (background.length > 0) {
+    const all = Promise.all(background)
+    if (typeof EdgeRuntime !== 'undefined' && EdgeRuntime) EdgeRuntime.waitUntil(all)
+    else await all // no background runtime (local/tests): finish before answering
   }
   if (noPhone > 0) console.error(`${LOG}: skipped events without a phone number`, noPhone)
 

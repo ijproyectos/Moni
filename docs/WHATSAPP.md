@@ -53,6 +53,30 @@ Kapso queda como **transporte principal en pruebas**; Meta directo y Twilio sigu
 - **Envío:** `POST https://api.kapso.ai/meta/whatsapp/v24.0/{phone_number_id}/messages` con `X-API-Key`; el `phone_number_id` sale del propio webhook. Un error al enviar se loguea (sin datos personales) y nunca rompe el 200.
 - **Despliegue (requiere autorización del dueño):** `supabase functions deploy kapso-whatsapp-webhook` y `supabase secrets set KAPSO_API_KEY=... KAPSO_WEBHOOK_SECRET=...`.
 
+## Notas de voz y fotos de tickets (solo Kapso, Moni Plus)
+
+Con el transporte Kapso, un usuario Plus puede mandar una **nota de voz** o una **foto de un ticket** y Moni crea el gasto igual que con texto (misma elección de cuenta y categoría, mismo registro para "deshacer" dentro de 10 minutos, misma respuesta con resumen). Meta y Twilio no cambian: a media responden "Por ahora solo entiendo mensajes de texto."
+
+**Cómo funciona**
+
+- **Nota de voz:** se usa la transcripción que manda Kapso (`message.kapso.transcript.text`) y sigue el camino del texto. No hay Whisper ni otro speech-to-text propio: si no llega transcripción, Moni responde "No pude entender el audio, escribilo o mandalo de nuevo." (sin cobrar cuota). El punto de extensión está comentado en `handleMediaMessage` (`whatsappExpense.ts`). El audio no se descarga.
+- **Foto:** se baja de Kapso (dos pasos: `GET .../v24.0/{media_id}?phone_number_id=...` con `X-API-Key` devuelve una URL temporal; luego `GET` de esa URL), se validan el tamaño y los magic bytes (jpeg/png/webp) y se lee con Claude con visión, reutilizando el prompt y la validación de `parse-receipt`. Solo pesos (ARS). El texto que acompaña la foto (caption) de la foto se usa como pista (p. ej. la categoría). Se crea directo, sin confirmar, y el resumen ofrece "deshacer".
+- **Usuarios Free:** reciben el aviso de función Plus **antes** de descargar nada ni llamar a la IA.
+- **Un cobro por mensaje:** voz cobra solo `whatsapp_voice` (en lugar de `whatsapp_expense`, no además) y foto cobra solo `whatsapp_receipt`. La foto se cobra recién cuando el archivo se bajó y es una imagen válida.
+
+**Cuotas diarias (Plus):** `whatsapp_voice` 20 por día, `whatsapp_receipt` 30 por día, `whatsapp_expense` (texto) 30 por día; cada una por separado.
+
+**Límites:** audio 2 MB, imagen 1,5 MB. Se mira el tamaño que anuncia Kapso antes de bajar y se corta la descarga si se pasa. Respuestas: "mandá un audio más corto" / "mandala más liviana".
+
+**Privacidad:** todo se procesa en memoria. No se guarda el archivo (no hay Storage), no se loguea su contenido ni números completos. `whatsapp_inbound_messages` guarda solo el tipo (`audio`/`image`) con el cuerpo vacío.
+
+**Plazo de 10 s de Kapso:** para audio y foto el webhook reserva el mensaje (si el id ya existía, corta sin procesar), responde 200 de inmediato y trabaja en segundo plano (`EdgeRuntime.waitUntil`). Texto sigue síncrono.
+
+**Dependencias e incógnitas a probar con un mensaje real**
+
+1. Que Kapso envíe el transcript en el primer evento `whatsapp.message.received` (la doc no dice cuándo se completa). Si llega vacío, la voz no funciona hasta sumar un speech-to-text propio.
+2. Si la descarga de la URL temporal necesita autenticación: se intenta sin `X-API-Key` y, si responde 401/403 en `api.kapso.ai`, se reintenta una vez con la clave.
+
 ## Pasos de despliegue (en este orden, siempre con respaldo previo)
 
 1. Respaldo de la base de datos.

@@ -55,8 +55,25 @@ export interface KapsoInboundMessage {
   waId: string
   /** Text body; null for any non-text message (the core replies REPLY_NO_TEXT to linked numbers). */
   body: string | null
+  /** What the message is. 'other' (stickers, documents, ...) and media without an id fall through to REPLY_NO_TEXT. */
+  kind: KapsoMessageKind
+  /** Present only for kind 'audio' | 'image'. Never carries the file itself, only what is needed to fetch it. */
+  media?: KapsoInboundMedia
   /** Top-level phone_number_id of the Kapso-connected WhatsApp number; where the reply is sent from. */
   phoneNumberId: string
+}
+
+export type KapsoMessageKind = 'text' | 'audio' | 'image' | 'other'
+
+export interface KapsoInboundMedia {
+  mediaId: string
+  mimeType: string | null
+  /** Size announced by Kapso (media_data.byte_size); null when absent. Checked BEFORE downloading. */
+  byteSize: number | null
+  /** Image caption, when the sender wrote one. */
+  caption: string | null
+  /** Kapso's transcript of a voice note; null when absent or empty (it may not be filled yet). */
+  transcript: string | null
 }
 
 export type KapsoParseResult =
@@ -109,7 +126,40 @@ export function parseKapsoEvent(event: unknown): KapsoParseResult {
 
   const text = isRecord(message.text) ? str(message.text.body) : null
   const body = message.type === 'text' ? text : null
-  return { kind: 'message', message: { messageId, waId, body, phoneNumberId } }
+  if (message.type === 'text') {
+    return { kind: 'message', message: { messageId, waId, body, kind: 'text', phoneNumberId } }
+  }
+  const media = parseMedia(message, kapso)
+  if (media) {
+    return { kind: 'message', message: { messageId, waId, body: null, kind: media.kind, media: media.media, phoneNumberId } }
+  }
+  return { kind: 'message', message: { messageId, waId, body: null, kind: 'other', phoneNumberId } }
+}
+
+/** Defensive: every field is optional on the wire, so nothing here assumes it exists. */
+function parseMedia(
+  message: Record<string, unknown>,
+  kapso: Record<string, unknown> | null,
+): { kind: 'audio' | 'image'; media: KapsoInboundMedia } | null {
+  const kind = message.type === 'audio' ? 'audio' : message.type === 'image' ? 'image' : null
+  if (!kind) return null
+  const part = isRecord(message[kind]) ? message[kind] : null
+  const mediaId = part ? str(part.id) : null
+  if (!mediaId) return null
+  const mediaData = kapso && isRecord(kapso.media_data) ? kapso.media_data : null
+  const rawSize = mediaData?.byte_size
+  const byteSize = typeof rawSize === 'number' && Number.isFinite(rawSize) && rawSize >= 0 ? rawSize : null
+  const transcriptRecord = kapso && isRecord(kapso.transcript) ? kapso.transcript : null
+  return {
+    kind,
+    media: {
+      mediaId,
+      mimeType: (mediaData ? str(mediaData.content_type) : null) ?? (part ? str(part.mime_type) : null),
+      byteSize,
+      caption: kind === 'image' && part ? str(part.caption) : null,
+      transcript: kind === 'audio' && transcriptRecord ? str(transcriptRecord.text)?.trim() || null : null,
+    },
+  }
 }
 
 export interface KapsoPayload {
@@ -151,4 +201,111 @@ export function buildKapsoSendBody(toWaId: string, text: string): {
   text: { body: string }
 } {
   return { messaging_product: 'whatsapp', to: normalizeWhatsAppNumber(toWaId), type: 'text', text: { body: text } }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Media download (Kapso's Meta-compatible proxy). Nothing is stored: bytes live in memory for one message.
+
+const KAPSO_API_HOST = 'api.kapso.ai'
+const MEDIA_STEP_TIMEOUT_MS = 8_000
+
+export type MediaFetchResult =
+  | { ok: true; bytes: Uint8Array; mimeType: string | null }
+  | { ok: false; reason: 'too_large' | 'failed' }
+
+export function kapsoMediaInfoUrl(mediaId: string, phoneNumberId: string): string {
+  return `https://api.kapso.ai/meta/whatsapp/v24.0/${encodeURIComponent(mediaId)}?phone_number_id=${encodeURIComponent(phoneNumberId)}`
+}
+
+/** Picks the temporary download URL (they expire in minutes) and the announced size out of the media-info JSON. */
+export function parseMediaInfo(json: unknown): { url: string; mimeType: string | null; fileSize: number | null } | null {
+  if (!isRecord(json)) return null
+  const url = str(json.url) ?? str(json.download_url)
+  if (!url) return null
+  const size = typeof json.file_size === 'number' ? json.file_size : Number(json.file_size)
+  return {
+    url,
+    mimeType: str(json.mime_type),
+    fileSize: Number.isFinite(size) && size >= 0 ? size : null,
+  }
+}
+
+/** Reads a response body up to `maxBytes`, cancelling the stream as soon as it is exceeded. Null when over the cap. */
+export async function readStreamCapped(response: Response, maxBytes: number): Promise<Uint8Array | null> {
+  const declared = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel()
+    return null
+  }
+  if (!response.body) return new Uint8Array(0)
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return bytes
+}
+
+async function timedFetch(fetchFn: typeof fetch, url: string, headers: Record<string, string>): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), MEDIA_STEP_TIMEOUT_MS)
+  try {
+    return await fetchFn(url, { headers, signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Two steps: (1) media-info with X-API-Key, (2) GET of the temporary URL WITHOUT the key (docs say the token in the
+ * URL is enough). If that GET answers 401/403 and the host is Kapso's own, it is retried once with the key.
+ * Never logs or returns anything but the result class.
+ */
+export async function downloadKapsoMedia(
+  params: { apiKey: string; mediaId: string; phoneNumberId: string; maxBytes: number },
+  fetchFn: typeof fetch = fetch,
+): Promise<MediaFetchResult> {
+  try {
+    const infoResponse = await timedFetch(fetchFn, kapsoMediaInfoUrl(params.mediaId, params.phoneNumberId), {
+      'X-API-Key': params.apiKey,
+    })
+    if (!infoResponse.ok) return { ok: false, reason: 'failed' }
+    const info = parseMediaInfo(await infoResponse.json())
+    if (!info) return { ok: false, reason: 'failed' }
+    if (info.fileSize !== null && info.fileSize > params.maxBytes) return { ok: false, reason: 'too_large' }
+
+    let target: URL
+    try {
+      target = new URL(info.url)
+    } catch {
+      return { ok: false, reason: 'failed' }
+    }
+    if (target.protocol !== 'https:') return { ok: false, reason: 'failed' }
+
+    let response = await timedFetch(fetchFn, target.toString(), {})
+    if ((response.status === 401 || response.status === 403) && target.hostname === KAPSO_API_HOST) {
+      await response.body?.cancel()
+      response = await timedFetch(fetchFn, target.toString(), { 'X-API-Key': params.apiKey })
+    }
+    if (!response.ok) return { ok: false, reason: 'failed' }
+    const bytes = await readStreamCapped(response, params.maxBytes)
+    if (bytes === null) return { ok: false, reason: 'too_large' }
+    return { ok: true, bytes, mimeType: response.headers.get('content-type') ?? info.mimeType }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
 }
