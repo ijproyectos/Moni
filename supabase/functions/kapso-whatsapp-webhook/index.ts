@@ -1,0 +1,145 @@
+// Supabase Edge Function (Deno): receives Kapso's WhatsApp webhooks (event whatsapp.message.received) for Moni.
+// Third transport next to ../whatsapp-webhook (Meta Cloud API) and ../twilio-whatsapp-webhook; all three call the
+// same core, ../_shared/whatsappExpense.ts, so every transport answers the same text the same way.
+//
+// Security model:
+//   * verify_jwt = false (supabase/config.toml): Kapso calls this URL server-to-server with no Supabase JWT.
+//   * Authenticated by X-Webhook-Signature (hex HMAC-SHA256 of the RAW body, KAPSO_WEBHOOK_SECRET, see lib.ts),
+//     checked BEFORE any JSON work. Bad/missing signature => 401.
+//   * Idempotency: the message id fills whatsapp_inbound_messages.wamid (unique) like the other transports, and
+//     X-Idempotency-Key is additionally remembered per isolate (best effort, no new table).
+//   * DB access uses the SERVICE ROLE; wa_id is digits-only, no "+", so one number is one Moni link across transports.
+//   * Logs carry outcome labels and counts only: never message text, phone numbers, keys or the signature.
+//   * Always 200 once authenticated (Kapso expects < 10 s); reply send failures never break it.
+
+import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
+import { processInboundMessage, type ExpenseMessage } from '../_shared/whatsappExpense.ts'
+import { buildKapsoSendBody, kapsoMessagesUrl, MAX_BODY_BYTES, parseKapsoPayload, verifyKapsoSignature } from './lib.ts'
+
+const LOG = 'kapso-whatsapp-webhook'
+const SEEN_KEYS_MAX = 500
+const seenIdempotencyKeys = new Set<string>()
+
+function reply(status: number, body: Record<string, unknown> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  })
+}
+
+/** Reads the body as text, stopping as soon as it exceeds the byte cap. Returns null when over the cap. */
+async function readBodyCapped(req: Request, maxBytes: number): Promise<string | null> {
+  if (!req.body) return ''
+  const reader = req.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(bytes)
+}
+
+function makeSendReply(apiKey: string, phoneNumberId: string): (to: string, text: string) => Promise<void> {
+  return async (toWaId, text) => {
+    try {
+      const response = await fetch(kapsoMessagesUrl(phoneNumberId), {
+        method: 'POST',
+        headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildKapsoSendBody(toWaId, text)),
+      })
+      if (!response.ok) console.error(`${LOG}: reply send failed`, response.status)
+    } catch (error) {
+      console.error(`${LOG}: reply send failed`, error instanceof Error ? error.name : 'unknown')
+    }
+  }
+}
+
+async function handle(req: Request): Promise<Response> {
+  if (req.method !== 'POST') return reply(405, { error: 'method_not_allowed' })
+
+  const webhookSecret = Deno.env.get('KAPSO_WEBHOOK_SECRET')
+  const kapsoApiKey = Deno.env.get('KAPSO_API_KEY')
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (!webhookSecret || !kapsoApiKey || !supabaseUrl || !serviceKey) {
+    console.error(`${LOG}: missing environment configuration`)
+    return reply(500, { error: 'server_misconfigured' })
+  }
+
+  const raw = await readBodyCapped(req, MAX_BODY_BYTES)
+  if (raw === null) return reply(413, { error: 'payload_too_large' })
+  if (!(await verifyKapsoSignature(webhookSecret, raw, req.headers.get('x-webhook-signature')))) {
+    console.error(`${LOG}: signature rejected`)
+    return reply(401, { error: 'invalid_signature' })
+  }
+
+  const idempotencyKey = req.headers.get('x-idempotency-key')
+  if (idempotencyKey) {
+    if (seenIdempotencyKeys.has(idempotencyKey)) return reply(200, { ignored: 'duplicate' })
+    if (seenIdempotencyKeys.size >= SEEN_KEYS_MAX) seenIdempotencyKeys.clear()
+    seenIdempotencyKeys.add(idempotencyKey)
+  }
+
+  const payload = parseKapsoPayload(raw, req.headers.get('x-webhook-event'))
+  if (!payload) return reply(200, { ignored: 'unexpected_shape' })
+
+  const admin = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY')
+
+  let handled = 0
+  let noPhone = 0
+  for (const result of payload.results) {
+    if (result.kind === 'no_phone') {
+      noPhone++
+      continue
+    }
+    if (result.kind !== 'message') continue
+    const { messageId, waId, body, phoneNumberId } = result.message
+    const { error } = await admin.from('whatsapp_inbound_messages').insert({
+      wamid: messageId,
+      wa_id: waId,
+      message_type: body !== null ? 'text' : 'unknown',
+      body,
+      sent_at: new Date().toISOString(),
+    })
+    // A duplicate message id (Kapso retried the same delivery) is expected: unique violation => ok.
+    if (error && error.code !== '23505') {
+      console.error(`${LOG}: insert failed`, error.code)
+      if (idempotencyKey) seenIdempotencyKeys.delete(idempotencyKey)
+      return reply(500, { error: 'server_error' })
+    }
+    const message: ExpenseMessage = { waId, wamid: messageId, body }
+    await processInboundMessage(
+      { admin, anthropicKey, sendReply: makeSendReply(kapsoApiKey, phoneNumberId), logLabel: LOG },
+      message,
+    )
+    handled++
+  }
+  if (noPhone > 0) console.error(`${LOG}: skipped events without a phone number`, noPhone)
+
+  return reply(200, { handled })
+}
+
+Deno.serve(async (req: Request): Promise<Response> => {
+  try {
+    return await handle(req)
+  } catch (error) {
+    console.error(`${LOG}: unexpected error`, error instanceof Error ? error.name : 'unknown')
+    return reply(500, { error: 'server_error' })
+  }
+})

@@ -8,6 +8,7 @@
 - **Transportes** (solo parsean su formato y envían la respuesta):
   - Meta Cloud API: `supabase/functions/whatsapp-webhook`.
   - Twilio: `supabase/functions/twilio-whatsapp-webhook`.
+  - Kapso: `supabase/functions/kapso-whatsapp-webhook` (transporte principal en pruebas).
 - **Base de datos:**
   - `whatsapp_links` (número ↔ usuario), `whatsapp_expense_log` (deshacer e idempotencia), `whatsapp_inbound_messages` (bandeja de entrada).
   - Nuevas: `whatsapp_link_codes` (un código vigente por usuario, solo se guarda el hash sha256, vence a los 10 minutos, un solo uso) y `whatsapp_link_attempts` (intentos fallidos por número).
@@ -33,9 +34,24 @@
 | --- | --- |
 | Ambos | `ANTHROPIC_API_KEY` (ya existe) |
 | Meta (`whatsapp-webhook`) | `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` |
+| Kapso (`kapso-whatsapp-webhook`) | `KAPSO_API_KEY`, `KAPSO_WEBHOOK_SECRET` (más `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`, que Supabase ya provee) |
 | Twilio (`twilio-whatsapp-webhook`) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_NUMBER`, `TWILIO_WEBHOOK_URL` (la URL pública exacta configurada en Twilio) |
 
-Se elige un transporte; el otro puede quedar sin desplegar.
+Se elige un transporte; los otros pueden quedar sin desplegar.
+
+## Kapso
+
+Kapso queda como **transporte principal en pruebas**; Meta directo y Twilio siguen disponibles (el núcleo es el mismo).
+
+- **Endpoint:** `https://ovgzwbhfvyjwpqhyilpq.supabase.co/functions/v1/kapso-whatsapp-webhook` (`verify_jwt = false`).
+- **Evento:** solo `whatsapp.message.received`, **sin debounce** (también se procesa el formato con buffering `{ batch: true, data: [...] }`). Cualquier otro evento se responde 200 y se ignora.
+- **Firma:** header `X-Webhook-Signature` = HMAC-SHA256 hex del cuerpo crudo con `KAPSO_WEBHOOK_SECRET`; sin firma válida responde 401. Se deduplica por id de mensaje (`whatsapp_inbound_messages.wamid`) y por `X-Idempotency-Key` (en memoria, por instancia).
+- **Secrets:** `KAPSO_API_KEY`, `KAPSO_WEBHOOK_SECRET`, `ANTHROPIC_API_KEY` (+ `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`). Si falta alguno responde 500 genérico.
+- **Número de producción** (conectado en Kapso): +1 201-409-3990, `phone_number_id` `1514110878447723`.
+- **Sandbox:** +56 9 2040 3095, `phone_number_id` `597907523413541`. Solo envía al número registrado y el código de activación vence a los 15 minutos.
+- **Advertencia BSUID:** WhatsApp a veces entrega solo un identificador de usuario (BSUID: `from_user_id` / `business_scoped_user_id`) sin teléfono. En ese caso el webhook responde 200 sin procesar (loguea solo un conteo) y esa persona no puede vincularse ni cargar gastos hasta que llegue un evento con número.
+- **Envío:** `POST https://api.kapso.ai/meta/whatsapp/v24.0/{phone_number_id}/messages` con `X-API-Key`; el `phone_number_id` sale del propio webhook. Un error al enviar se loguea (sin datos personales) y nunca rompe el 200.
+- **Despliegue (requiere autorización del dueño):** `supabase functions deploy kapso-whatsapp-webhook` y `supabase secrets set KAPSO_API_KEY=... KAPSO_WEBHOOK_SECRET=...`.
 
 ## Pasos de despliegue (en este orden, siempre con respaldo previo)
 

@@ -102,6 +102,14 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/twilio-whatsapp-webhook/index.ts"
 
+# verify_jwt is OFF on purpose: Kapso calls this URL server-to-server with no Supabase JWT. Authenticated by
+# X-Webhook-Signature (hex HMAC-SHA256 of the raw body, KAPSO_WEBHOOK_SECRET), checked before any database work.
+# Third transport for the same core as whatsapp-webhook and twilio-whatsapp-webhook.
+[functions.kapso-whatsapp-webhook]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/kapso-whatsapp-webhook/index.ts"
+
 # verify_jwt is OFF on purpose: pg_cron (via pg_net) and mp-oauth `sync` call this function server-to-server with no
 # user JWT. The function compares the `x-moni-cron-secret` header with its Edge secret (constant time) before any
 # database or Mercado Pago work.
