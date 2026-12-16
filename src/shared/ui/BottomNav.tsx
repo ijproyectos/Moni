@@ -72,21 +72,24 @@ function NavTab({ to, match, also = [], label, icon: Icon, end }: NavItem) {
       title={label}
       aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'flex h-full items-center justify-center gap-2 rounded-full outline-none',
+        'flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 outline-none',
         RING,
         'motion-safe:transition motion-safe:active:scale-[0.97] active:brightness-95',
         isActive
-          ? 'min-w-0 flex-[3.4] bg-[#1B3A2E] px-2.5 text-[#F1EEDD] [--nav-icon-cut:#1B3A2E] dark:bg-[#F1EEDD] dark:text-[#0E1A13] dark:[--nav-icon-cut:#F1EEDD]'
-          : 'flex-1 text-[#1B3A2E] [--nav-icon-cut:#FAF8EC] dark:text-[#CFE0D5] dark:[--nav-icon-cut:#16261C]',
+          ? 'bg-[#1B3A2E] text-[#F1EEDD] [--nav-icon-cut:#1B3A2E] dark:bg-[#F1EEDD] dark:text-[#0E1A13] dark:[--nav-icon-cut:#F1EEDD]'
+          : 'text-[#1B3A2E] [--nav-icon-cut:#FAF8EC] dark:text-[#CFE0D5] dark:[--nav-icon-cut:#16261C]',
       )}
     >
-      <Icon aria-hidden="true" className="size-[22px] shrink-0" strokeWidth={isActive ? 2.3 : 1.9} />
-      {isActive && <span className="truncate text-[14px] font-extrabold">{label}</span>}
+      <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={isActive ? 2.3 : 1.9} />
+      {/* Every tab names itself; the small, non-wrapping label fits a 360px phone, and the active tab is bolder. */}
+      <span className={cn('whitespace-nowrap text-[11px] leading-none', isActive ? 'font-extrabold' : 'font-semibold')}>
+        {label}
+      </span>
     </Link>
   )
 }
 
-/** Floating bottom bar: one pill with the four tabs (the active one shows its name) and the profile avatar. */
+/** Floating bottom bar: one pill with the four tabs (each shows its name, the active one is filled and bolder) and the profile avatar. */
 export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; onCrownClick?: () => void }) {
   const initial = useMyInitial()
   const plusNoteId = useId()

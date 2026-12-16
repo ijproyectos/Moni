@@ -85,6 +85,7 @@ export type ReceiptRequestError =
   | 'invalid_image'
   | 'image_too_large'
   | 'pdf_too_many_pages'
+  | 'pdf_not_readable'
 
 export type ParsedReceiptRequest =
   | { ok: true; image: string; mediaType: MediaType; today: string }
@@ -139,6 +140,15 @@ export function countPdfPages(b64: string): number {
   return (binary.match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length
 }
 
+/** True when the PDF trailer declares encryption (`/Encrypt`): the model cannot read it, so it is refused before the quota. */
+export function isEncryptedPdf(b64: string): boolean {
+  try {
+    return /\/Encrypt\b/.test(atob(b64))
+  } catch {
+    return false
+  }
+}
+
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/
 
 /** Validates `{ image: base64 (no data: prefix), mediaType, today: 'YYYY-MM-DD' }`. */
@@ -164,6 +174,7 @@ export function parseReceiptRequest(body: unknown): ParsedReceiptRequest {
   if (image.length % 4 !== 0 || !BASE64_RE.test(image)) return { ok: false, error: 'invalid_image' }
   if (base64DecodedLength(image) > maxDecoded) return { ok: false, error: 'image_too_large' }
   if (!matchesMediaType(image, type)) return { ok: false, error: 'invalid_image' }
+  if (isPdf && isEncryptedPdf(image)) return { ok: false, error: 'pdf_not_readable' }
   if (isPdf && countPdfPages(image) > LIMITS.maxPdfPages)
     return { ok: false, error: 'pdf_too_many_pages' }
   return { ok: true, image, mediaType: type, today }

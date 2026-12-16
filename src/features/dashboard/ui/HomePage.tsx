@@ -1,22 +1,21 @@
 import { useMemo } from 'react'
 import mascotAlert from '@/assets/mascot/expresion_atento.svg'
+import { useAuth } from '@/features/auth/api/authContext'
 import { useProfile } from '@/features/auth/api/useProfile'
 import { availableBalance, isCreditCard } from '@/features/accounts/domain/account'
 import { useAccounts } from '@/features/accounts/api/useAccounts'
+import { usePendingDebts } from '@/features/debts/api/useDebts'
 import { useMyGroups } from '@/features/groups/api/useGroups'
 import { useCategories } from '@/features/categories/api/useCategories'
 import { indexCategories } from '@/features/categories/domain/category'
 import { useVoidInstallmentPlan } from '@/features/cards/api/useCards'
-import {
-  useTransactions,
-  useVoidTransaction,
-} from '@/features/transactions/api/useTransactions'
+import { useTransactions, useVoidTransaction } from '@/features/transactions/api/useTransactions'
 import { groupKindLabel, isSavingsMove } from '@/features/transactions/domain/transaction'
 import { MovementSummarySheet } from '@/features/transactions/ui/MovementSummarySheet'
 import { useMovementSheet } from '@/features/transactions/ui/movementSheetContext'
 import { toUserMessage } from '@/shared/lib/errors'
 import { useToast } from '@/shared/ui/toastContext'
-import { monthStart, todayIso } from '@/shared/lib/month'
+import { monthStart, shiftMonth, todayIso } from '@/shared/lib/month'
 import { Button } from '@/shared/ui/Button'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { Skeleton } from '@/shared/ui/Skeleton'
@@ -24,6 +23,7 @@ import { useMonthSummary } from '../api/useMonthSummary'
 import { buildRecentMovements } from '../domain/recentMovements'
 import type { RecentMovement } from '../domain/monthSummary'
 import type { MovementActions } from './RecentMovements'
+import { balanceBreakdown, balanceLines } from '../domain/homeBalance'
 import { HomeScreen } from './HomeScreen'
 
 function HomeSkeleton() {
@@ -46,11 +46,14 @@ export function HomePage() {
   // Inicio always shows the current month.
   const month = monthStart(todayIso())
   const { data: profile } = useProfile()
+  const { user } = useAuth()
   const summary = useMonthSummary(month)
+  const previousSummary = useMonthSummary(shiftMonth(month, -1))
   const transactions = useTransactions()
   const categories = useCategories(undefined, { includeArchived: true })
   const accounts = useAccounts({ includeArchived: true })
   const groups = useMyGroups()
+  const pendingDebts = usePendingDebts()
   const { openEdit } = useMovementSheet()
   const toast = useToast()
   const voidTransaction = useVoidTransaction()
@@ -61,10 +64,28 @@ export function HomePage() {
     // Where most of the money is: the share of the biggest payment method among those that hold money.
     const holding = active.filter((a) => !isCreditCard(a) && a.balanceCents > 0)
     const holdingTotal = holding.reduce((sum, a) => sum + a.balanceCents, 0)
-    const biggest = holding.reduce<(typeof holding)[number] | null>((best, a) => (!best || a.balanceCents > best.balanceCents ? a : best), null)
-    const top = biggest && holdingTotal > 0 ? { name: biggest.name, percent: Math.round((biggest.balanceCents / holdingTotal) * 100) } : null
-    return { totalCents, methodCount: active.length, top }
-  }, [accounts.data])
+    const biggest = holding.reduce<(typeof holding)[number] | null>(
+      (best, a) => (!best || a.balanceCents > best.balanceCents ? a : best),
+      null,
+    )
+    const top =
+      biggest && holdingTotal > 0
+        ? { name: biggest.name, percent: Math.round((biggest.balanceCents / holdingTotal) * 100) }
+        : null
+    // What the person owes in groups ("te debo"); null when that source is not available, so it is never guessed.
+    const groupDebtCents =
+      pendingDebts.isError || pendingDebts.isLoading
+        ? null
+        : pendingDebts.debts.filter((d) => d.direction === 'owe').reduce((sum, d) => sum + d.amountCents, 0)
+    return {
+      totalCents,
+      methodCount: active.length,
+      top,
+      ...balanceBreakdown(accounts.data ?? []),
+      ...balanceLines(accounts.data ?? []),
+      groupDebtCents,
+    }
+  }, [accounts.data, pendingDebts.debts, pendingDebts.isError, pendingDebts.isLoading])
   const movements = useMemo(
     () =>
       buildRecentMovements({
@@ -90,7 +111,11 @@ export function HomePage() {
         return Boolean(t && (t.kind === 'expense' || t.kind === 'income') && !t.installmentPlanId)
       },
       // Savings movements are managed only from Ahorros y metas. Group records (expense, payment, collection) are changed from the group, where their rules and permissions live.
-      canVoid: (m) => Boolean(find(m)) && m.kind !== 'opening_in' && !groupKindLabel(m.kind) && !isSavingsMove(m.kind),
+      canVoid: (m) =>
+        Boolean(find(m)) &&
+        m.kind !== 'opening_in' &&
+        !groupKindLabel(m.kind) &&
+        !isSavingsMove(m.kind),
       isInstallment: (m) => Boolean(find(m)?.installmentPlanId),
       onEdit: (m) => {
         const t = find(m)
@@ -126,7 +151,16 @@ export function HomePage() {
         toast.show(t?.installmentPlanId ? 'Compra en cuotas anulada' : 'Movimiento anulado')
       },
     }
-  }, [transactions.data, categories.data, accounts.data, groups.data, openEdit, voidPlan, voidTransaction, toast])
+  }, [
+    transactions.data,
+    categories.data,
+    accounts.data,
+    groups.data,
+    openEdit,
+    voidPlan,
+    voidTransaction,
+    toast,
+  ])
 
   if (summary.isLoading) return <HomeSkeleton />
   if (summary.isError || !summary.data) {
@@ -145,11 +179,14 @@ export function HomePage() {
     <>
       <HomeScreen
         summary={summary.data}
+        previousSummary={previousSummary.data}
         // While the full history loads, the month's own latest movements stand in.
         movements={transactions.data ? movements : undefined}
         name={profile?.display_name?.trim().split(/\s+/)[0] || null}
         movementActions={movementActions}
         balance={balance}
+        changes={transactions.data}
+        userId={user?.id ?? null}
       />
     </>
   )

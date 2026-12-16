@@ -237,6 +237,7 @@ const MESSAGES: Record<string, string> = {
   image_not_readable: 'No pudimos abrir esa foto. Probá con otra.',
   pdf_too_large: 'El PDF pesa demasiado (máximo 5 MB). Probá con otro o con una foto.',
   pdf_not_readable: 'No pudimos abrir ese PDF. Probá con otro o con una foto.',
+  unsupported_file: 'Ese archivo no se puede usar. Subí un PDF o una imagen JPG, PNG o WEBP.',
   pdf_too_many_pages: 'El PDF tiene demasiadas páginas. Subí solo la factura o sacale una foto.',
 }
 

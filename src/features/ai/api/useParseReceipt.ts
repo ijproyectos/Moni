@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { todayIso } from '@/shared/lib/month'
 import { AiError, parseReceipt } from './aiRepository'
 import { DownscaleError, downscaleImage } from '../domain/imageDownscale'
-import { PdfError, isPdfFile, preparePdf } from '../domain/receiptPdf'
+import { PdfError, isPdfFile, preparePdf, validateReceiptFile } from '../domain/receiptPdf'
 
 /**
  * Photo -> downscale in the browser (a PDF is read as is) -> parse-receipt -> single-expense draft. Pure query: it does not touch the
@@ -12,7 +12,12 @@ import { PdfError, isPdfFile, preparePdf } from '../domain/receiptPdf'
 export function useParseReceipt() {
   const controllerRef = useRef<AbortController | null>(null)
   const mutation = useMutation({
-    mutationFn: async (file: File) => {
+    // `strict` is the "Archivo" picker: only PDF/JPEG/PNG/WEBP. Camera photos (e.g. HEIC) skip the type check.
+    mutationFn: async ({ file, strict = false }: { file: File; strict?: boolean }) => {
+      if (strict) {
+        const problem = validateReceiptFile(file)
+        if (problem) throw new AiError(problem)
+      }
       const controller = new AbortController()
       controllerRef.current = controller
       let image

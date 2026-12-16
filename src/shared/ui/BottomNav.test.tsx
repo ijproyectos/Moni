@@ -24,12 +24,29 @@ describe('BottomNav', () => {
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/', '/grupos', '/cuentas', '/mas', '/perfil'])
   })
 
-  it('only the current tab is marked and shows its name; the others are icons', () => {
+  it('every tab shows its name; only the current one is marked and emphasized', () => {
     renderNav('/grupos')
+    for (const name of ['Inicio', 'Grupos', 'Cuentas', 'Explorar']) {
+      expect(screen.getByRole('link', { name })).toHaveTextContent(name)
+    }
     expect(screen.getByRole('link', { name: 'Grupos' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'Grupos' })).toHaveTextContent('Grupos')
+    expect(screen.getByText('Grupos')).toHaveClass('font-extrabold')
     expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current')
-    expect(screen.getByRole('link', { name: 'Inicio' })).toHaveTextContent('')
+    expect(screen.getByText('Inicio')).not.toHaveClass('font-extrabold')
+  })
+
+  it('labels never truncate or wrap, so they fit a 360px phone', () => {
+    renderNav()
+    const nav = screen.getByRole('navigation', { name: 'Navegación principal' })
+    for (const name of ['Inicio', 'Grupos', 'Cuentas', 'Explorar']) {
+      const label = screen.getByText(name, { selector: 'span' })
+      expect(label).toHaveClass('whitespace-nowrap', 'text-[11px]')
+      expect(label).not.toHaveClass('truncate')
+      expect(label.className).not.toMatch(/overflow|text-ellipsis/)
+    }
+    // Four equal tabs, none of them grows past its share.
+    const tabs = Array.from(nav.querySelectorAll('a')).slice(0, 4)
+    for (const tab of tabs) expect(tab).toHaveClass('flex-1', 'min-w-0')
   })
 
   it('Inicio is only active on the exact root', () => {

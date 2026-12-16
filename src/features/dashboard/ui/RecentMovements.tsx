@@ -2,7 +2,14 @@ import { Pencil, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { useState, type ReactNode } from 'react'
 import { useMpImportedIds } from '@/features/mpImport/api/useMpImport'
-import { addsToBalance, canShowMpAvatar, groupKindLabel, isAdjustment, isOpening, movementBrand } from '@/features/transactions/domain/transaction'
+import {
+  addsToBalance,
+  canShowMpAvatar,
+  groupKindLabel,
+  isAdjustment,
+  isOpening,
+  movementBrand,
+} from '@/features/transactions/domain/transaction'
 import { formatLongDate, formatLongDay, formatRelativeDay } from '@/shared/lib/dates'
 import { todayIso } from '@/shared/lib/month'
 import { AmountDisplay } from '@/shared/ui/AmountDisplay'
@@ -24,7 +31,10 @@ export interface MovementActions {
   onVoid: (movement: RecentMovement) => Promise<void>
   /** Opens the read-only detail (the same one as Actividad) instead of going straight to the edit form. */
   canOpen?: (movement: RecentMovement) => boolean
-  renderDetail?: (movement: RecentMovement, api: { onClose: () => void; onDelete: () => void }) => ReactNode
+  renderDetail?: (
+    movement: RecentMovement,
+    api: { onClose: () => void; onDelete: () => void },
+  ) => ReactNode
 }
 
 function titleOf(m: RecentMovement): string {
@@ -88,10 +98,15 @@ export function RecentMovements({
   const [expanded, setExpanded] = useState(false)
   const [opened, setOpened] = useState<RecentMovement | null>(null)
   const latest = variant === 'latest'
-  const shown = latest ? movements.slice(0, LATEST_COUNT) : expanded ? movements : movements.slice(0, COLLAPSED_COUNT)
+  const shown = latest
+    ? movements.slice(0, LATEST_COUNT)
+    : expanded
+      ? movements
+      : movements.slice(0, COLLAPSED_COUNT)
   const canExpand = !latest && movements.length > COLLAPSED_COUNT
   const days = groupMovementsByDay(shown)
-  const anySwipe = !latest && actions ? movements.some((m) => actions.canEdit(m) || actions.canVoid(m)) : false
+  const anySwipe =
+    !latest && actions ? movements.some((m) => actions.canEdit(m) || actions.canVoid(m)) : false
 
   async function confirmVoid() {
     if (!pending || !actions) return
@@ -110,7 +125,8 @@ export function RecentMovements({
   // The summary and the confirmation belong to every variant (Inicio uses "latest"): a tap opens the summary, a delete asks first.
   const overlays = (
     <>
-      {opened && actions?.renderDetail &&
+      {opened &&
+        actions?.renderDetail &&
         actions.renderDetail(opened, {
           onClose: () => setOpened(null),
           onDelete: () => {
@@ -147,7 +163,10 @@ export function RecentMovements({
     return (
       <section aria-labelledby="recent-title" className="mx-[18px] flex flex-col">
         <div className="flex items-center justify-between border-b border-[#DCD8BF] pb-1 dark:border-line">
-          <h2 id="recent-title" className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#566A5C] dark:text-text-muted">
+          <h2
+            id="recent-title"
+            className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#566A5C] dark:text-text-muted"
+          >
             Movimientos
           </h2>
           <Link
@@ -159,45 +178,54 @@ export function RecentMovements({
         </div>
         {days.map((day) => (
           <section key={day.date} aria-label={dayLabel(day.date, today)} className="mt-2">
-            <h3 className="py-1 text-[12.5px] font-bold text-[#566A5C] dark:text-text-muted">{dayLabel(day.date, today)}</h3>
+            <h3 className="py-1 text-[12.5px] font-bold text-[#566A5C] dark:text-text-muted">
+              {dayLabel(day.date, today)}
+            </h3>
             <ul className="divide-y divide-[#DCD8BF] dark:divide-line">
               {day.movements.map((m) => {
-                const detail = actions?.renderDetail && actions.canOpen?.(m) ? () => setOpened(m) : undefined
+                const detail =
+                  actions?.renderDetail && actions.canOpen?.(m) ? () => setOpened(m) : undefined
                 const edit = detail ?? (actions?.canEdit(m) ? () => actions.onEdit(m) : undefined)
                 const isIncome = addsToBalance(m.kind)
                 const title = titleOf(m)
                 const canEditRow = Boolean(actions?.canEdit(m))
                 const canVoidRow = Boolean(actions?.canVoid(m))
                 const face = (
-                    <button
-                      type="button"
-                      onClick={edit}
-                      disabled={!edit}
-                      aria-label={edit ? (detail ? `Ver detalle de ${title}` : `Editar ${title}`) : undefined}
-                      className="grid min-h-[52px] w-full grid-cols-[36px_1fr_auto] items-center gap-3 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0B3D2E]"
-                    >
-                      <MovementAvatar
-                        brand={movementBrand(m.kind, m.note)}
-                        fromMp={fromMp(m)}
-                        className="size-9 rounded-[11px]"
-                        fallback={
-                          <CategoryIconCircle
-                            iconName={m.categoryIcon}
-                            color={m.categoryColor}
-                            className="size-9 rounded-[11px]"
-                          />
-                        }
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-extrabold leading-tight text-[#0C2418] dark:text-[#F1EEDD]">{title}</span>
-                        <span className="block truncate text-[12px] text-[#566A5C] dark:text-text-muted">{subtitleOf(m)}</span>
+                  <button
+                    type="button"
+                    onClick={edit}
+                    disabled={!edit}
+                    aria-label={
+                      edit ? (detail ? `Ver detalle de ${title}` : `Editar ${title}`) : undefined
+                    }
+                    className="grid min-h-[52px] w-full grid-cols-[36px_1fr_auto] items-center gap-3 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0B3D2E]"
+                  >
+                    <MovementAvatar
+                      brand={movementBrand(m.kind, m.note)}
+                      fromMp={fromMp(m)}
+                      className="size-9 rounded-[11px]"
+                      fallback={
+                        <CategoryIconCircle
+                          iconName={m.categoryIcon}
+                          color={m.categoryColor}
+                          className="size-9 rounded-[11px]"
+                        />
+                      }
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[15px] font-extrabold leading-tight text-[#0C2418] dark:text-[#F1EEDD]">
+                        {title}
                       </span>
-                      <AmountDisplay
-                        cents={isIncome ? m.amountCents : -m.amountCents}
-                        signed
-                        className={`whitespace-nowrap text-[15px] font-extrabold ${isIncome ? 'text-[#1B7F4E] dark:text-[#6FD3A0]' : 'text-[#B5382A] dark:text-expense'}`}
-                      />
-                    </button>
+                      <span className="block truncate text-[12px] text-[#566A5C] dark:text-text-muted">
+                        {subtitleOf(m)}
+                      </span>
+                    </span>
+                    <AmountDisplay
+                      cents={isIncome ? m.amountCents : -m.amountCents}
+                      signed
+                      className={`whitespace-nowrap text-[15px] font-extrabold ${isIncome ? 'text-[#1B7F4E] dark:text-[#6FD3A0]' : 'text-[#0C2418] dark:text-[#F1EEDD]'}`}
+                    />
+                  </button>
                 )
                 return (
                   <li key={m.id}>
@@ -206,12 +234,26 @@ export function RecentMovements({
                         surfaceClassName="bg-canvas"
                         leadingAction={
                           canEditRow
-                            ? { label: 'Editar', tone: 'primary' as const, icon: <Pencil className="size-5" strokeWidth={2.2} />, ariaLabel: `Editar ${title}`, onPress: () => actions.onEdit(m) }
+                            ? {
+                                label: 'Editar',
+                                tone: 'primary' as const,
+                                icon: <Pencil className="size-5" strokeWidth={2.2} />,
+                                ariaLabel: `Editar ${title}`,
+                                onPress: () => actions.onEdit(m),
+                              }
                             : undefined
                         }
                         actions={
                           canVoidRow
-                            ? [{ label: 'Eliminar', tone: 'danger' as const, icon: <Trash2 className="size-5" strokeWidth={2.2} />, ariaLabel: `Eliminar ${title}`, onPress: () => setPending(m) }]
+                            ? [
+                                {
+                                  label: 'Eliminar',
+                                  tone: 'danger' as const,
+                                  icon: <Trash2 className="size-5" strokeWidth={2.2} />,
+                                  ariaLabel: `Eliminar ${title}`,
+                                  onPress: () => setPending(m),
+                                },
+                              ]
                             : []
                         }
                       >
@@ -278,7 +320,13 @@ export function RecentMovements({
                   <li key={m.id}>
                     {actions && (canEdit || canVoid || canOpen) ? (
                       <SwipeRow
-                        onPress={canOpen ? () => setOpened(m) : canEdit ? () => actions.onEdit(m) : undefined}
+                        onPress={
+                          canOpen
+                            ? () => setOpened(m)
+                            : canEdit
+                              ? () => actions.onEdit(m)
+                              : undefined
+                        }
                         // Swiping right edits; swiping left deletes (always after a confirmation). Both are real buttons too.
                         leadingAction={
                           canEdit

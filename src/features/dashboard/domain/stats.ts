@@ -13,18 +13,28 @@ export interface LegendSlice {
   name: string
   color: string | null
   amountCents: Cents
-  /** Share of the total, 0..100 (one decimal is not shown: the legend rounds). */
+  /** Share of the total, 0..100 (one decimal is not shown: the UI rounds). */
   percent: number
 }
 
+export interface RankedCategories {
+  /** The biggest categories, by amount desc. */
+  top: LegendSlice[]
+  /** The aggregated "Otras N" row, or null when everything fits in `top`. */
+  others: LegendSlice | null
+  /** The individual categories folded into `others`, by amount desc. */
+  rest: LegendSlice[]
+}
+
 /**
- * Top `top` categories by amount plus an "Otras N" slice with the rest. When the rest is a single category it is
- * shown as itself (an "Otras 1" would only hide a name). Percentages are against the sum of the slices.
+ * Ranks categories by amount: the top `top` plus an "Otras N" aggregate with its individual members. When only
+ * one category would be left over it is shown as itself (an "Otras 1" would only hide a name). Percentages are
+ * against the sum of all categories.
  */
-export function groupCategories(slices: readonly CategorySlice[], top = 4): LegendSlice[] {
+export function rankCategories(slices: readonly CategorySlice[], top = 5): RankedCategories {
   const sorted = slices.filter((s) => s.amountCents > 0).sort((a, b) => b.amountCents - a.amountCents)
   const total = sorted.reduce((s, c) => s + c.amountCents, 0)
-  if (total <= 0) return []
+  if (total <= 0) return { top: [], others: null, rest: [] }
   const pct = (cents: Cents) => (cents / total) * 100
   const toLegend = (s: CategorySlice): LegendSlice => ({
     id: s.categoryId,
@@ -33,19 +43,20 @@ export function groupCategories(slices: readonly CategorySlice[], top = 4): Lege
     amountCents: s.amountCents,
     percent: pct(s.amountCents),
   })
-  if (sorted.length <= top + 1) return sorted.map(toLegend)
-  const rest = sorted.slice(top)
+  if (sorted.length <= top + 1) return { top: sorted.map(toLegend), others: null, rest: [] }
+  const rest = sorted.slice(top).map(toLegend)
   const restCents = rest.reduce((s, c) => s + c.amountCents, 0)
-  return [
-    ...sorted.slice(0, top).map(toLegend),
-    {
+  return {
+    top: sorted.slice(0, top).map(toLegend),
+    others: {
       id: OTHER_ID,
       name: `Otras ${rest.length}`,
       color: null,
       amountCents: restCents,
       percent: pct(restCents),
     },
-  ]
+    rest,
+  }
 }
 
 export interface MonthTotals {
@@ -74,7 +85,7 @@ export function expenseDelta(currentCents: Cents, previousCents: Cents | null): 
   return Math.round(((currentCents - previousCents) / previousCents) * 100)
 }
 
-/** Adds the same category across several months (the "6 meses" and "Año" donuts). Percentages are recomputed. */
+/** Adds the same category across several months (the "6 meses" and "Año" ranges). Percentages are recomputed. */
 export function mergeCategories(months: readonly (readonly CategorySlice[])[]): CategorySlice[] {
   const byId = new Map<string, CategorySlice>()
   for (const slices of months) {

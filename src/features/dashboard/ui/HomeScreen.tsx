@@ -4,27 +4,40 @@ import { MoniAgent } from '@/features/assistant/ui/MoniAgent'
 import { QuickAdd } from '@/features/transactions/ui/QuickAdd'
 import type { HomeBalance } from '../domain/homeBalance'
 import { HomeHero } from './HomeHero'
+import { MonthExpensesCard } from './MonthExpensesCard'
+import { TodayHighlights } from './TodayHighlights'
+import { WhatChangedRow } from './WhatChangedRow'
+import type { ChangeCandidate } from '../domain/homeChanges'
 import { RecentMovements, type MovementActions } from './RecentMovements'
 
 interface HomeScreenProps {
   /** Everything about the current month: totals, categories. */
   summary: MonthSummary
+  /** The month before, to compare spending at the same day. */
+  previousSummary?: MonthSummary
   /** Newest movements across the whole history. Defaults to the month's own. */
   movements?: readonly RecentMovement[]
   /** Edit and void from the list; without it the rows are plain. */
   movementActions?: MovementActions
   /** First name for the greeting. */
   name?: string | null
-  /** "Lo que tenés": the real sum of the payment methods, how many there are and where most of it is. */
+  /** "Disponible en cuentas": the real sum of the non-card accounts, the debts kept apart and the accounts behind the figure. */
   balance?: HomeBalance
+  /** Movements to detect what is new since the last review ("Lo que cambió"); without them the row is left out. */
+  changes?: readonly ChangeCandidate[]
+  /** Whose "last reviewed" moment is kept. */
+  userId?: string | null
 }
 
 export function HomeScreen({
   summary,
+  previousSummary,
   movements,
   movementActions,
   name = null,
   balance = { totalCents: 0, methodCount: 0 },
+  changes,
+  userId = null,
 }: HomeScreenProps) {
   const recent = movements ?? summary.recent
 
@@ -34,8 +47,12 @@ export function HomeScreen({
       <HomeHeader name={name} />
 
       <div className="flex flex-col gap-6 pb-4 pt-3">
+        <TodayHighlights placement="top" />
         <HomeHero balance={balance} />
         <QuickAdd />
+        <TodayHighlights placement="below" />
+        <WhatChangedRow transactions={changes} userId={userId} />
+        <MonthExpensesCard summary={summary} previous={previousSummary} />
         {recent.length > 0 ? (
           <RecentMovements movements={recent} actions={movementActions} variant="latest" />
         ) : (

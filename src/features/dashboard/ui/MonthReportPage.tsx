@@ -12,22 +12,26 @@ import { SegmentedControl } from '@/shared/ui/SegmentedControl'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { useFormatMoney } from '@/shared/ui/useFormatMoney'
 import { useMonthSummaries } from '../api/useMonthSummary'
+import { categoryTrends } from '../domain/categoryTrend'
+import { monthResult, trimEmptyMonths } from '../domain/monthResult'
 import {
-  barScale,
   expenseDelta,
-  groupCategories,
   lastMonths,
   mergeCategories,
+  rankCategories,
   type MonthTotals,
 } from '../domain/stats'
-import { CategoryDonut } from './CategoryDonut'
+import { CategorySpending } from './CategorySpending'
+import { MonthBars } from './MonthBars'
 
 type Range = 'month' | 'six' | 'year'
 
-const BAR_AREA = 100
-
 /** Months of each range. "Mes" keeps the six months ending at the chosen one for the bars. */
-function monthsFor(range: Range, selected: string, latest: string): { shown: string[]; bars: string[] } {
+function monthsFor(
+  range: Range,
+  selected: string,
+  latest: string,
+): { shown: string[]; bars: string[] } {
   if (range === 'month') return { shown: [selected], bars: lastMonths(selected, 6) }
   if (range === 'six') {
     const six = lastMonths(latest, 6)
@@ -45,7 +49,10 @@ export function MonthReportPage() {
   const latest = monthStart(todayIso())
   const [selected, setSelected] = useState(latest)
   const [range, setRange] = useState<Range>('month')
-  const { shown, bars } = useMemo(() => monthsFor(range, selected, latest), [range, selected, latest])
+  const { shown, bars } = useMemo(
+    () => monthsFor(range, selected, latest),
+    [range, selected, latest],
+  )
   const all = useMemo(() => [...new Set([...shown, ...bars])], [shown, bars])
   const queries = useMonthSummaries(all)
   const byMonth = new Map(all.map((m, i) => [m, queries[i]?.data]))
@@ -55,11 +62,17 @@ export function MonthReportPage() {
     const d = byMonth.get(m)
     return d ? [d] : []
   })
-  const slices = groupCategories(mergeCategories(shownData.map((d) => d.byCategory)))
+  const ranked = rankCategories(mergeCategories(shownData.map((d) => d.byCategory)))
   const expenseTotal = shownData.reduce((s, d) => s + d.expenseCents, 0)
-  const topCategory = slices[0] ?? null
+  const topCategory = ranked.top[0] ?? null
   const previousMonthExpense =
     range === 'month' ? (byMonth.get(shiftMonth(selected, -1))?.expenseCents ?? null) : null
+  const previousSlices =
+    range === 'month' ? (byMonth.get(shiftMonth(selected, -1))?.byCategory ?? null) : null
+  const trends = categoryTrends(
+    shownData.flatMap((d) => d.byCategory),
+    previousSlices,
+  )
   const delta = range === 'month' ? expenseDelta(expenseTotal, previousMonthExpense) : null
   const readout =
     expenseTotal <= 0
@@ -80,8 +93,16 @@ export function MonthReportPage() {
     incomeCents: byMonth.get(m)?.incomeCents ?? 0,
     expenseCents: byMonth.get(m)?.expenseCents ?? 0,
   }))
-  const scale = barScale(totals)
-  const subtitle = range === 'month' ? formatMonthYear(selected) : range === 'six' ? 'Últimos 6 meses' : `Año ${latest.slice(0, 4)}`
+  const chartTotals = trimEmptyMonths(totals)
+  const lastTotals = totals.at(-1)
+  const resultMonth = lastTotals?.month ?? latest
+  const result = lastTotals ? monthResult(lastTotals.incomeCents, lastTotals.expenseCents) : null
+  const subtitle =
+    range === 'month'
+      ? formatMonthYear(selected)
+      : range === 'six'
+        ? 'Últimos 6 meses'
+        : `Año ${latest.slice(0, 4)}`
 
   return (
     <section className="flex flex-col gap-3 px-[18px] pb-4 pt-1">
@@ -111,21 +132,31 @@ export function MonthReportPage() {
       ) : (
         <>
           {readout && (
-            <p className="rounded-[22px] bg-card px-4 py-3 text-[14.5px] leading-5 text-ink">{readout}</p>
+            <p className="rounded-[22px] bg-card px-4 py-3 text-[14.5px] leading-5 text-ink">
+              {readout}
+            </p>
           )}
-          <section aria-label="Por categoría" className="flex flex-col gap-2.5 rounded-[26px] bg-card px-4 py-3.5">
+          <section
+            aria-label="Por categoría"
+            className="flex flex-col gap-2.5 rounded-[26px] bg-card px-4 py-3.5"
+          >
             <div className="flex items-center justify-between">
               <h2 className="text-[16px] font-bold">Por categoría</h2>
               <AmountDisplay cents={expenseTotal} className="text-[14px] font-semibold" />
             </div>
-            {slices.length > 0 ? (
-              <CategoryDonut slices={slices} />
+            {ranked.top.length > 0 ? (
+              <CategorySpending ranked={ranked} trends={trends} />
             ) : (
-              <p className="text-[13.5px] text-text-muted">Todavía no hay gastos en este período.</p>
+              <p className="text-[13.5px] text-text-muted">
+                Todavía no hay gastos en este período.
+              </p>
             )}
           </section>
 
-          <section aria-label="Gastos vs ingresos" className="flex flex-col gap-2.5 rounded-[26px] bg-card px-4 py-3.5">
+          <section
+            aria-label="Gastos vs ingresos"
+            className="flex flex-col gap-2.5 rounded-[26px] bg-card px-4 py-3.5"
+          >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[16px] font-bold">Gastos vs ingresos</h2>
               <span className="flex gap-2.5 text-[11.5px] text-[#4F6157] dark:text-text-muted">
@@ -134,57 +165,41 @@ export function MonthReportPage() {
                   Gastos
                 </span>
                 <span className="flex items-center gap-1">
-                  <span aria-hidden="true" className="size-[9px] rounded-[3px] bg-[#CDEBD9] dark:bg-mint-soft" />
+                  <span
+                    aria-hidden="true"
+                    className="size-[9px] rounded-[3px] bg-[#CDEBD9] dark:bg-mint-soft"
+                  />
                   Ingresos
                 </span>
               </span>
             </div>
-            <div
-              role="img"
-              aria-label={`Gastos e ingresos por mes: ${totals
-                .map((t) => formatMonthName(t.month))
-                .join(', ')}`}
-              className="grid items-end gap-2.5"
-              style={{ height: BAR_AREA, gridTemplateColumns: `repeat(${totals.length}, minmax(0, 1fr))` }}
-            >
-              {scale.map((s, i) => {
-                const current = totals[i]?.month === latest
-                return (
-                  <div key={totals[i]?.month} aria-hidden="true" className="flex h-full items-end justify-center gap-[3px]">
-                    <span
-                      className={cn('w-3 rounded-full', current ? 'bg-[#8FD6AE]' : 'bg-mint')}
-                      style={{ height: Math.max(3, Math.round(s.expense * BAR_AREA)) }}
-                    />
-                    <span
-                      className="w-3 rounded-full bg-[#CDEBD9] dark:bg-mint-soft"
-                      style={{ height: Math.max(3, Math.round(s.income * BAR_AREA)) }}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-            <div
-              aria-hidden="true"
-              className="grid gap-2.5 text-center text-[11.5px] text-text-muted"
-              style={{ gridTemplateColumns: `repeat(${totals.length}, minmax(0, 1fr))` }}
-            >
-              {totals.map((t) => (
-                <span key={t.month}>{formatMonthName(t.month).slice(0, 3)}</span>
-              ))}
-            </div>
+            <MonthBars totals={chartTotals} latest={latest} />
+            {result && (
+              <p className="text-[14px] font-semibold">
+                {result.kind === 'surplus' ? 'Te sobraron ' : 'Te faltaron '}
+                <AmountDisplay cents={result.cents} />
+                {resultMonth === latest ? ' este mes' : ` en ${formatMonthName(resultMonth)}`}
+              </p>
+            )}
           </section>
 
           <div className="flex flex-col gap-2.5">
             <Link
               to="/tu-anio"
               replace
-              className={cn('rounded-full bg-card px-4 py-3 text-center text-[14px] font-semibold', FOCUS_RING)}
+              className={cn(
+                'rounded-full bg-card px-4 py-3 text-center text-[14px] font-semibold',
+                FOCUS_RING,
+              )}
             >
               Tu año
             </Link>
             <Link
               to="/salud"
-              className={cn('rounded-full bg-card px-4 py-3 text-center text-[14px] font-semibold', FOCUS_RING)}
+              className={cn(
+                'rounded-full bg-card px-4 py-3 text-center text-[14px] font-semibold',
+                FOCUS_RING,
+              )}
             >
               ¿Cómo venís con el ahorro? Mirá tu salud financiera
             </Link>

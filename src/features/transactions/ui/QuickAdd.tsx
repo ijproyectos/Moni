@@ -1,4 +1,4 @@
-import { Camera, Mic, Pencil } from 'lucide-react'
+import { Camera, Mic, Paperclip, Pencil } from 'lucide-react'
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useParseReceipt } from '@/features/ai/api/useParseReceipt'
 import { useAiConsent } from '@/features/ai/ui/useAiConsent'
@@ -12,8 +12,9 @@ import { ReceiptScan } from './ReceiptScan'
 import { VoiceSheet } from './VoiceSheet'
 
 /**
- * Inicio's three ways to load a movement, as round buttons: "Foto" (receipt scan), "Manual" (the form) and "Voz" (dictate
- * it). Free plan: photo and voice open the Plus upsell. Moni Agent, the chat, is a separate floating cat.
+ * Inicio's four ways to load a movement, as one compact row of icon-only round buttons: Foto (receipt scan), Manual (the form),
+ * Voz (dictate it) and Archivo (a PDF or image invoice from the device; same scan and review path as Foto). Free plan: photo,
+ * file and voice open the Plus upsell. Moni Agent, the chat, is a separate floating cat.
  */
 export function QuickAdd() {
   const { openNew } = useMovementSheet()
@@ -28,25 +29,29 @@ export function QuickAdd() {
   const { isFree } = usePlus()
   const [upsell, setUpsell] = useState<PlusFeature | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  /** Which picker the last scan came from, so "Probar con otra foto" reopens the same one. */
+  const lastPickerRef = useRef<'photo' | 'file'>('photo')
   const scan = useParseReceipt()
   const consent = useAiConsent()
   const { mutate: scanReceipt } = scan
 
-  function openPicker() {
-    const input = inputRef.current
+  function openPicker(source: 'photo' | 'file' = 'photo') {
+    lastPickerRef.current = source
+    const input = (source === 'file' ? fileInputRef : inputRef).current
     if (!input) return
     // Picking the same photo twice must still fire `change`.
     input.value = ''
     input.click()
   }
 
-  function onFileChosen(event: ChangeEvent<HTMLInputElement>) {
+  function onFileChosen(event: ChangeEvent<HTMLInputElement>, strict: boolean) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
     setReceiptFile(file)
     setReceiptOpen(true)
-    scanReceipt(file)
+    scanReceipt({ file, strict })
   }
 
   // The consent comes after the Plus check: a Free person who gets the upsell is never asked for it.
@@ -56,8 +61,18 @@ export function QuickAdd() {
       return
     }
     // Already granted: open the picker inside the same tap (some browsers require it).
-    if (consent.granted) openPicker()
-    else void consent.ensure().then((accepted) => accepted && openPicker())
+    if (consent.granted) openPicker('photo')
+    else void consent.ensure().then((accepted) => accepted && openPicker('photo'))
+  }
+
+  // Same gates as the photo: Plus first, then the AI consent.
+  function onFile() {
+    if (isFree) {
+      setUpsell('photo')
+      return
+    }
+    if (consent.granted) openPicker('file')
+    else void consent.ensure().then((accepted) => accepted && openPicker('file'))
   }
 
   function onVoice() {
@@ -83,18 +98,33 @@ export function QuickAdd() {
       <input
         ref={inputRef}
         type="file"
-        accept={RECEIPT_ACCEPT}
+        accept="image/*"
         capture="environment"
         data-testid="receipt-input"
         aria-hidden="true"
         tabIndex={-1}
         className="hidden"
-        onChange={onFileChosen}
+        onChange={(event) => onFileChosen(event, false)}
       />
-      <section aria-label="Cargar un movimiento" className="flex items-start justify-center gap-7 px-[18px]">
-        <CaptureButton label="Foto" onClick={onPhoto} tag primary={!isFree} icon={<Camera aria-hidden="true" className="size-[22px]" strokeWidth={2.2} />} />
-        <CaptureButton label="Manual" onClick={onManual} primary={isFree} icon={<Pencil aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
-        <CaptureButton label="Voz" onClick={onVoice} tag icon={<Mic aria-hidden="true" className="size-[22px]" strokeWidth={2.2} />} />
+      {/* No `capture`: this one browses the device's files (PDF invoices included). */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={RECEIPT_ACCEPT}
+        data-testid="receipt-file-input"
+        aria-hidden="true"
+        tabIndex={-1}
+        className="hidden"
+        onChange={(event) => onFileChosen(event, true)}
+      />
+      <section aria-label="Cargar un movimiento" className="flex flex-col gap-2 px-[18px]">
+        <h2 className="text-center text-[13px] font-extrabold text-[#566A5C] dark:text-text-muted">Cargar gasto</h2>
+        <div className="flex items-center justify-center gap-3">
+          <CaptureButton label="Cargar gasto con foto" onClick={onPhoto} tag primary={!isFree} icon={<Camera aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
+          <CaptureButton label="Cargar gasto manualmente" onClick={onManual} primary={isFree} icon={<Pencil aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
+          <CaptureButton label="Cargar gasto con voz" onClick={onVoice} tag icon={<Mic aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
+          <CaptureButton label="Cargar gasto desde un archivo" onClick={onFile} tag icon={<Paperclip aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
+        </div>
       </section>
       {consent.sheet}
       {upsell && <PlusPromoDialog feature={upsell} onClose={() => setUpsell(null)} />}
@@ -103,7 +133,7 @@ export function QuickAdd() {
         <ReceiptScan
           scan={scan}
           file={receiptFile}
-          onRetry={openPicker}
+          onRetry={() => openPicker(lastPickerRef.current)}
           onClose={() => {
             scan.cancel()
             setReceiptOpen(false)
@@ -130,20 +160,19 @@ function CaptureButton({
   tag?: boolean
 }) {
   return (
-    <button type="button" onClick={onClick} className="flex min-w-16 flex-col items-center gap-1.5 outline-none">
-      <span className="relative">
-      <span
-        className={`flex size-[60px] items-center justify-center rounded-full border motion-safe:transition motion-safe:active:scale-[0.97] ${
-          primary
-            ? 'border-transparent bg-[#1B3A2E] text-[#F1EEDD] dark:bg-[#F1EEDD] dark:text-[#0E1A13]'
-            : 'border-[#DCD8BF] bg-[#FAF8EC] text-[#0C2418] dark:border-[#2c4437] dark:bg-[#16261C] dark:text-[#F1EEDD]'
-        }`}
-      >
-        {icon}
-      </span>
-      {tag && <PlusTag className="absolute -right-2 -top-1.5" />}
-      </span>
-      <span className="text-[13px] font-bold text-[#0C2418] dark:text-[#F1EEDD]">{label}</span>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`relative flex size-11 items-center justify-center rounded-full border outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3A2E] motion-safe:transition motion-safe:active:scale-[0.97] dark:focus-visible:outline-[#F1EEDD] ${
+        primary
+          ? 'border-transparent bg-[#1B3A2E] text-[#F1EEDD] dark:bg-[#F1EEDD] dark:text-[#0E1A13]'
+          : 'border-[#DCD8BF] bg-[#FAF8EC] text-[#0C2418] dark:border-[#2c4437] dark:bg-[#16261C] dark:text-[#F1EEDD]'
+      }`}
+    >
+      {icon}
+      {tag && <PlusTag className="absolute -right-1.5 -top-2" />}
     </button>
   )
 }

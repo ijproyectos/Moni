@@ -139,17 +139,36 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('QuickAdd (Foto, Manual, Voz)', () => {
-  it('shows the three ways to load a movement and no cat', () => {
+describe('QuickAdd (Foto, Manual, Voz, Archivo)', () => {
+  it('shows the four ways to load a movement and no cat', () => {
     renderQuickAdd()
     const section = screen.getByRole('region', { name: 'Cargar un movimiento' })
-    for (const name of [/Foto$/, /^Manual/, /Voz$/]) expect(within(section).getByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['Cargar gasto con foto', 'Cargar gasto manualmente', 'Cargar gasto con voz', 'Cargar gasto desde un archivo']) expect(within(section).getByRole('button', { name })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Hablá con Moni' })).toBeNull()
+  })
+
+  it('renders four icon-only buttons: accessible name and tooltip, no visible text, at least 44px', () => {
+    renderQuickAdd()
+    const buttons = within(screen.getByRole('region', { name: 'Cargar un movimiento' })).getAllByRole('button')
+    expect(buttons).toHaveLength(4)
+    for (const button of buttons) {
+      expect(button).toHaveAccessibleName()
+      expect(button).toHaveAttribute('title', button.getAttribute('aria-label'))
+      expect(button.textContent).toBe('')
+      expect(button.className).toContain('size-11')
+    }
+  })
+
+  it('has a "Cargar gasto" heading above the three buttons', () => {
+    renderQuickAdd()
+    const section = screen.getByRole('region', { name: 'Cargar un movimiento' })
+    const heading = within(section).getByRole('heading', { name: 'Cargar gasto' })
+    expect(heading.compareDocumentPosition(within(section).getByRole('button', { name: 'Cargar gasto con foto' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('"Manual" opens the usual new-movement form', async () => {
     const { user, openNew } = renderQuickAdd()
-    await user.click(screen.getByRole('button', { name: 'Manual' }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto manualmente' }))
     expect(openNew).toHaveBeenCalledTimes(1)
     expect(openNew).toHaveBeenCalledWith()
   })
@@ -158,28 +177,67 @@ describe('QuickAdd (Foto, Manual, Voz)', () => {
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined)
     const { user } = renderQuickAdd()
     const input = screen.getByTestId('receipt-input')
-    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto con foto' }))
     expect(click).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('receipt-input')).toBe(input)
-    expect(input).toHaveAttribute('accept', 'image/*,application/pdf')
+    expect(input).toHaveAttribute('accept', 'image/*')
     expect(input).toHaveAttribute('capture', 'environment')
+  })
+
+  it('"Archivo" opens the file picker (PDF or image, no camera capture) in the same tap', async () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined)
+    const { user } = renderQuickAdd()
+    const input = screen.getByTestId('receipt-file-input')
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto desde un archivo' }))
+    expect(click).toHaveBeenCalledTimes(1)
+    expect(click.mock.contexts[0]).toBe(input)
+    expect(input).toHaveAttribute('accept', 'image/*,application/pdf')
+    expect(input).not.toHaveAttribute('capture')
+  })
+
+  it('a PDF picked with "Archivo" goes through the same scan and confirmation as a photo', async () => {
+    renderQuickAdd()
+    const pdf = new File(['%PDF-1.4 hello'], 'factura.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByTestId('receipt-file-input'), { target: { files: [pdf] } })
+    expect(await screen.findByText('Revisá y guardá')).toBeInTheDocument()
+    expect(mocks.invoke).toHaveBeenCalledWith(
+      'parse-receipt',
+      expect.objectContaining({ body: expect.objectContaining({ mediaType: 'application/pdf' }) }),
+    )
+  })
+
+  it('"Archivo" refuses an unsupported file type with a friendly message and sends nothing', async () => {
+    renderQuickAdd()
+    const doc = new File(['hola'], 'nota.docx', { type: 'application/msword' })
+    fireEvent.change(screen.getByTestId('receipt-file-input'), { target: { files: [doc] } })
+    expect(await screen.findByText(/Ese archivo no se puede usar/)).toBeInTheDocument()
+    expect(mocks.invoke).not.toHaveBeenCalled()
+  })
+
+  it('"Archivo" refuses a fake PDF (no %PDF- signature) without calling the function', async () => {
+    renderQuickAdd()
+    const fake = new File(['not a pdf'], 'falso.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByTestId('receipt-file-input'), { target: { files: [fake] } })
+    expect(await screen.findByText(/No pudimos abrir ese PDF/)).toBeInTheDocument()
+    expect(mocks.invoke).not.toHaveBeenCalled()
   })
 
   it('"Voz" opens the existing voice capture', async () => {
     const { user } = renderQuickAdd()
-    await user.click(screen.getByRole('button', { name: /Voz$/ }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto con voz' }))
     expect(screen.getByRole('dialog', { name: 'Carga por voz' })).toBeInTheDocument()
   })
 })
 
 describe('QuickAdd free plan gate', () => {
-  it('Free sees the small PLUS label on Foto and Voz only; Moni Plus and Manual have none', () => {
+  it('Free sees the small PLUS label on Foto, Voz and Archivo only; Moni Plus and Manual have none', () => {
     plusState.isFree = true
     renderQuickAdd()
-    expect(screen.getByRole('button', { name: /Foto$/ })).toHaveTextContent('PLUS')
-    expect(screen.getByRole('button', { name: /Voz$/ })).toHaveTextContent('PLUS')
-    expect(screen.getByRole('button', { name: 'Manual' })).not.toHaveTextContent('PLUS')
-    expect(document.querySelectorAll('[data-plus-tag]')).toHaveLength(2)
+    for (const name of ['Cargar gasto con foto', 'Cargar gasto con voz', 'Cargar gasto desde un archivo']) {
+      expect(screen.getByRole('button', { name })).toHaveTextContent('PLUS')
+    }
+    expect(screen.getByRole('button', { name: 'Cargar gasto manualmente' })).not.toHaveTextContent('PLUS')
+    expect(document.querySelectorAll('[data-plus-tag]')).toHaveLength(3)
   })
 
   it('Moni Plus sees no label', () => {
@@ -188,10 +246,19 @@ describe('QuickAdd free plan gate', () => {
     expect(document.querySelectorAll('[data-plus-tag]')).toHaveLength(0)
   })
 
+  it('"Archivo" opens the Plus upsell for a free user and never the picker', async () => {
+    plusState.isFree = true
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    const { user } = renderQuickAdd()
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto desde un archivo' }))
+    expect(click).not.toHaveBeenCalled()
+    expect(await screen.findByRole('dialog', { name: 'Sacá una foto y yo me encargo' })).toBeInTheDocument()
+  })
+
   it('"Voz" opens the Plus upsell for a free user', async () => {
     plusState.isFree = true
     const { user } = renderQuickAdd()
-    await user.click(screen.getByRole('button', { name: /Voz$/ }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto con voz' }))
     expect(await screen.findByRole('dialog', { name: 'Contame qué gastaste' })).toBeInTheDocument()
   })
 
@@ -199,11 +266,11 @@ describe('QuickAdd free plan gate', () => {
     plusState.isFree = true
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
     const { user, openNew } = renderQuickAdd()
-    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto con foto' }))
     expect(click).not.toHaveBeenCalled()
     expect(await screen.findByRole('dialog', { name: 'Sacá una foto y yo me encargo' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cerrar' }))
-    await user.click(screen.getByRole('button', { name: 'Manual' }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto manualmente' }))
     expect(openNew).toHaveBeenCalled()
   })
 
@@ -215,7 +282,7 @@ describe('QuickAdd free plan gate', () => {
       ),
     })
     const { user } = renderQuickAdd()
-    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto con foto' }))
     pickPhoto()
     expect(
       await screen.findByRole('dialog', { name: 'Sacá una foto y yo me encargo' }),
@@ -395,7 +462,7 @@ describe('QuickAdd AI consent', () => {
   it('"Foto" asks first; declining opens no picker and sends nothing', async () => {
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined)
     const { user } = renderQuickAdd()
-    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto con foto' }))
     expect(screen.getByRole('button', { name: 'Acepto y continuar' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Ahora no' }))
     expect(click).not.toHaveBeenCalled()
@@ -405,18 +472,18 @@ describe('QuickAdd AI consent', () => {
   it('"Foto" opens the picker after accepting, and does not ask again', async () => {
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined)
     const { user } = renderQuickAdd()
-    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto con foto' }))
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Acepto y continuar' }))
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
-    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto con foto' }))
     expect(click).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('checkbox')).toBeNull()
   })
 
   it('"Voz" asks first and does not open the capture when declined', async () => {
     const { user } = renderQuickAdd()
-    await user.click(screen.getByRole('button', { name: /Voz$/ }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto con voz' }))
     await user.click(screen.getByRole('button', { name: 'Ahora no' }))
     expect(screen.queryByRole('dialog', { name: 'Carga por voz' })).toBeNull()
   })
@@ -424,7 +491,7 @@ describe('QuickAdd AI consent', () => {
   it('a free person gets the Plus upsell, not the consent', async () => {
     plusState.isFree = true
     const { user } = renderQuickAdd()
-    await user.click(screen.getByRole('button', { name: /Foto$/ }))
+    await user.click(screen.getByRole('button', { name: 'Cargar gasto con foto' }))
     expect(screen.queryByRole('checkbox')).toBeNull()
   })
 })

@@ -23,7 +23,12 @@ const SUMMARIES: Record<string, MonthSummary> = {
 }
 const asked = vi.hoisted(() => ({ months: [] as string[] }))
 
-vi.mock('@/features/notifications/ui/NotificationCenter', () => ({ PlusBell: () => <button type="button" aria-label="Notificaciones" /> }))
+vi.mock('@/features/assistant/ui/MoniAgent', () => ({
+  MoniAgent: () => <div data-testid="moni-agent" />,
+}))
+vi.mock('@/features/notifications/ui/NotificationCenter', () => ({
+  PlusBell: () => <button type="button" aria-label="Notificaciones" />,
+}))
 vi.mock('../api/useMonthSummary', () => ({
   useMonthSummary: (month: string) => {
     asked.months.push(month)
@@ -97,9 +102,7 @@ function setup() {
 vi.mock('@/features/transactions/ui/QuickAdd', () => ({
   QuickAdd: () => <section aria-label="Cargar un movimiento" />,
 }))
-vi.mock('@/features/assistant/ui/MoniAgent', () => ({
-  MoniAgent: () => <div data-testid="moni-agent" />,
-}))
+vi.mock('./TodayHighlights', () => ({ TodayHighlights: () => null }))
 
 describe('Hoy: estructura del diseño', () => {
   beforeEach(() => {
@@ -120,7 +123,7 @@ describe('Hoy: estructura del diseño', () => {
   it('always uses the current month: there is no month picker, label or arrows', () => {
     setup()
     expect(asked.months).toContain('2026-11-01')
-    expect(asked.months).not.toContain('2026-10-01')
+    // October is asked only to compare spending at the same day, never to show it.
     expect(screen.queryByRole('listbox', { name: 'Mes' })).toBeNull()
     expect(screen.queryByRole('button', { name: /noviembre/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /Mes (anterior|siguiente)/ })).toBeNull()
@@ -128,7 +131,7 @@ describe('Hoy: estructura del diseño', () => {
 
   it('draws the hero, the loading buttons, and no question field nor shared card', () => {
     setup()
-    expect(screen.getByRole('region', { name: 'Lo que tenés' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Disponible en cuentas' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Cargar un movimiento' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Preguntale a Moni' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Gastos compartidos' })).toBeNull()

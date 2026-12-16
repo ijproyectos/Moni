@@ -22,9 +22,17 @@ const summary: MonthSummary = {
   recent: [],
 }
 
-vi.mock('@/features/notifications/ui/NotificationCenter', () => ({ PlusBell: () => <button type="button" aria-label="Notificaciones" /> }))
-vi.mock('@/features/plus/api/usePlus', () => ({ usePlus: () => ({ isPlus: true, isFree: false, isLoading: false, expiresAt: null }) }))
+vi.mock('@/features/assistant/ui/MoniAgent', () => ({
+  MoniAgent: () => <div data-testid="moni-agent" />,
+}))
+vi.mock('@/features/notifications/ui/NotificationCenter', () => ({
+  PlusBell: () => <button type="button" aria-label="Notificaciones" />,
+}))
+vi.mock('@/features/plus/api/usePlus', () => ({
+  usePlus: () => ({ isPlus: true, isFree: false, isLoading: false, expiresAt: null }),
+}))
 vi.mock('@/features/transactions/ui/QuickAdd', () => ({ QuickAdd: () => null }))
+vi.mock('./TodayHighlights', () => ({ TodayHighlights: () => null }))
 
 describe('HomeScreen: no Metas card', () => {
   it('does not show the Metas summary nor its link to the goals', () => {

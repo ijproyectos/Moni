@@ -67,26 +67,33 @@ describe('MonthReportPage (Estadísticas)', () => {
     expect(screen.getByRole('button', { name: 'Año' })).toBeInTheDocument()
   })
 
-  it('shows the month total and the category legend with real shares', () => {
+  it('shows the month total and the amount per category with real shares', () => {
     setup()
     const card = screen.getByRole('region', { name: 'Por categoría' })
     expect(within(card).getByText('$900.000')).toBeInTheDocument()
-    const legend = within(card).getByRole('list', { name: 'Categorías principales' })
-    expect(within(legend).getByText('Súper')).toBeInTheDocument()
-    expect(within(legend).getAllByText('50%')).toHaveLength(2)
+    const list = within(card).getByRole('list', { name: 'Gasto por categoría' })
+    expect(within(list).getByText('Súper')).toBeInTheDocument()
+    expect(within(list).getAllByText('$450.000')).toHaveLength(2)
+    expect(within(list).getAllByText('50%')).toHaveLength(2)
+    expect(card.querySelector('svg')).toBeNull()
   })
 
   it('no longer shows the savings card and points to Salud financiera instead', () => {
     setup()
     expect(screen.queryByRole('region', { name: 'Ahorro' })).toBeNull()
     expect(screen.queryByText(/meta 15%/)).toBeNull()
-    expect(screen.getByRole('link', { name: /Mirá tu salud financiera/ })).toHaveAttribute('href', '/salud')
+    expect(screen.getByRole('link', { name: /Mirá tu salud financiera/ })).toHaveAttribute(
+      'href',
+      '/salud',
+    )
   })
 
   it('reads out the month in plain words: amount, top category and change vs last month', () => {
     setup()
     expect(
-      screen.getByText('Gastaste $900.000 este mes, sobre todo en Súper, un 29% más que el mes pasado.'),
+      screen.getByText(
+        'Gastaste $900.000 este mes, sobre todo en Súper, un 29% más que el mes pasado.',
+      ),
     ).toBeInTheDocument()
   })
 
@@ -111,5 +118,13 @@ describe('MonthReportPage (Estadísticas)', () => {
     setup()
     expect(screen.getByRole('link', { name: 'Tu año' })).toHaveAttribute('href', '/tu-anio')
     expect(screen.getByRole('link', { name: /Asistente/ })).toBeInTheDocument()
+  })
+
+  it('shows a trend chip per category vs last month and the month result', () => {
+    setup()
+    // Súper 450k vs 300k = +50%; Salidas 450k vs 400k = +13%
+    expect(screen.getByLabelText('50% más que el mes pasado')).toHaveTextContent('↑ 50%')
+    expect(screen.getByLabelText('13% más que el mes pasado')).toBeInTheDocument()
+    expect(screen.getByText(/Te sobraron/)).toHaveTextContent('Te sobraron $100.000 este mes')
   })
 })

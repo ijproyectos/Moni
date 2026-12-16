@@ -1,5 +1,5 @@
 import type { CategorySlice } from './monthSummary'
-import { barScale, expenseDelta, groupCategories, lastMonths, mergeCategories, OTHER_ID } from './stats'
+import { barScale, expenseDelta, rankCategories, lastMonths, mergeCategories, OTHER_ID } from './stats'
 
 const slice = (id: string, amountCents: number): CategorySlice => ({
   categoryId: id,
@@ -10,31 +10,35 @@ const slice = (id: string, amountCents: number): CategorySlice => ({
   percent: 0,
 })
 
-describe('groupCategories', () => {
-  it('keeps the top 4 and folds the rest into "Otras N"', () => {
-    const result = groupCategories([
+describe('rankCategories', () => {
+  it('keeps the top 5 and folds the rest into "Otras N", exposing the members', () => {
+    const result = rankCategories([
       slice('a', 320),
       slice('b', 180),
       slice('c', 140),
       slice('d', 100),
-      slice('e', 90),
+      slice('e', 95),
       slice('f', 80),
       slice('g', 90),
     ])
-    expect(result.map((r) => r.name)).toEqual(['a', 'b', 'c', 'd', 'Otras 3'])
-    const others = result[4]
-    expect(others).toMatchObject({ id: OTHER_ID, amountCents: 260, color: null })
-    expect(others?.percent).toBeCloseTo(26)
-    expect(result.reduce((s, r) => s + r.percent, 0)).toBeCloseTo(100)
+    expect(result.top.map((r) => r.name)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(result.rest.map((r) => r.name)).toEqual(['g', 'f'])
+    expect(result.others).toMatchObject({ id: OTHER_ID, name: 'Otras 2', amountCents: 170, color: null })
+    expect(result.others?.percent).toBeCloseTo(170 / 10.05)
+    const all = [...result.top, ...result.rest]
+    expect(all.reduce((s, r) => s + r.percent, 0)).toBeCloseTo(100)
   })
 
-  it('shows all categories when there is only one beyond the top 4', () => {
-    expect(groupCategories([1, 2, 3, 4, 5].map((n) => slice(`c${n}`, n * 10)))).toHaveLength(5)
+  it('shows all categories when there is only one beyond the top 5', () => {
+    const result = rankCategories([1, 2, 3, 4, 5, 6].map((n) => slice(`c${n}`, n * 10)))
+    expect(result.top).toHaveLength(6)
+    expect(result.others).toBeNull()
+    expect(result.rest).toEqual([])
   })
 
   it('ignores zero amounts and is empty without spending', () => {
-    expect(groupCategories([slice('a', 0)])).toEqual([])
-    expect(groupCategories([])).toEqual([])
+    expect(rankCategories([slice('a', 0)]).top).toEqual([])
+    expect(rankCategories([]).others).toBeNull()
   })
 })
 

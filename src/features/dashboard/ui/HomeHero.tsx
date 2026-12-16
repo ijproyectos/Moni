@@ -1,6 +1,8 @@
 import { Eye, EyeOff } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { distributionLabel, type HomeBalance } from '../domain/homeBalance'
+import { pendingDebtsCents, type HomeBalance } from '../domain/homeBalance'
+import { BalanceCalcSheet } from './BalanceCalcSheet'
 import { convertArsCents } from '@/shared/lib/exchangeRates'
 import { formatMoney, type Cents } from '@/shared/lib/money'
 import { AmountDisplay, MASK } from '@/shared/ui/AmountDisplay'
@@ -10,25 +12,26 @@ import { useHiddenAmounts } from '@/shared/ui/hiddenAmountsContext'
 import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 
 /**
- * "Lo que tenés": the real total of the payment methods in one line, the eye that hides it, and the bar that shows how
- * the money is split (the strong part is the payment method that holds most of it).
+ * "Disponible en cuentas": the real sum of the non-card payment methods in one line, the eye that hides it, a single small
+ * pending-debts line (only with debts) and "Ver cálculo" with the accounts behind the number. Compact on purpose.
  */
 export function HomeHero({ balance }: { balance: HomeBalance }) {
   const { hidden, toggle } = useHiddenAmounts()
   const festive = useHolidaySeason()
   const Eye_ = hidden ? EyeOff : Eye
-  const percent = balance.top?.percent ?? 0
+  const [calcOpen, setCalcOpen] = useState(false)
+  const canExplain = balance.accountLines !== undefined
   return (
-    <section aria-labelledby="hero-title" className="relative mx-[18px] pt-3">
+    <section aria-labelledby="hero-title" className="relative mx-[18px] pt-2">
       {/* The card behind, peeking out. */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-3 top-0 h-16 -rotate-1 rounded-[26px] bg-[#E2DFC9] dark:bg-[#17291F]"
+        className="pointer-events-none absolute inset-x-3 top-0 h-12 -rotate-1 rounded-[26px] bg-[#E2DFC9] dark:bg-[#17291F]"
       />
-      <div className="relative flex flex-col gap-2 overflow-hidden rounded-[26px] bg-[linear-gradient(135deg,#1B3A2E_0%,#0F2A20_70%)] px-5 pb-5 pt-4 text-[#F1EEDD] shadow-[0_18px_40px_rgba(17,34,24,0.22)] [container-type:inline-size] dark:bg-[linear-gradient(135deg,#2B4A3C_0%,#16291F_75%)]">
+      <div className="relative flex flex-col gap-1 overflow-hidden rounded-[26px] bg-[linear-gradient(135deg,#1B3A2E_0%,#0F2A20_70%)] px-5 pb-2 pt-2 text-[#F1EEDD] shadow-[0_18px_40px_rgba(17,34,24,0.22)] [container-type:inline-size] dark:bg-[linear-gradient(135deg,#2B4A3C_0%,#16291F_75%)]">
         <div className="flex items-start justify-between gap-2">
           <h2 id="hero-title" className="pt-1 text-[14px] font-bold text-[#D4DCCB]">
-            Lo que tenés
+            Disponible en cuentas
           </h2>
           <button
             type="button"
@@ -47,27 +50,52 @@ export function HomeHero({ balance }: { balance: HomeBalance }) {
         >
           <Figure cents={balance.totalCents} />
         </Link>
-        <div
-          role="img"
-          aria-label={balance.top ? `${balance.top.percent}% del dinero en ${balance.top.name}` : 'Sin dinero repartido'}
-          className="mt-1 flex items-center gap-1.5"
-        >
-          <span className="h-[5px] min-w-1 rounded-full bg-[#A99BE3]" style={{ width: `${Math.max(percent, 4)}%` }} />
-          <span className="size-[5px] shrink-0 rounded-full bg-[#F1EEDD]/80" />
-          <span className="h-[5px] flex-1 rounded-full bg-white/10" hidden={percent >= 100} />
-        </div>
-        <p className="text-[14px] font-semibold text-[#D4DCCB]">{distributionLabel(balance)}</p>
+        <Distribution balance={balance} onExplain={canExplain ? () => setCalcOpen(true) : undefined} />
       </div>
-      {/* Holiday season only: on the card's top-right corner (the card starts 12 px down), over it but clear of the eye. */}
-      {festive && <HolidayGarland tone="onDark" className="right-0 top-0.5 z-10" />}
+      {calcOpen && <BalanceCalcSheet balance={balance} onClose={() => setCalcOpen(false)} />}
+      {/* Holiday season only: on the card's top edge, shifted left of the corner (the eye button is 60 px wide) so it never covers it. */}
+      {festive && <HolidayGarland tone="onDark" className="right-[68px] top-0.5 z-10" />}
     </section>
+  )
+}
+
+/**
+ * Under the figure, one compact row: "Ver cálculo" and, only with pending debts, a single small "Deudas pendientes" line.
+ * Text only, nothing decorative: no bar, no distribution line.
+ */
+function Distribution({ balance, onExplain }: { balance: HomeBalance; onExplain?: () => void }) {
+  const { hidden } = useHiddenAmounts()
+  const { currency, rates } = useDisplayCurrency()
+  const pending = pendingDebtsCents(balance)
+  if (!onExplain && pending <= 0) return null
+  const money = (cents: Cents) => {
+    const converted = currency !== 'ARS' && rates ? convertArsCents(cents, currency, rates) : null
+    return hidden ? MASK : formatMoney(converted ?? cents, converted !== null ? currency : 'ARS')
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4">
+      {onExplain && (
+        <button
+          type="button"
+          onClick={onExplain}
+          className="-ml-1 min-h-10 rounded-lg px-1 text-[14px] font-bold text-[#F1EEDD] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F1EEDD]"
+        >
+          Ver cálculo
+        </button>
+      )}
+      {pending > 0 && (
+        <p className="text-[13px] font-semibold text-[#D4DCCB]">
+          Deudas pendientes {hidden ? MASK : `−${money(pending)}`}
+        </p>
+      )}
+    </div>
   )
 }
 
 /** Width of a digit in Nunito ExtraBold, with the tight tracking, in em (a little generous so it never overflows). */
 const CHAR_EM = 0.64
-const MAX_FIGURE_PX = 56
-const MIN_FIGURE_PX = 22
+const MAX_FIGURE_PX = 40
+const MIN_FIGURE_PX = 20
 
 /**
  * The big figure in ONE line: the font size follows the card's width (container query units) and the number of
@@ -77,7 +105,9 @@ function Figure({ cents }: { cents: Cents }) {
   const { hidden } = useHiddenAmounts()
   const { currency, rates } = useDisplayCurrency()
   const converted = currency !== 'ARS' && rates ? convertArsCents(cents, currency, rates) : null
-  const text = hidden ? MASK : formatMoney(converted ?? cents, converted !== null ? currency : 'ARS')
+  const text = hidden
+    ? MASK
+    : formatMoney(converted ?? cents, converted !== null ? currency : 'ARS')
   const size = `clamp(${MIN_FIGURE_PX}px, ${(100 / (text.length * CHAR_EM)).toFixed(2)}cqw, ${MAX_FIGURE_PX}px)`
   return (
     <p

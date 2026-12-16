@@ -172,6 +172,14 @@ describe('PDF requests', () => {
     ).toEqual({ ok: false, error: 'pdf_too_many_pages' })
   })
 
+  it('rejects an encrypted PDF before any model cost', () => {
+    const encrypted = pdfB64('trailer << /Encrypt 5 0 R /Root 1 0 R >>')
+    expect(parseReceiptRequest({ image: encrypted, mediaType: 'application/pdf', today: TODAY })).toEqual({
+      ok: false,
+      error: 'pdf_not_readable',
+    })
+  })
+
   it('builds a document block for PDFs and an image block for photos', () => {
     expect(buildAttachmentBlock(PDF, 'application/pdf')).toEqual({
       type: 'document',

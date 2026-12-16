@@ -7,10 +7,10 @@ vi.mock('@/features/notifications/ui/NotificationCenter', () => ({
   PlusBell: () => <button type="button" aria-label="Notificaciones" />,
 }))
 
-
 vi.mock('@/features/transactions/ui/QuickAdd', () => ({
   QuickAdd: () => <section aria-label="Cargar un movimiento" />,
 }))
+vi.mock('./TodayHighlights', () => ({ TodayHighlights: () => null }))
 vi.mock('@/features/assistant/ui/MoniAgent', () => ({
   MoniAgent: () => <div data-testid="moni-agent" />,
 }))
@@ -60,11 +60,7 @@ function renderHome(
 ) {
   render(
     <MemoryRouter>
-      <HomeScreen
-        summary={summary}
-        movements={movements}
-        {...extra}
-      />
+      <HomeScreen summary={summary} movements={movements} {...extra} />
     </MemoryRouter>,
   )
 }
@@ -101,9 +97,45 @@ describe('HomeScreen (Inicio)', () => {
     expect(screen.getByRole('link', { name: 'Ver todos' })).toHaveAttribute('href', '/actividad')
   })
 
-  it('has one floating Moni, outside the page flow', () => {
+  it('has one floating Moni, outside the page flow, and no "Preguntale a Moni" row', () => {
     renderHome(withData)
     expect(screen.getAllByTestId('moni-agent')).toHaveLength(1)
+    expect(screen.queryByRole('link', { name: /Preguntale a Moni/ })).toBeNull()
+  })
+
+  it('"Lo que cambió" groups the new movements and opens the activity list; hidden at zero', () => {
+    localStorage.clear()
+    localStorage.setItem('moni.home.lastSeen.v1:u1', '2026-12-16T10:00:00Z')
+    const tx = (id: string, createdAt: string) => ({
+      id,
+      kind: 'expense' as const,
+      status: 'posted' as const,
+      voidedAt: null,
+      createdAt,
+      installmentPlanId: null,
+    })
+    const { unmount } = render(
+      <MemoryRouter>
+        <HomeScreen
+          summary={empty}
+          userId="u1"
+          changes={[tx('a', '2026-12-16T11:00:00Z'), tx('b', '2026-12-16T12:00:00Z'), tx('c', '2026-12-16T13:00:00Z')]}
+        />
+      </MemoryRouter>,
+    )
+    const link = screen.getByRole('link', { name: /Se cargaron 3 movimientos/ })
+    expect(link).toHaveAttribute('href', '/actividad')
+    expect(screen.queryByText(/WhatsApp|foto|voz/i)).toBeNull()
+    unmount()
+    localStorage.setItem('moni.home.lastSeen.v1:u1', '2026-12-16T14:00:00Z')
+    renderHome(empty, false, undefined, { userId: 'u1', changes: [tx('a', '2026-12-16T11:00:00Z')] })
+    expect(screen.queryByRole('heading', { name: 'Lo que cambió' })).toBeNull()
+  })
+
+  it('the month row is a single link to the month report, without the category bar', () => {
+    renderHome(withData)
+    expect(screen.getByRole('link', { name: /Ver detalle de los gastos/ })).toHaveAttribute('href', '/este-mes')
+    expect(screen.queryByText(/Sobre todo en/)).toBeNull()
   })
 
   it('without movements it says so honestly', () => {
@@ -134,7 +166,7 @@ describe('HomeScreen (Inicio)', () => {
       balance: { totalCents: 635_000_00, methodCount: 2, top: { name: 'Galicia', percent: 97 } },
     })
     const order = [
-      screen.getByRole('region', { name: 'Lo que tenés' }),
+      screen.getByRole('region', { name: 'Disponible en cuentas' }),
       screen.getByRole('region', { name: 'Cargar un movimiento' }),
       screen.getByRole('heading', { name: 'Movimientos' }),
     ]

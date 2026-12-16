@@ -47,7 +47,9 @@ vi.mock('@/features/mpImport/api/useMpImport', async (importOriginal) => ({
 }))
 
 describe('RecentMovements: Mercado Pago avatar', () => {
-  afterEach(() => { mpIds.ids = new Set() })
+  afterEach(() => {
+    mpIds.ids = new Set()
+  })
 
   it('shows the Mercado Pago logo for an imported expense and the category icon otherwise', () => {
     mpIds.ids = new Set(['mp', 'adj'])
@@ -68,12 +70,18 @@ describe('RecentMovements: Mercado Pago avatar', () => {
     const row = screen.getByText('Kiosco').closest('button') as HTMLElement
     expect(within(row).getByLabelText('Mercado Pago')).toBeInTheDocument()
     expect(within(row).getByText(/Suscripciones/)).toBeInTheDocument()
-    expect(within(screen.getByText('Cine').closest('button') as HTMLElement).queryByLabelText('Mercado Pago')).toBeNull()
+    expect(
+      within(screen.getByText('Cine').closest('button') as HTMLElement).queryByLabelText(
+        'Mercado Pago',
+      ),
+    ).toBeNull()
   })
 })
 
 describe('RecentMovements: brand logos', () => {
-  afterEach(() => { mpIds.ids = new Set() })
+  afterEach(() => {
+    mpIds.ids = new Set()
+  })
 
   it('shows the brand logo, with the Mercado Pago badge when imported, keeping the category text', () => {
     mpIds.ids = new Set(['uber', 'adj'])
@@ -91,7 +99,10 @@ describe('RecentMovements: brand logos', () => {
       </MemoryRouter>,
     )
     const uberRow = screen.getByText('UBER *TRIP').closest('button') as HTMLElement
-    expect(within(uberRow).getByRole('img', { name: 'Uber, pagado con Mercado Pago' })).toHaveClass('size-9', 'rounded-[11px]')
+    expect(within(uberRow).getByRole('img', { name: 'Uber, pagado con Mercado Pago' })).toHaveClass(
+      'size-9',
+      'rounded-[11px]',
+    )
     expect(within(uberRow).getByText(/Suscripciones/)).toBeInTheDocument()
     const nfRow = screen.getByText('Netflix').closest('button') as HTMLElement
     expect(within(nfRow).getByRole('img', { name: 'Netflix' })).toBeInTheDocument()
@@ -202,9 +213,12 @@ describe('RecentMovements', () => {
     expect(full.onVoid).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Eliminar ChatGPT' }))
     await user.click(
-      within(screen.getByRole('dialog', { name: '¿Eliminar este movimiento?' })).getByRole('button', {
-        name: 'Eliminar',
-      }),
+      within(screen.getByRole('dialog', { name: '¿Eliminar este movimiento?' })).getByRole(
+        'button',
+        {
+          name: 'Eliminar',
+        },
+      ),
     )
     expect(full.onVoid).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }))
   })
@@ -227,9 +241,9 @@ describe('RecentMovements', () => {
   it('an installment warns that the whole purchase is voided', async () => {
     const { user } = setup([movement()], { isInstallment: () => true, canEdit: () => false })
     await user.click(screen.getByRole('button', { name: 'Eliminar ChatGPT' }))
-    expect(screen.getByRole('dialog', { name: '¿Eliminar la compra en cuotas?' })).toHaveTextContent(
-      'Se anulan todas las cuotas',
-    )
+    expect(
+      screen.getByRole('dialog', { name: '¿Eliminar la compra en cuotas?' }),
+    ).toHaveTextContent('Se anulan todas las cuotas')
     expect(screen.queryByRole('button', { name: 'Editar ChatGPT' })).toBeNull()
   })
 
@@ -327,8 +341,20 @@ describe('RecentMovements: groups by day and expands', () => {
           variant="latest"
           today="2026-11-05"
           movements={[
-            movement({ id: 'g1', kind: 'shared_payment', note: 'Cena', categoryName: null, groupName: 'IJ' }),
-            movement({ id: 'g2', kind: 'settlement_in', note: null, categoryName: null, groupName: 'IJ' }),
+            movement({
+              id: 'g1',
+              kind: 'shared_payment',
+              note: 'Cena',
+              categoryName: null,
+              groupName: 'IJ',
+            }),
+            movement({
+              id: 'g2',
+              kind: 'settlement_in',
+              note: null,
+              categoryName: null,
+              groupName: 'IJ',
+            }),
           ]}
         />
       </MemoryRouter>,
@@ -359,7 +385,11 @@ describe('RecentMovements: groups by day and expands', () => {
   it('shows only what exists when there are fewer than 9', () => {
     render(
       <MemoryRouter>
-        <RecentMovements variant="latest" today="2026-11-05" movements={[movement({ id: 'only', note: 'Único' })]} />
+        <RecentMovements
+          variant="latest"
+          today="2026-11-05"
+          movements={[movement({ id: 'only', note: 'Único' })]}
+        />
       </MemoryRouter>,
     )
     expect(screen.getAllByText('Único')).toHaveLength(1)
@@ -383,7 +413,12 @@ describe('RecentMovements: groups by day and expands', () => {
     }
     render(
       <MemoryRouter>
-        <RecentMovements variant="latest" today="2026-11-05" movements={[movement({ note: 'Mesa 12' })]} actions={actions} />
+        <RecentMovements
+          variant="latest"
+          today="2026-11-05"
+          movements={[movement({ note: 'Mesa 12' })]}
+          actions={actions}
+        />
       </MemoryRouter>,
     )
     const user = userEvent.setup()
@@ -393,5 +428,26 @@ describe('RecentMovements: groups by day and expands', () => {
     // The swipe actions are real buttons too.
     expect(screen.getByRole('button', { name: 'Editar Mesa 12' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Eliminar Mesa 12' })).toBeInTheDocument()
+  })
+})
+
+describe('RecentMovements: latest amount colors', () => {
+  it('keeps expenses neutral with a minus sign and income green', () => {
+    render(
+      <MemoryRouter>
+        <RecentMovements
+          variant="latest"
+          today="2026-11-05"
+          movements={[
+            movement({ id: 'e', kind: 'expense', note: 'Café', amountCents: 5_000_00 }),
+            movement({ id: 'i', kind: 'income', note: 'Sueldo', amountCents: 9_000_00 }),
+          ]}
+        />
+      </MemoryRouter>,
+    )
+    const expense = screen.getByText(/-\s?\$\s?5\.000/)
+    expect(expense.className).not.toMatch(/B5382A|expense/)
+    expect(expense.className).toContain('text-[#0C2418]')
+    expect(screen.getByText(/\+\s?\$\s?9\.000/).className).toContain('text-[#1B7F4E]')
   })
 })
