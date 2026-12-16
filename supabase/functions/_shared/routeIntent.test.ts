@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { routeIntent, type Intent } from './routeIntent.ts'
+import {
+  classifyRecurring,
+  mentionsAmount,
+  mentionsUnsupportedFrequency,
+  routeIntent,
+  type Intent,
+} from './routeIntent.ts'
 
 describe('routeIntent', () => {
   const cases: Array<[string, Intent]> = [
@@ -56,5 +62,75 @@ describe('routeIntent', () => {
     expect(routeIntent('hayas 2500')).toBe('expense') // not the word "hay"
     expect(routeIntent('cualquier cosa')).toBe('assistant') // no amount: assistant by the no-amount rule
     expect(routeIntent('milanesa 3000')).toBe('expense') // "mil" inside a word is not an amount word, the digit is
+  })
+})
+
+describe('routeIntent: recurring items (opt-in)', () => {
+  const on = { recurring: true }
+
+  it.each([
+    ['agregá gasto fijo edesur 25000 todos los 10', 'recurring'],
+    ['suscripción netflix 9900 mensual', 'recurring'],
+    ['Suscripcion Spotify 5000', 'recurring'],
+    ['débito automático del gimnasio 18000', 'recurring'],
+    ['agregá netflix 9900 todos los meses', 'recurring'],
+    ['sumá el alquiler 400000 mensual', 'recurring'],
+    ['pagué la luz', 'recurring'],
+    ['pagué edesur 24800', 'recurring'],
+    ['ya pagué el gas', 'recurring'],
+    // Not recurring: plain expenses and ambiguous sentences.
+    ['almuerzo 2500', 'expense'],
+    ['netflix 9900', 'expense'],
+    ['gasté 5000 en el super', 'expense'],
+    ['cobré 50000', 'expense'],
+    ['uber 8000 todos los días', 'expense'], // frequency alone never creates anything
+    ['la cuota mensual 5000', 'expense'],
+  ] as Array<[string, Intent]>)('%j -> %s', (text, expected) => {
+    expect(routeIntent(text, on)).toBe(expected)
+  })
+
+  it('keeps questions on the assistant even when they mention recurring words', () => {
+    expect(routeIntent('¿cuánto pago de suscripciones?', on)).toBe('assistant')
+    expect(routeIntent('cuánto es mi gasto fijo en luz', on)).toBe('assistant')
+    expect(routeIntent('¿pagué la luz?', on)).toBe('assistant')
+  })
+
+  it('is off by default (Meta and Twilio route exactly as before)', () => {
+    expect(routeIntent('agregá gasto fijo edesur 25000 todos los 10')).toBe('expense')
+    expect(routeIntent('pagué la luz')).toBe('assistant')
+    expect(routeIntent('pagué edesur 24800')).toBe('expense')
+  })
+})
+
+describe('classifyRecurring', () => {
+  it('tells creation from payment', () => {
+    expect(classifyRecurring('agregá gasto fijo edesur 25000 todos los 10')).toBe('create')
+    expect(classifyRecurring('suscripción netflix 9900 mensual')).toBe('create')
+    expect(classifyRecurring('pagué la luz')).toBe('pay')
+    expect(classifyRecurring('pagué la suscripción de netflix 9900')).toBe('pay') // a payment, not a creation
+    expect(classifyRecurring('almuerzo 2500')).toBeNull()
+    expect(classifyRecurring('')).toBeNull()
+  })
+})
+
+describe('mentionsUnsupportedFrequency / mentionsAmount', () => {
+  it('flags weekly, fortnightly and daily frequencies', () => {
+    for (const text of [
+      'gasto fijo gimnasio 8000 semanal',
+      'agregá gasto fijo 5000 por semana',
+      'suscripción quincenal 3000',
+      'gasto fijo 100 todos los lunes',
+      'gasto fijo 100 cada semana',
+    ]) {
+      expect(mentionsUnsupportedFrequency(text)).toBe(true)
+    }
+    expect(mentionsUnsupportedFrequency('gasto fijo edesur 25000 todos los 10')).toBe(false)
+    expect(mentionsUnsupportedFrequency('suscripción netflix 9900 mensual')).toBe(false)
+  })
+
+  it('detects anything that can be an amount', () => {
+    expect(mentionsAmount('suscripción netflix 9900')).toBe(true)
+    expect(mentionsAmount('gasto fijo alquiler cuatrocientos mil')).toBe(true)
+    expect(mentionsAmount('suscripción netflix')).toBe(false)
   })
 })

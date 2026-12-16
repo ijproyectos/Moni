@@ -8,7 +8,10 @@
 //
 // The voice-note transcript uses the same rule. "deshacer" and "vincular" are handled BEFORE this by the core.
 
-export type Intent = 'assistant' | 'expense'
+export type Intent = 'assistant' | 'expense' | 'recurring'
+
+/** What a recurring-looking sentence asks for: create a fixed expense / subscription, or mark a known one as paid. */
+export type RecurringKind = 'create' | 'pay'
 
 /** Lowercase and strip diacritics ("¿Cuánto" -> "¿cuanto"), keeping the inverted marks. */
 function fold(text: string): string {
@@ -62,13 +65,58 @@ const AMOUNT_WORDS = [
 ]
 const AMOUNT_WORD = new RegExp(`(?<![a-z])(?:${AMOUNT_WORDS.join('|')})(?![a-z])`)
 
-export function routeIntent(text: string): Intent {
+// --- Recurring items (fixed expenses / subscriptions) -------------------------------------------------------------
+// Deliberately narrow: an ambiguous sentence stays a plain expense. Matched on the folded text (no accents).
+const CREATE_STRONG = /(?<![a-z])(?:gastos? fijos?|suscripcion(?:es)?|debitos? automaticos?)(?![a-z])/
+const CREATE_VERB = /^(?:agrega(?:me|r)?|suma(?:me|r)?|crea(?:me|r)?|anota(?:me|r)?|registra(?:me|r)?|nuevo|nueva|da de alta|dame de alta)(?![a-z])/
+const FREQUENCY =
+  /(?<![a-z])(?:todos los (?:meses|\d{1,2})|cada mes|mensual(?:es|mente)?|anual(?:es|mente)?|bimestral(?:es)?|bimensual(?:es)?|semanal(?:es|mente)?|quincenal(?:es)?|por semana|todas las semanas|cada (?:semana|quince dias|15 dias))(?![a-z\d])/
+// "pague la luz", "ya pague edesur", "abone el alquiler" (folded: no accents).
+const PAY_START = /^(?:ya )?(?:pague|abone|pagamos|abonamos)(?![a-z])/
+
+/**
+ * Pure classification of a recurring-looking sentence. 'create' needs an explicit marker ("gasto fijo", "suscripción",
+ * "débito automático", or a creation verb plus a frequency); 'pay' is just "pagué ..." and is only a CANDIDATE: the
+ * core confirms it against the person's own fixed expenses and otherwise treats it as the plain expense it probably is.
+ * Questions never get here (routeIntent handles them first).
+ */
+export function classifyRecurring(text: string): RecurringKind | null {
+  const folded = fold(text.trim())
+  if (folded === '') return null
+  const verb = CREATE_VERB.test(folded)
+  if (verb && (CREATE_STRONG.test(folded) || FREQUENCY.test(folded))) return 'create'
+  if (PAY_START.test(folded)) return 'pay'
+  if (CREATE_STRONG.test(folded)) return 'create'
+  return null
+}
+
+/** Weekly / fortnightly / daily frequencies: not supported yet (monthly, bimonthly and yearly only). */
+const UNSUPPORTED_FREQUENCY =
+  /(?<![a-z])(?:semanal(?:es|mente)?|quincenal(?:es)?|diari[oa]s?|por semana|por dia|todas las semanas|todos los dias|cada (?:semana|dia|quince dias|15 dias|dos semanas)|todos los (?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?))(?![a-z])/
+
+export function mentionsUnsupportedFrequency(text: string): boolean {
+  return UNSUPPORTED_FREQUENCY.test(fold(text))
+}
+
+/** True when the text carries anything that could be an amount (digit, number word or money slang). */
+export function mentionsAmount(text: string): boolean {
+  const folded = fold(text)
+  return HAS_DIGIT.test(folded) || AMOUNT_WORD.test(folded)
+}
+
+export interface RouteOptions {
+  /** The transport can run the recurring-items flow (Kapso only). Off by default: Meta and Twilio route as before. */
+  recurring?: boolean
+}
+
+export function routeIntent(text: string, options: RouteOptions = {}): Intent {
   const trimmed = text.trim()
   if (trimmed === '') return 'expense' // nothing to ask: leave it to the expense path's own "no amount" reply
   if (/[?¿]/.test(trimmed)) return 'assistant'
   if (ACCENT_ONLY_OPENER.test(trimmed)) return 'assistant'
   const folded = fold(trimmed)
   if (OPENER.test(folded)) return 'assistant'
+  if (options.recurring && classifyRecurring(trimmed)) return 'recurring'
   if (HAS_DIGIT.test(folded) || AMOUNT_WORD.test(folded)) return 'expense'
   return 'assistant'
 }

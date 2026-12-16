@@ -27,7 +27,20 @@ import {
   type ParsedMovement,
 } from '../parse-movements/lib.ts'
 import { escapeForPrompt } from '../parse-movements/lib.ts'
-import { routeIntent } from './routeIntent.ts'
+import { classifyRecurring, routeIntent } from './routeIntent.ts'
+import { type UserScopedDeps } from './userScopedClient.ts'
+import {
+  handleRecurringButton,
+  handleRecurringText,
+  isRecurringButton,
+  REPLY_RECURRING_PLUS_REQUIRED,
+  type ConfirmButton,
+  type FixedExpenseRef,
+  type PendingKind,
+  type RecurringDb,
+  type RecurringDeps,
+  type RecurringStore,
+} from './whatsappRecurring.ts'
 import { buildMovementsPush, type ExpensePushContent } from './pushUser.ts'
 import {
   buildRequestBody as buildReceiptRequestBody,
@@ -266,16 +279,41 @@ const ASSISTANT_DAILY_LIMIT = 30
  * Mirrors the core's own decision order: link/undo commands are never questions. The webhook uses it to reserve the
  * message and answer in the background before calling processInboundMessage.
  */
-export function mayBeAssistantQuestion(body: string | null): boolean {
+export function mayBeAssistantQuestion(body: string | null, recurring = false): boolean {
   if (body === null) return false
   if (parseLinkCommand(body) || isUndoCommand(body)) return false
-  return routeIntent(body) === 'assistant'
+  return routeIntent(body, { recurring }) === 'assistant'
+}
+
+/**
+ * True when a text message would enter the recurring-items flow (create / "pagué ..."). It needs a model call or a
+ * user session, so the transport reserves the message and answers in the background, like the assistant.
+ */
+export function mayBeRecurringRequest(body: string | null): boolean {
+  if (body === null) return false
+  if (parseLinkCommand(body) || isUndoCommand(body)) return false
+  return routeIntent(body, { recurring: true }) === 'recurring'
+}
+
+/** True for a tap on a Confirmar/Cancelar button of the recurring-items flow (executes an RPC: background too). */
+export function isRecurringButtonId(id: string): boolean {
+  return isRecurringButton(id)
+}
+
+/** What a transport must provide to run the recurring-items flow. Meta and Twilio do not, and keep reading text as before. */
+export interface RecurringBridge {
+  /** Ephemeral sessions of the linked user (see userScopedClient.ts): the RPCs run as the person, never as admin. */
+  scoped: UserScopedDeps<RecurringDb>
+  /** Interactive reply-button message. False when it could not be delivered. */
+  sendButtons: (to: string, body: string, buttons: readonly ConfirmButton[]) => Promise<boolean>
 }
 
 export interface ExpenseEnv {
   admin: AdminClient
   /** Optional: enables routing questions to the assistant (see AssistantBridge). */
   assistant?: AssistantBridge
+  /** Optional (Kapso only): enables creating recurring items and marking fixed expenses as paid, behind buttons. */
+  recurring?: RecurringBridge
   anthropicKey: string | undefined
   /** Best-effort: a failed send never rolls back work already recorded in the database. */
   sendReply: (to: string, text: string) => Promise<void>
@@ -397,6 +435,10 @@ async function deleteLoggedTransaction(env: ExpenseEnv, waId: string, transactio
  * transaction must be in THIS user's whatsapp_expense_log and inside the undo window. No AI, no quota.
  */
 async function handleButton(env: ExpenseEnv, userId: string, waId: string, action: ExpenseAction): Promise<void> {
+  if (isRecurringButton(action.id)) {
+    if (!env.recurring) return env.sendReply(waId, REPLY_BUTTON_UNKNOWN)
+    return handleRecurringButton(makeRecurringDeps(env, env.recurring, userId, waId, ''), userId, action.id)
+  }
   const match = UNDO_BUTTON_PATTERN.exec(action.id)
   if (!match) return env.sendReply(waId, REPLY_BUTTON_UNKNOWN)
   const since = new Date(Date.now() - UNDO_WINDOW_MS).toISOString()
@@ -586,6 +628,121 @@ async function notifyLogged(
     )
   } catch (error) {
     console.error(`${env.logLabel}: push notify failed`, error instanceof Error ? error.name : 'unknown')
+  }
+}
+
+/** Service-role access of the recurring flow: reads of the linked user's own rows + the pending-action functions. */
+function makeRecurringStore(env: ExpenseEnv): RecurringStore {
+  return {
+    loadRefs: (userId) => loadCategoriesAndAccounts(env, userId),
+    async recentAccountIds(userId, sinceIso) {
+      const { data, error } = await env.admin
+        .from('transactions')
+        .select('account_id')
+        .eq('owner_id', userId)
+        .eq('status', 'posted')
+        .gte('occurred_on', sinceIso.slice(0, 10))
+        .order('occurred_on', { ascending: false })
+        .limit(200)
+      if (error) {
+        console.error(`${env.logLabel}: recent accounts lookup failed`, error.code)
+        return []
+      }
+      return ((data ?? []) as Array<{ account_id: string }>).map((row) => row.account_id)
+    },
+    async listActiveFixedExpenses(userId) {
+      const { data, error } = await env.admin
+        .from('fixed_expenses')
+        .select('id, name, kind_id')
+        .eq('owner_id', userId)
+        .eq('status', 'active')
+        .order('created_at', { ascending: true })
+      if (error) {
+        console.error(`${env.logLabel}: fixed expenses lookup failed`, error.code)
+        return null
+      }
+      return (data ?? []) as FixedExpenseRef[]
+    },
+    async createPending(userId, kind: PendingKind, payload) {
+      const { data, error } = await env.admin.rpc('create_whatsapp_pending_action', {
+        p_user: userId,
+        p_kind: kind,
+        p_payload: payload,
+      })
+      if (error || typeof data !== 'string') {
+        console.error(`${env.logLabel}: pending action create failed`, error?.code)
+        return null
+      }
+      return data
+    },
+    async claimPending(id, userId, decision) {
+      const { data, error } = await env.admin.rpc('claim_whatsapp_pending_action', {
+        p_id: id,
+        p_user: userId,
+        p_decision: decision,
+      })
+      if (error) {
+        console.error(`${env.logLabel}: pending action claim failed`, error.code)
+        return 'error'
+      }
+      const row = (Array.isArray(data) ? data[0] : data) as { kind: string; payload: unknown } | null | undefined
+      return row ? { kind: row.kind, payload: row.payload } : null
+    },
+  }
+}
+
+function makeRecurringDeps(
+  env: ExpenseEnv,
+  bridge: RecurringBridge,
+  userId: string,
+  waId: string,
+  anthropicKey: string,
+): RecurringDeps {
+  return {
+    store: makeRecurringStore(env),
+    scoped: bridge.scoped,
+    anthropicKey,
+    // ONE use of the text-expense quota per message, same as a plain expense.
+    chargeQuota: () => chargeQuota(env, userId, waId, WHATSAPP_EXPENSE_FEATURE, WHATSAPP_EXPENSE_DAILY_LIMIT),
+    sendReply: (text) => env.sendReply(waId, text),
+    sendButtons: (body, buttons) => bridge.sendButtons(waId, body, buttons),
+    logLabel: env.logLabel,
+  }
+}
+
+/**
+ * A text the router classified as recurring (create / "pagué ..."). Free users are turned away BEFORE any model call
+ * or session. A "pagué ..." that matches none of the person's fixed expenses continues as the plain expense it is.
+ */
+async function handleRecurringMessage(
+  env: ExpenseEnv,
+  bridge: RecurringBridge,
+  anthropicKey: string,
+  userId: string,
+  message: ExpenseMessage,
+): Promise<void> {
+  const plus = await env.admin.rpc('is_plus_user', { p_user: userId })
+  if (plus.error) {
+    console.error(`${env.logLabel}: plus check failed`, plus.error.code)
+    return env.sendReply(message.waId, REPLY_MODEL_UNAVAILABLE)
+  }
+  if (plus.data !== true) {
+    return env.sendReply(
+      message.waId,
+      classifyRecurring(message.body ?? '') === 'create' ? REPLY_RECURRING_PLUS_REQUIRED : REPLY_PLUS_REQUIRED,
+    )
+  }
+  const outcome = await handleRecurringText(
+    makeRecurringDeps(env, bridge, userId, message.waId, anthropicKey),
+    userId,
+    message.body ?? '',
+  )
+  if (outcome === 'expense') {
+    return handleExpenseMessage(env, anthropicKey, userId, message, {
+      feature: WHATSAPP_EXPENSE_FEATURE,
+      dailyLimit: WHATSAPP_EXPENSE_DAILY_LIMIT,
+      text: message.body ?? '',
+    })
   }
 }
 
@@ -806,7 +963,12 @@ export async function processInboundMessage(env: ExpenseEnv, message: ExpenseMes
       await handleMediaMessage(env, env.anthropicKey, userId, message, message.media)
       return
     }
-    if (env.assistant && routeIntent(message.body ?? '') === 'assistant') {
+    const intent = routeIntent(message.body ?? '', { recurring: env.recurring !== undefined })
+    if (intent === 'recurring' && env.recurring) {
+      await handleRecurringMessage(env, env.recurring, env.anthropicKey, userId, message)
+      return
+    }
+    if (env.assistant && intent === 'assistant') {
       await handleAssistantQuestion(env, env.assistant, userId, message.waId, message.body ?? '', false)
       return
     }

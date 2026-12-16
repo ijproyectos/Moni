@@ -20,7 +20,16 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import { createExpensePushNotifier } from '../_shared/pushUserRuntime.ts'
-import { mayBeAssistantQuestion, processInboundMessage, type ExpenseCard, type ExpenseMessage } from '../_shared/whatsappExpense.ts'
+import {
+  isRecurringButtonId,
+  mayBeAssistantQuestion,
+  mayBeRecurringRequest,
+  processInboundMessage,
+  type ExpenseCard,
+  type ExpenseMessage,
+  type RecurringBridge,
+} from '../_shared/whatsappExpense.ts'
+import type { RecurringDb } from '../_shared/whatsappRecurring.ts'
 import { askAssistant } from '../_shared/whatsappAssistant.ts'
 import { buildUserScopedDeps } from '../_shared/userScopedClient.ts'
 import type { Db } from '../insights-chat/tools.ts'
@@ -30,6 +39,7 @@ import {
   kapsoMessagesUrl,
   MAX_BODY_BYTES,
   parseKapsoPayload,
+  sendKapsoButtons,
   sendKapsoCard,
   sendKapsoWelcome,
   verifyKapsoSignature,
@@ -158,6 +168,17 @@ async function handle(req: Request): Promise<Response> {
         }
       : undefined
 
+  // Recurring items (create / mark as paid) need the same pieces as the assistant: anon key (user sessions) + model key.
+  const recurringScoped =
+    anonKey && anthropicKey
+      ? buildUserScopedDeps<RecurringDb>({
+          admin: admin as unknown as Parameters<typeof buildUserScopedDeps>[0]['admin'],
+          supabaseUrl,
+          anonKey,
+          createClient: createClient as never,
+        })
+      : undefined
+
   let handled = 0
   const background: Promise<void>[] = []
   let noPhone = 0
@@ -171,7 +192,19 @@ async function handle(req: Request): Promise<Response> {
     const mediaKind = kind === 'audio' || kind === 'image' ? kind : null
     const isMedia = mediaKind !== null && media !== undefined
     // Paid and slow work (download + AI, or the assistant's tool loop): reserved first, answered in the background.
-    const isSlow = isMedia || (assistant !== undefined && kind === 'text' && mayBeAssistantQuestion(body))
+    const recurringEnabled = recurringScoped !== undefined
+    const isSlow =
+      isMedia ||
+      (assistant !== undefined && kind === 'text' && mayBeAssistantQuestion(body, recurringEnabled)) ||
+      (recurringEnabled && kind === 'text' && mayBeRecurringRequest(body)) ||
+      (recurringEnabled && kind === 'button' && action !== undefined && isRecurringButtonId(action.id))
+    const recurring: RecurringBridge | undefined = recurringScoped
+      ? {
+          scoped: recurringScoped,
+          sendButtons: (to, text, buttons) =>
+            sendKapsoButtons({ apiKey: kapsoApiKey, phoneNumberId, to, body: text, buttons }),
+        }
+      : undefined
     const { error } = await admin.from('whatsapp_inbound_messages').insert({
       wamid: messageId,
       wa_id: waId,
@@ -208,6 +241,7 @@ async function handle(req: Request): Promise<Response> {
         admin,
         anthropicKey,
         assistant,
+        recurring,
         notifyPush,
         sendReply: makeSendReply(kapsoApiKey, phoneNumberId),
         ...makeRichSenders(kapsoApiKey, phoneNumberId),

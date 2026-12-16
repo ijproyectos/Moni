@@ -335,6 +335,22 @@ export async function sendKapsoCard(
 }
 
 /**
+ * Interactive reply-button message (the recurring-items confirmation). False when it fails: the caller then cancels the
+ * proposal instead of leaving it unanswerable. A network error is not retried (it may have been delivered).
+ */
+export async function sendKapsoButtons(
+  params: KapsoSendParams & { to: string; body: string; buttons: readonly KapsoButton[] },
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  const result = await postKapsoMessage(
+    params,
+    buildKapsoInteractiveButtonBody(params.to, { body: params.body, buttons: params.buttons }),
+    fetchFn,
+  )
+  return result.ok
+}
+
+/**
  * Welcome after linking: the cat image with `text` as caption (plain text with the same content if the image fails),
  * Failures never throw.
  */

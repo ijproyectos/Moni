@@ -6,6 +6,7 @@ import {
   clipText,
   KAPSO_LIMITS,
   MONI_CAT_IMAGE_URL,
+  sendKapsoButtons,
   sendKapsoCard,
   sendKapsoWelcome,
   computeKapsoSignature,
@@ -379,6 +380,20 @@ describe('rich senders', () => {
     const network = fakeFetch(['throw'])
     expect(await sendKapsoCard({ ...params, card }, network.fn)).toBe(false)
     expect(network.bodies).toHaveLength(1)
+  })
+
+  it('buttons: Confirmar / Cancelar as reply buttons within the WhatsApp limits; false on failure, no retry', async () => {
+    const ok = fakeFetch([200])
+    const buttons = [
+      { id: 'rec:ok:99999999-9999-9999-9999-999999999999', title: 'Confirmar' },
+      { id: 'rec:no:99999999-9999-9999-9999-999999999999', title: 'Cancelar' },
+    ]
+    expect(await sendKapsoButtons({ ...params, body: '¿Creo este gasto fijo?', buttons }, ok.fn)).toBe(true)
+    const interactive = ok.bodies[0].interactive as { action: { buttons: Array<{ reply: { id: string; title: string } }> } }
+    expect(interactive.action.buttons.map((b) => b.reply)).toEqual(buttons)
+    const failed = fakeFetch([422])
+    expect(await sendKapsoButtons({ ...params, body: 'x', buttons }, failed.fn)).toBe(false)
+    expect(failed.bodies).toHaveLength(1)
   })
 
   it('welcome: only the image, no contact card', async () => {

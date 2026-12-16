@@ -127,6 +127,32 @@ Cada mensaje que carga movimientos (texto, voz o foto) manda **un** push web de 
 - **Código:** `supabase/functions/_shared/pushUser.ts` (lógica) y `pushUserRuntime.ts` (cableado Deno); el núcleo lo usa vía `env.notifyPush` opcional. No registra nada en `push_messages`.
 - **Despliegue (con autorización):** `kapso-whatsapp-webhook`, `whatsapp-webhook` y `twilio-whatsapp-webhook`, más `wallet-ingest` para Apple Pay.
 
+## Pagos recurrentes por WhatsApp (solo Kapso, Moni Plus)
+
+Un usuario Plus vinculado puede **crear** un gasto fijo o una suscripción y **marcar como pagado** un gasto fijo, siempre con confirmación explícita. Meta y Twilio no cambian (sin el puente `env.recurring` el texto se lee como antes).
+
+**Ejemplos:** "agregá gasto fijo edesur 25000 todos los 10", "suscripción netflix 9900 mensual", "pagué la luz", "pagué edesur 24800".
+
+**Flujo**
+
+1. `routeIntent(texto, { recurring: true })` clasifica (`classifyRecurring`, pura): crear = "gasto fijo" / "suscripción" / "débito automático", o verbo de alta (agregá, sumá, creá...) + frecuencia; pagar = el texto empieza con "pagué/abonué". Una pregunta (`?`, "cuánto...") sigue yendo al asistente; "deshacer" y "vincular" ganan siempre; lo ambiguo sigue siendo un gasto común.
+2. Free: aviso Plus **antes** de cualquier cuota o llamada al modelo.
+3. **Crear:** semanal/quincenal/diario ("por semana", "todos los lunes") responde que por ahora solo hay mensual, bimestral y anual y no crea nada (sin cuota). Sin monto, también responde gratis. Después se cobra **un** uso de `whatsapp_expense` (misma cuota que el texto) y **una** llamada al modelo extrae `{kind, name, amount, currency, period, due_day, due_month}`; el código lo valida estricto (monto > 0, nombre, día 1-31, ARS salvo suscripciones en USD, suscripciones solo mensual/anual, gasto fijo exige día, anual exige día y mes). Cuenta: la más usada en los últimos 90 días (si no, la más vieja); categoría: por pistas del catálogo ("Servicios", "Alquiler"...) y si no "Otros". Sin día, una suscripción empieza un período después de hoy (nunca hoy: se cobraría al instante).
+4. **Pagar (sin modelo, sin cuota):** se compara el texto con los gastos fijos activos de la persona (nombre, palabras del nombre o rubro: "luz", "gas"). 0 coincidencias con monto en el texto: sigue como gasto común; 0 sin monto o más de 1: pide el nombre exacto (hasta 3 nombres) y no crea nada. Con 1, abre una sesión efímera de la persona (`process_my_fixed_expenses` + `get_fixed_expense_overview`, igual que al abrir la app) y toma el vencimiento pendiente más viejo. Monto: el escrito; si no hay, el estimado (se avisa). Cuenta: la del gasto fijo; si está archivada, la más usada reciente; si no hay ninguna, manda a pagar desde la app.
+5. **Confirmación obligatoria:** se guarda **una** acción pendiente y se manda un resumen con botones **Confirmar** / **Cancelar** (`rec:ok:<uuid>` / `rec:no:<uuid>`). Nunca se crea ni paga en el primer mensaje.
+6. **Al tocar Confirmar:** `claim_whatsapp_pending_action` hace el paso `pending -> confirmed` de forma atómica (un doble toque, un reenvío o un id ajeno/vencido no ejecuta nada y responde genérico). Recién ahí corre el RPC existente (`create_fixed_expense`, `create_subscription` o `register_fixed_expense_payment`) con la sesión efímera del usuario vinculado (`userScopedClient`), nunca con el cliente admin; el id de la acción es el `p_request_key`. Pagar crea el gasto por el RPC, así que el saldo de la cuenta baja.
+
+**Tabla `whatsapp_pending_actions`** (`20270107000000_whatsapp_pending_actions.sql`): `id`, `user_id`, `kind` (`fixed_create` | `subscription_create` | `fixed_pay`), `payload` jsonb (solo ids, montos, fechas y nombres; se vuelve a validar al confirmar), `status` (`pending|confirmed|cancelled|expired`), `expires_at` (10 minutos). RLS sin políticas: solo `service_role`. Una propuesta nueva cancela la anterior pendiente de la misma persona y se purgan filas de más de 7 días. Test: `supabase/tests/whatsapp_pending_actions.test.sql`.
+
+**Notas**
+
+- Solo texto: las notas de voz no crean ni pagan recurrentes. Un pago por WhatsApp **no** entra en el "deshacer" del chat (ese solo borra gastos cargados por mensaje): se deshace en Pagos recurrentes > Gastos fijos.
+- Plazo de 10 s de Kapso: estos mensajes y los toques de botón se reservan por `wamid` (un reintento se descarta) y se responden en segundo plano (`EdgeRuntime.waitUntil`). Requiere `SUPABASE_ANON_KEY` y `ANTHROPIC_API_KEY`; si falta alguno, no hay flujo recurrente.
+- Las suscripciones se crean con servicio "custom" (sin logo del catálogo) y las de USD las convierte el servidor con la cotización guardada (si no hay, responde que pruebe más tarde).
+- Logs: solo etiquetas, nunca nombres, montos ni ids.
+- **Despliegue (con autorización, con respaldo previo):** aplicar la migración `20270107000000` y desplegar solo `kapso-whatsapp-webhook` (el núcleo compartido viaja dentro). No hay secrets nuevos.
+- Sin probar contra servicios reales: que el toque de botón llegue como `interactive.button_reply` y el modelo con mensajes reales.
+
 ## Pasos de despliegue (en este orden, siempre con respaldo previo)
 
 1. Respaldo de la base de datos.

@@ -52,6 +52,8 @@
     "supabase/functions/admin-panel/lib.test.ts",
     "supabase/functions/_shared/routeIntent.ts",
     "supabase/functions/_shared/routeIntent.test.ts",
+    "supabase/functions/_shared/whatsappRecurring.ts",
+    "supabase/functions/_shared/whatsappRecurring.test.ts",
     "supabase/functions/_shared/userScopedClient.ts",
     "supabase/functions/_shared/userScopedClient.test.ts",
     "supabase/functions/_shared/finSnapshot.ts",
