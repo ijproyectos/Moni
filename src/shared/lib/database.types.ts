@@ -271,6 +271,20 @@ export interface Database {
         Update: never
         Relationships: []
       }
+      subscription_increase_notices: {
+        Row: {
+          owner_id: string
+          event_key: string
+          subscription_id: string
+          status: 'open' | 'kept' | 'reminder_set'
+          remind_on: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       ahorro_entries: {
         Row: {
           id: string
@@ -1316,6 +1330,14 @@ export interface Database {
       }
       open_my_notice: {
         Args: { p_id: string }
+        Returns: string
+      }
+      keep_subscription_increase: {
+        Args: { p_subscription_id: string; p_before_charge_id: string; p_last_charge_id: string }
+        Returns: string
+      }
+      remind_subscription_increase: {
+        Args: { p_subscription_id: string; p_before_charge_id: string; p_last_charge_id: string; p_remind_on: string }
         Returns: string
       }
       create_group_invite: {

@@ -1,6 +1,11 @@
 import { noticeText, type Notice } from '@/features/debts/domain/debts'
 import type { BudgetStatus } from '@/features/budgets/domain/budget'
 import {
+  detectConfirmedIncreases,
+  formatIncreasePrice,
+  type IncreaseNoticeRow,
+} from '@/features/subscriptions/domain/priceIncreaseNotice'
+import {
   chargesOf,
   isEffectiveCharge,
   type Subscription,
@@ -52,6 +57,9 @@ export function buildCenterItems(input: {
   subscriptions: readonly Subscription[]
   charges: readonly SubscriptionCharge[]
   budgets: readonly BudgetStatus[]
+  /** What the person decided about each price increase. A kept or reminded increase is not announced again; a reminder whose day
+   *  arrived shows as its own item. Absent (table not deployed) keeps the plain behavior. */
+  increaseNotices?: readonly IncreaseNoticeRow[]
   /** Installments (all cards) whose statement closed and are not confirmed yet; absent or 0 means none. */
   installmentsToConfirm?: { count: number; totalCents: Cents }
   /** What the person chose to see; everything shows until they turn it off. `installmentsDue` shows unless set to false. */
@@ -102,17 +110,38 @@ export function buildCenterItems(input: {
         hasTime: false,
       })
     }
-    const history = chargesOf(charges, s.id)
-      .filter(isEffectiveCharge)
-      .sort((a, b) => b.dueOn.localeCompare(a.dueOn))
-    const [last, before] = history
-    if (show.priceChanges && last && before && last.amountCents > before.amountCents && last.dueOn >= addDays(today, -PRICE_WINDOW_DAYS)) {
+  }
+
+  // Price increases: the last two effective charges, compared in the SAME currency (dollars with dollars, pesos with pesos).
+  const decided = new Map((input.increaseNotices ?? []).map((n) => [n.eventKey, n]))
+  for (const inc of detectConfirmedIncreases(subscriptions, charges, today)) {
+    const row = decided.get(inc.eventKey)
+    const name = inc.subscription.name
+    const price = `${formatIncreasePrice(inc.fromCents, inc.usd)} a ${formatIncreasePrice(inc.toCents, inc.usd)}`
+    const to = `/recurrentes?suscripcion=${inc.subscription.id}`
+    if (row?.status === 'reminder_set') {
+      if (show.priceChanges && row.remindOn !== null && row.remindOn <= today) {
+        const renewal = inc.nextRenewalOn
+        items.push({
+          key: `price-reminder:${inc.eventKey}`,
+          kind: 'price_increase',
+          text: `Recordatorio: ${name} subió de ${price}${renewal ? ` y se renueva el ${renewal.slice(8, 10)}/${renewal.slice(5, 7)}` : ''}.`,
+          to,
+          at: `${row.remindOn}T00:00:00Z`,
+          source: 'derived',
+          hasTime: false,
+        })
+      }
+      continue
+    }
+    if (row?.status === 'kept') continue
+    if (show.priceChanges && inc.last.dueOn >= addDays(today, -PRICE_WINDOW_DAYS)) {
       items.push({
-        key: `price:${s.id}:${last.dueOn}`,
+        key: `price:${inc.subscription.id}:${inc.last.dueOn}`,
         kind: 'price_increase',
-        text: `${s.name} subió de ${formatArs(before.amountCents)} a ${formatArs(last.amountCents)}.`,
-        to: '/recurrentes',
-        at: `${last.dueOn}T00:00:00Z`,
+        text: `${name} subió de ${price}.`,
+        to,
+        at: `${inc.last.dueOn}T00:00:00Z`,
         source: 'derived',
         hasTime: false,
       })

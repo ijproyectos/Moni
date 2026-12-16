@@ -101,6 +101,9 @@ export function buildCandidateFacts(
         primaryKey: 'possible_saving_per_month',
         items: { possible_saving_per_month: formatPesosShort(candidate.ctx.amountPesos) },
       }
+    case 'subscription_reminder':
+      // Never personalized (lib.ts skips the model for it): no facts to give.
+      return { kind: candidate.kind, primaryKey: '', items: {} }
   }
 }
 
@@ -232,6 +235,7 @@ const KIND_DESCRIPTIONS: Readonly<Record<FactsKind, string>> = {
   subscription_increase: '`subscription` got `percent_increase` more expensive: `extra_per_month` more every month.',
   ant_expenses: 'Small recurring purchases such as `top_purchase` add up; trimming them could free `possible_saving_per_month`.',
   savings_opportunity: 'Adjusting a spending habit could free up to `possible_saving_per_month` every month.',
+  subscription_reminder: 'A reminder the person asked for. Never sent to the model: its text is fixed and generic.',
   weekly_summary: 'Weekly recap: Moni spotted about `potential_saving_this_week` of possible savings this week (an estimate, not a confirmed saving).',
 }
 

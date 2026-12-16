@@ -1,5 +1,6 @@
 import type { PendingDebt } from '@/features/debts/domain/debts'
 import type { CenterItem, CenterKind } from '@/features/notifications/domain/centerItems'
+import { increaseLine, type ConfirmedIncrease } from '@/features/subscriptions/domain/priceIncreaseNotice'
 import { insightText } from '@/features/insights/domain/insightText'
 import { visibleInsights, type Insight } from '@/features/insights/domain/insights'
 import { formatMoney } from '@/shared/lib/money'
@@ -13,6 +14,8 @@ export type HighlightKind =
   | 'card_due'
   | 'debt_owe'
   | 'debt_owed'
+  | 'subscription_increase'
+  | 'subscription_reminder'
   | Insight['kind']
 
 export interface Highlight {
@@ -43,6 +46,8 @@ const URGENCY: readonly HighlightKind[] = [
   'installments_due',
   'debt_owe',
   'debt_owed',
+  'subscription_reminder',
+  'subscription_increase',
   'price_increase',
   'subscription',
   'budget',
@@ -134,6 +139,36 @@ function debtHighlights(debts: readonly PendingDebt[]): Highlight[] {
   })
 }
 
+/**
+ * A confirmed price increase nobody decided on: short title, ONE line saying why it matters, ONE action. The detail (the two charges,
+ * the verified renewal, "Mantener" / "Recordarme antes de renovar") lives behind that action; opening it resolves nothing.
+ */
+function increaseHighlights(open: readonly ConfirmedIncrease[], reminders: readonly ConfirmedIncrease[]): Highlight[] {
+  const to = (i: ConfirmedIncrease) => `/recurrentes?suscripcion=${i.subscription.id}`
+  return [
+    ...reminders.map((i) => ({
+      key: `increase-reminder:${i.eventKey}`,
+      kind: 'subscription_reminder' as const,
+      title: `Revisá ${i.subscription.name} antes de renovar`,
+      subtitle: i.nextRenewalOn
+        ? `${increaseLine(i)}. Se renueva el ${dayMonth(i.nextRenewalOn)}`
+        : increaseLine(i),
+      to: to(i),
+      action: 'Ver los cobros',
+      urgent: false,
+    })),
+    ...open.map((i) => ({
+      key: `increase:${i.eventKey}`,
+      kind: 'subscription_increase' as const,
+      title: 'Subió una suscripción',
+      subtitle: `${i.subscription.name}: ${increaseLine(i).replace(/^Pasó/, 'pasó')}`,
+      to: to(i),
+      action: 'Ver los cobros',
+      urgent: false,
+    })),
+  ]
+}
+
 const INSIGHT_TO: Record<Insight['kind'], string> = {
   ant: '/hormigas',
   subscription: '/recurrentes',
@@ -176,13 +211,18 @@ export function buildTodayHighlights(input: {
   debts?: readonly PendingDebt[]
   /** Unpaid closed card statements. Same rule: only what was really loaded. */
   cardDues?: readonly CardDue[]
+  /** Confirmed price increases (same currency) not decided yet, and reminders whose day arrived. Leave out when the saved
+   *  decisions could not be read: the plain price-rise rows stay as they were. */
+  increases?: { open: readonly ConfirmedIncrease[]; reminders: readonly ConfirmedIncrease[] }
   limit?: number
 }): Highlight[] {
   const out: Highlight[] = [...cardDueHighlights(input.cardDues ?? [], input.today)]
-  const hasPriceRise = input.centerItems.some((i) => i.kind === 'price_increase')
+  // With the saved decisions the increase has its own card (and a kept one stays gone), so the plain row is not repeated.
+  const hasPriceRise = input.increases !== undefined || input.centerItems.some((i) => i.kind === 'price_increase')
 
   for (const item of input.centerItems) {
     if (item.kind === 'payment_charged') continue
+    if (item.kind === 'price_increase' && input.increases !== undefined) continue
     out.push({
       key: item.key,
       kind: item.kind,
@@ -195,6 +235,7 @@ export function buildTodayHighlights(input: {
     })
   }
   out.push(...debtHighlights(input.debts ?? []))
+  if (input.increases) out.push(...increaseHighlights(input.increases.open, input.increases.reminders))
   for (const insight of visibleInsights(input.insights, input.dismissed)) {
     // The notice center already tells about the same price rise.
     if (insight.kind === 'subscription' && hasPriceRise) continue

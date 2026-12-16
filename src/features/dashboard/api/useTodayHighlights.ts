@@ -7,6 +7,7 @@ import { cardKeys } from '@/features/cards/api/queryKeys'
 import { usePendingDebts } from '@/features/debts/api/useDebts'
 import { useInsights } from '@/features/insights/api/useInsights'
 import { loadDismissed } from '@/features/insights/domain/insights'
+import { useIncreaseNotices } from '@/features/subscriptions/api/useIncreaseNotices'
 import { useNotificationCenter } from '@/features/notifications/ui/useNotificationCenter'
 import { argentinaTodayIso } from '@/shared/lib/month'
 import { buildTodayHighlights, type CardDue, type Highlight } from '../domain/todayHighlights'
@@ -22,6 +23,7 @@ export function useTodayHighlights(): Highlight[] {
   const { allowance, status } = useDailyAllowance()
   const today = argentinaTodayIso()
   const { user } = useAuth()
+  const increaseNotices = useIncreaseNotices()
   const pending = usePendingDebts()
   const accounts = useAccounts()
   const cards = (accounts.data ?? []).filter((a) => a.kind === 'credit_card' && a.archivedAt === null)
@@ -45,6 +47,9 @@ export function useTodayHighlights(): Highlight[] {
     }
   })
   // These are rebuilt on every render: the memo below follows their content, not their identity.
+  const increases = increaseNotices.available
+    ? { open: increaseNotices.open, reminders: increaseNotices.reminders }
+    : undefined
   const sourcesKey = JSON.stringify([debts, cardDues])
 
   return useMemo(
@@ -58,9 +63,10 @@ export function useTodayHighlights(): Highlight[] {
         status,
         debts,
         cardDues,
+        ...(increases ? { increases } : {}),
       }),
     // `isUnread` is recreated on every render; `items` already changes when the read state does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [today, items, insights, allowance, status, center.unread, sourcesKey],
+    [today, items, insights, allowance, status, center.unread, sourcesKey, increaseNotices],
   )
 }

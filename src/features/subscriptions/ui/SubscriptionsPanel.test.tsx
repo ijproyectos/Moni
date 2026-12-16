@@ -25,6 +25,11 @@ vi.mock('../api/useSubscriptions', () => ({
   useCreateSubscription: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateSubscription: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
+vi.mock('../api/useIncreaseNotices', () => ({
+  useIncreaseNotices: () => ({ available: false, all: [], rows: [], open: [], reminders: [] }),
+  useKeepIncrease: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useRemindIncrease: () => ({ isPending: false, mutateAsync: vi.fn() }),
+}))
 vi.mock('@/features/accounts/api/useAccounts', () => ({ useAccounts: () => ({ data: [] }) }))
 const categoriesData = vi.hoisted(() => ({ current: [] as unknown[] }))
 vi.mock('@/features/categories/api/useCategories', () => ({

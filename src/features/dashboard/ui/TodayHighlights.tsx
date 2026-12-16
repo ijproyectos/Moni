@@ -59,7 +59,12 @@ export function TodayHighlightsCard({
       <ul className="mt-1">
         {rows.map((item) => {
           const high = highlightPriority(item) === 'high'
-          const debt = item.kind === 'debt_owe' || item.kind === 'debt_owed'
+          // Debts and price notices say the reason on a second line (the title stays short).
+          const debt =
+            item.kind === 'debt_owe' ||
+            item.kind === 'debt_owed' ||
+            item.kind === 'subscription_increase' ||
+            item.kind === 'subscription_reminder'
           return (
             <li key={item.key}>
               <Link

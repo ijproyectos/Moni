@@ -16,6 +16,7 @@ import {
   type SubscriptionCharge,
 } from '../domain/subscription'
 import { ChargeRow } from './ChargeRow'
+import { IncreaseNoticePanel } from './IncreaseNoticePanel'
 import { ServiceLogo } from './ServiceLogo'
 
 const STATUS_LABEL = { active: 'Activa', paused: 'Pausada', cancelled: 'Cancelada' } as const
@@ -83,6 +84,8 @@ export function SubscriptionDetailSheet({
             </span>
           </span>
         </div>
+
+        {s.status === 'active' && <IncreaseNoticePanel subscription={s} />}
 
         {s.status === 'active' && (
           <p className="text-[16px] leading-6">

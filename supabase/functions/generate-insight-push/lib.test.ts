@@ -127,8 +127,8 @@ describe('buildInsightCandidates', () => {
     expect(candidate).toMatchObject({ kind: 'unusual_category', estimatedValuePesos: 30_000, severityScore: 100, dedupKey: 'unusual:cat-1' })
   })
 
-  it('picks the subscription increase with the largest peso extra, not just the first', () => {
-    const [candidate] = buildInsightCandidates(
+  it('never builds a push candidate from a subscription increase (only a requested reminder pushes a subscription)', () => {
+    const candidates = buildInsightCandidates(
       baseInput({
         subscriptionIncreases: [
           { subscriptionId: 'a', name: 'A', percent: 80, fromPesos: 1000, toPesos: 1800, period: 'monthly', monthlyExtraCostPesos: 800 },
@@ -136,7 +136,7 @@ describe('buildInsightCandidates', () => {
         ],
       }),
     )
-    expect(candidate).toMatchObject({ dedupKey: 'subscription:b', estimatedValuePesos: 5_000 })
+    expect(candidates).toEqual([])
   })
 
   it('builds an ant_expenses candidate keyed by month', () => {
@@ -149,13 +149,19 @@ describe('buildInsightCandidates', () => {
     expect(candidate).toMatchObject({ kind: 'ant_expenses', dedupKey: 'ants:2026-11', estimatedValuePesos: 20_000 })
   })
 
-  it('builds a generic savings_opportunity candidate from the top suggested action, routed by its kind', () => {
+  it('builds a generic savings_opportunity candidate from the top suggested action, skipping subscription increases', () => {
     const [candidate] = buildInsightCandidates(
       baseInput({
-        suggestedActions: [{ kind: 'review_subscription_increase', targetId: 'sub-1', potentialMonthlySavingsPesos: 7_000 }],
+        suggestedActions: [
+          { kind: 'review_subscription_increase', targetId: 'sub-1', potentialMonthlySavingsPesos: 9_000 },
+          { kind: 'reduce_ant_expenses', targetId: 'ants', potentialMonthlySavingsPesos: 7_000 },
+        ],
       }),
     )
-    expect(candidate).toMatchObject({ kind: 'savings_opportunity', url: urls.subscriptions, estimatedValuePesos: 7_000 })
+    expect(candidate).toMatchObject({ kind: 'savings_opportunity', url: urls.ants, estimatedValuePesos: 7_000 })
+    expect(buildInsightCandidates(baseInput({
+      suggestedActions: [{ kind: 'review_subscription_increase', targetId: 'sub-1', potentialMonthlySavingsPesos: 9_000 }],
+    }))).toEqual([])
   })
 
   it('is extensible: an unrecognized future SuggestedActionKind still lands in savings_opportunity', () => {
@@ -389,6 +395,7 @@ describe('runDailyInsightJob', () => {
       recordSent: async (userId, entry) => {
         recorded.push({ userId, ...entry })
       },
+      isHideDetails: async () => false,
       sendPush: async (userId, message) => {
         sent.push({ userId, message })
         return true
@@ -424,6 +431,7 @@ describe('runWeeklySummaryJob', () => {
           ? [{ insight_kind: 'weekly_summary', dedup_key: 'week:2026-11-23', sent_at: '2026-11-23T10:00:00Z', template_index: 0 }]
           : logForUser2,
       recordSent: async () => {},
+      isHideDetails: async () => false,
       sendPush: async () => true,
     })
     expect(result).toEqual({ eligible: 3, sent: 1, skipped_below_threshold: 1, skipped_deduped: 1, failed: 0 })
@@ -815,6 +823,7 @@ describe('job runners with the personalizer', () => {
         recorded.push(entry)
       },
       personalize,
+      isHideDetails: async () => false,
       sendPush: async (_u, message) => {
         sent.push(message.body)
         return true

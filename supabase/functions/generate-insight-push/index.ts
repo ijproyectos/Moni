@@ -124,6 +124,48 @@ async function listEligibleUserIds(admin: ServiceClient): Promise<string[]> {
   return [...ids]
 }
 
+/** Days after `remind_on` a reminder can still go out (a quiet-hours or frequency-cap day pushes it back). Must stay below the
+ *  dedup window so the log keeps covering it: the reminder is sent once, never again. */
+const REMINDER_CATCH_UP_DAYS = 3
+
+function shiftDay(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+/** user id -> event key of the reminder the person ASKED for whose day has arrived (one per user, the oldest first), for
+ *  subscriptions that are still active. One query for the whole run. Any error returns an empty map: with no reminder (or with
+ *  the table not deployed yet) this feature sends nothing new. */
+async function loadDueReminders(admin: ServiceClient, today: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  try {
+    const { data, error } = await admin
+      .from('subscription_increase_notices')
+      .select('owner_id, event_key, subscription_id, remind_on')
+      .eq('status', 'reminder_set')
+      .gte('remind_on', shiftDay(today, -REMINDER_CATCH_UP_DAYS))
+      .lte('remind_on', today)
+      .order('remind_on', { ascending: true })
+      .limit(PAGE_SIZE)
+    if (error || !data || data.length === 0) return out
+    const rows = data as Array<{ owner_id: string; event_key: string; subscription_id: string }>
+    const { data: active, error: subsError } = await admin
+      .from('subscriptions')
+      .select('id')
+      .eq('status', 'active')
+      .in('id', [...new Set(rows.map((r) => r.subscription_id))])
+    if (subsError || !active) return out
+    const activeIds = new Set((active as Array<{ id: string }>).map((r) => r.id))
+    for (const row of rows) {
+      if (activeIds.has(row.subscription_id) && !out.has(row.owner_id)) out.set(row.owner_id, row.event_key)
+    }
+  } catch {
+    return new Map()
+  }
+  return out
+}
+
 async function loadRecentLog(admin: ServiceClient, userId: string, nowIso: string): Promise<InsightLogRow[]> {
   const since = new Date(nowIso)
   since.setUTCDate(since.getUTCDate() - LOG_LOOKBACK_DAYS)
@@ -183,7 +225,12 @@ function groupByMonthAndCategory(
  *  RLS by explicit user id — see the module header for why the per-user RPCs cannot be used here) plus the
  *  one RPC that genuinely needs non-trivial SQL (ant-expense grouping). Returns null on any fetch failure so
  *  the caller skips this user without failing the whole run. */
-async function fetchCandidateInput(admin: ServiceClient, userId: string, today: string): Promise<CandidateBuilderInput | null> {
+async function fetchCandidateInput(
+  admin: ServiceClient,
+  userId: string,
+  today: string,
+  dueReminders: ReadonlyMap<string, string>,
+): Promise<CandidateBuilderInput | null> {
   try {
     const fourMonthsAgo = monthStartOffset(today, 3)
 
@@ -281,6 +328,7 @@ async function fetchCandidateInput(admin: ServiceClient, userId: string, today: 
       ants,
       suggestedActions,
       urls: DEEP_LINKS,
+      dueReminder: dueReminders.has(userId) ? { eventKey: dueReminders.get(userId) as string } : null,
     }
   } catch {
     return null
@@ -392,15 +440,7 @@ async function buildPersonalizer(admin: ServiceClient): Promise<PersonalizeFn> {
     now: () => Date.now(),
     callModel: (body, timeoutMs) => callAnthropic(ANTHROPIC_URL, ANTHROPIC_VERSION, apiKey, body, timeoutMs, LOG),
     // Fails closed: if the preference cannot be read, the person is treated as having hidden details.
-    isHideDetails: async (userId) => {
-      const { data, error } = await admin
-        .from('notification_prefs')
-        .select('hide_details')
-        .eq('user_id', userId)
-        .maybeSingle()
-      if (error) return true
-      return (data as { hide_details?: boolean } | null)?.hide_details === true
-    },
+    isHideDetails: (userId) => readHideDetails(admin, userId),
     loadContext: async (userId): Promise<PersonContext | null> => {
       try {
         const [profileRes, memoriesRes, goalsRes] = await Promise.all([
@@ -451,6 +491,18 @@ async function buildPersonalizer(admin: ServiceClient): Promise<PersonalizeFn> {
       }
     },
   })
+}
+
+/** notification_prefs.hide_details. FAILS CLOSED: if the preference cannot be read, the person is treated as having hidden
+ *  details. Used for the final payload of every push (see applyHideDetails in lib.ts) and by the personalizer. */
+async function readHideDetails(admin: ServiceClient, userId: string): Promise<boolean> {
+  try {
+    const { data, error } = await admin.from('notification_prefs').select('hide_details').eq('user_id', userId).maybeSingle()
+    if (error) return true
+    return (data as { hide_details?: boolean } | null)?.hide_details === true
+  } catch {
+    return true
+  }
 }
 
 /** Calls push-send exactly the way every other cron job in this codebase does (same secret, same shape) —
@@ -538,16 +590,18 @@ async function handle(req: Request): Promise<Response> {
   try {
     const personalize = await buildPersonalizer(admin)
     if (job.job === 'daily_insight') {
+      const dueReminders = await loadDueReminders(admin, today)
       const result = await runDailyInsightJob({
         today,
         nowIso,
         argentinaHour: argentinaHourOf(nowIso),
         cfg: insightPushConfig,
         listEligibleUserIds: () => listEligibleUserIds(admin),
-        fetchCandidateInput: (userId) => fetchCandidateInput(admin, userId, today),
+        fetchCandidateInput: (userId) => fetchCandidateInput(admin, userId, today, dueReminders),
         loadRecentLog: (userId) => loadRecentLog(admin, userId, nowIso),
         recordSent: (userId, entry) => recordInsightSent(admin, userId, entry),
         personalize,
+        isHideDetails: (userId) => readHideDetails(admin, userId),
         sendPush,
       })
       return jsonResponse(200, result, null)
@@ -563,6 +617,7 @@ async function handle(req: Request): Promise<Response> {
       loadRecentLog: (userId) => loadRecentLog(admin, userId, nowIso),
       recordSent: (userId, entry) => recordInsightSent(admin, userId, { kind: 'weekly_summary', ...entry }),
       personalize,
+      isHideDetails: (userId) => readHideDetails(admin, userId),
       sendPush,
     })
     return jsonResponse(200, result, null)

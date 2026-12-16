@@ -6,6 +6,7 @@ import { useAuth } from '@/features/auth/api/authContext'
 import { useBudgetStatus } from '@/features/budgets/api/useBudgets'
 import { debtKeys } from '@/features/debts/api/queryKeys'
 import { useNotices } from '@/features/debts/api/useDebts'
+import { useIncreaseNoticeRows } from '@/features/subscriptions/api/useIncreaseNotices'
 import { useSubscriptions } from '@/features/subscriptions/api/useSubscriptions'
 import { todayIso } from '@/shared/lib/month'
 import {
@@ -69,6 +70,7 @@ export function useNotificationCenter() {
   const today = todayIso()
   const notices = useNotices()
   const subscriptions = useSubscriptions()
+  const increaseRows = useIncreaseNoticeRows()
   const budgets = useBudgetStatus(today)
   const commitments = useCardCommitments()
   const { prefs } = useCenterPrefs()
@@ -98,6 +100,7 @@ export function useNotificationCenter() {
         subscriptions: subscriptions.data?.subscriptions ?? [],
         charges: subscriptions.data?.charges ?? [],
         budgets: budgets.data ?? [],
+        ...(increaseRows.data ? { increaseNotices: increaseRows.data } : {}),
         installmentsToConfirm,
         show: {
           // Smart notices (upcoming payments, price rises, category limits) are Moni Plus; Free keeps the notices of groups.
@@ -108,7 +111,7 @@ export function useNotificationCenter() {
           installmentsDue: effective.paymentsDue,
         },
       }).filter((i) => !hidden.has(i.key)),
-    [today, notices.data, subscriptions.data, budgets.data, smart, effective.paymentsDue, effective.priceChanges, effective.budgets, installmentsToConfirm, hidden],
+    [today, notices.data, subscriptions.data, increaseRows.data, budgets.data, smart, effective.paymentsDue, effective.priceChanges, effective.budgets, installmentsToConfirm, hidden],
   )
 
   const refresh = useCallback(

@@ -73,6 +73,7 @@ export type InsightKind =
   | 'subscription_increase'
   | 'ant_expenses'
   | 'savings_opportunity'
+  | 'subscription_reminder'
 
 export interface InsightCandidateBase {
   dedupKey: string
@@ -100,6 +101,9 @@ export type InsightCandidate =
     })
   | (InsightCandidateBase & { kind: 'ant_expenses'; ctx: { topLabel: string; savingsPesos: number } })
   | (InsightCandidateBase & { kind: 'savings_opportunity'; ctx: { amountPesos: number } })
+  /** A reminder the person ASKED for ("Recordarme antes de renovar"). Carries no figure, name or merchant: its text is
+   *  always generic. The only subscription push that exists. */
+  | (InsightCandidateBase & { kind: 'subscription_reminder'; ctx: Record<string, never> })
 
 export interface InsightDeepLinks {
   paydayRisk: string
@@ -123,6 +127,16 @@ export interface CandidateBuilderInput {
   /** From `buildSuggestedActions`, already ranked (largest saving first). */
   suggestedActions: readonly SuggestedAction[]
   urls: InsightDeepLinks
+  /** A reminder the person requested whose day has arrived (already checked against an active subscription). Absent or
+   *  null means there is none: with no reminder this feature sends nothing new. */
+  dueReminder?: { eventKey: string } | null
+}
+
+/** In-app path a reminder push opens. The event key rides along so the app can look the reminder up AFTER authenticating
+ *  (it holds only opaque ids, never an amount or a name); an unknown event or another account lands on the generic center. */
+export const REMINDER_PUSH_PATH = '/'
+export function reminderPushUrl(eventKey: string): string {
+  return `${REMINDER_PUSH_PATH}?aviso=${eventKey}`
 }
 
 type CandidateBuilder = (input: CandidateBuilderInput) => InsightCandidate | null
@@ -157,22 +171,8 @@ const candidateBuilders: readonly CandidateBuilder[] = [
       ctx: { categoryName: top.categoryName, extraPesos: top.extraPesos, percent: top.percent },
     }
   },
-  // 3. Subscription price increase: the one costing the most extra per month (detectSubscriptionIncreases
-  // sorts by percent, which is not always the same ordering as pesos, so this re-sorts by money).
-  (input) => {
-    const top = [...input.subscriptionIncreases].sort(
-      (a, b) => b.monthlyExtraCostPesos - a.monthlyExtraCostPesos,
-    )[0]
-    if (!top) return null
-    return {
-      kind: 'subscription_increase',
-      dedupKey: `subscription:${top.subscriptionId}`,
-      estimatedValuePesos: top.monthlyExtraCostPesos,
-      severityScore: Math.min(100, top.percent),
-      url: input.urls.subscriptions,
-      ctx: { subscriptionName: top.name, percent: top.percent, extraPesos: top.monthlyExtraCostPesos },
-    }
-  },
+  // 3. (Removed on purpose.) A subscription price increase is NO LONGER pushed on its own: it lives in the app (Inicio and the
+  // notice center). The only subscription push is the reminder the person asked for (builder 6).
   // 4. Ant expenses: small recurring purchases worth trimming.
   (input) => {
     if (input.ants === null || input.ants.potentialMonthlySavingsPesos === null) return null
@@ -193,14 +193,13 @@ const candidateBuilders: readonly CandidateBuilder[] = [
   // Fase 2's debt-strategy actions start feeding buildSuggestedActions, they will surface here automatically,
   // generically, before anyone writes a dedicated candidate builder for them).
   (input) => {
-    const top = input.suggestedActions[0]
+    // A subscription increase is not pushed unless the person asked for a reminder, so it is not a push candidate here.
+    const top = input.suggestedActions.find((a) => a.kind !== 'review_subscription_increase')
     if (!top) return null
     const url =
       top.kind === 'reduce_ant_expenses'
         ? input.urls.ants
-        : top.kind === 'review_subscription_increase'
-          ? input.urls.subscriptions
-          : input.urls.unusualCategory
+        : input.urls.unusualCategory
     return {
       kind: 'savings_opportunity',
       dedupKey: `savings:${top.kind}:${top.targetId}`,
@@ -208,6 +207,19 @@ const candidateBuilders: readonly CandidateBuilder[] = [
       severityScore: 0,
       url,
       ctx: { amountPesos: top.potentialMonthlySavingsPesos },
+    }
+  },
+  // 6. A reminder the person requested, whose day has arrived. Inert without one.
+  (input) => {
+    const reminder = input.dueReminder
+    if (!reminder) return null
+    return {
+      kind: 'subscription_reminder',
+      dedupKey: reminder.eventKey,
+      estimatedValuePesos: 0,
+      severityScore: 0,
+      url: reminderPushUrl(reminder.eventKey),
+      ctx: {},
     }
   },
 ]
@@ -226,6 +238,8 @@ export function buildInsightCandidates(input: CandidateBuilderInput): InsightCan
 
 /** Blends estimated monthly pesos with the 0-100 severity signal onto one comparable scale. */
 export function scoreCandidate(candidate: InsightCandidate, cfg: InsightPushConfig = insightPushConfig): number {
+  // A requested reminder is not a "value" judgement: it always clears the threshold and goes first.
+  if (candidate.kind === 'subscription_reminder') return Number.MAX_SAFE_INTEGER
   return candidate.estimatedValuePesos + candidate.severityScore * cfg.severityPesosPerPoint
 }
 
@@ -397,12 +411,18 @@ const SAVINGS_OPPORTUNITY_TEMPLATES: readonly TemplateOf<'savings_opportunity'>[
   }),
 ]
 
+/** Generic by construction: no amount, name or merchant ever goes in a reminder. */
+const SUBSCRIPTION_REMINDER_TEMPLATES: readonly TemplateOf<'subscription_reminder'>[] = [
+  () => ({ title: 'Tenés un recordatorio pendiente', body: 'Abrí Moni para revisarlo' }),
+]
+
 const TEMPLATES: { [K in InsightCandidate['kind']]: readonly TemplateOf<K>[] } = {
   payday_risk: PAYDAY_RISK_TEMPLATES,
   unusual_category: UNUSUAL_CATEGORY_TEMPLATES,
   subscription_increase: SUBSCRIPTION_INCREASE_TEMPLATES,
   ant_expenses: ANT_EXPENSES_TEMPLATES,
   savings_opportunity: SAVINGS_OPPORTUNITY_TEMPLATES,
+  subscription_reminder: SUBSCRIPTION_REMINDER_TEMPLATES,
 }
 
 export function templateCountFor(kind: InsightKind): number {
@@ -517,6 +537,37 @@ export function parseInsightJob(input: unknown): ParseInsightJobResult {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// 5b. Privacy gate on the FINAL payload. "Ocultar detalles en la notificación" must hold for whatever text is about to be
+// sent, whether it came from a template or from the model: the gate runs last and replaces the whole text, so nothing
+// the earlier steps wrote (amount, category, merchant, name, group) can reach the lock screen.
+
+export const GENERIC_PUSH_TITLE = 'Moni tiene un aviso'
+export const GENERIC_PUSH_BODY = 'Abrí Moni para ver el detalle'
+
+/** Fixed lock-screen text: it says nothing about the content; the detail loads in the app after authenticating. */
+export function genericMessage(url: string): InsightMessage {
+  return { title: GENERIC_PUSH_TITLE, body: GENERIC_PUSH_BODY, url }
+}
+
+/** Fails closed: a missing reader, a rejection or anything that is not a literal `false` counts as "hide". */
+export async function resolveHideDetails(
+  isHideDetails: ((userId: string) => Promise<boolean>) | undefined,
+  userId: string,
+): Promise<boolean> {
+  if (!isHideDetails) return true
+  try {
+    return (await isHideDetails(userId)) !== false
+  } catch {
+    return true
+  }
+}
+
+/** The text that is actually sent. A requested subscription reminder is generic whatever the preference says. */
+export function applyHideDetails(message: InsightMessage, hide: boolean): InsightMessage {
+  return hide ? genericMessage(message.url) : message
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // 6. Job runners (dependency-injected, same shape as push-send/lib.ts's `runPlusExpiryJob`): index.ts wires
 // real Supabase/HTTP calls into these; tests wire fakes. One failing user never blocks the rest, same
 // error-isolation rule every other per-user cron in this codebase already follows (e.g.
@@ -557,6 +608,9 @@ export interface InsightPushDeps {
   ) => Promise<void>
   /** Optional wording personalizer (see personalize.ts). Absent = the template is sent, as before. */
   personalize?: PersonalizeFn
+  /** notification_prefs.hide_details. Must fail closed (true) when it cannot be read; if it is missing or throws, the
+   *  text is generic anyway (see `resolveHideDetails`). */
+  isHideDetails: (userId: string) => Promise<boolean>
   /** Resolves true once push-send reports at least one successful delivery. */
   sendPush: (userId: string, message: InsightMessage) => Promise<boolean>
 }
@@ -606,12 +660,14 @@ export async function runDailyInsightJob(deps: InsightPushDeps): Promise<DailyIn
       const lastIndex = lastTemplateIndexFor(logRows, decision.candidate.kind)
       const templateIndex = pickNextTemplateIndex(lastIndex, templateCountFor(decision.candidate.kind))
       const template = composeMessage(decision.candidate, templateIndex)
-      const { message, personalization } = await personalizeOrTemplate(
-        deps.personalize,
-        userId,
-        buildCandidateFacts(decision.candidate),
-        template,
-      )
+      // A requested reminder is generic text and never goes through the model.
+      const personalized =
+        decision.candidate.kind === 'subscription_reminder'
+          ? { message: template }
+          : await personalizeOrTemplate(deps.personalize, userId, buildCandidateFacts(decision.candidate), template)
+      const { personalization } = personalized
+      const hide = await resolveHideDetails(deps.isHideDetails, userId)
+      const message = applyHideDetails(personalized.message, hide)
       const delivered = await deps.sendPush(userId, message)
       if (delivered) {
         await deps.recordSent(userId, {
@@ -645,6 +701,7 @@ export interface WeeklySummaryDeps {
     entry: { dedupKey: string; templateIndex: number; personalization?: PersonalizationMeta },
   ) => Promise<void>
   personalize?: PersonalizeFn
+  isHideDetails: (userId: string) => Promise<boolean>
   sendPush: (userId: string, message: InsightMessage) => Promise<boolean>
 }
 
@@ -689,12 +746,9 @@ export async function runWeeklySummaryJob(deps: WeeklySummaryDeps): Promise<Week
       const lastIndex = lastTemplateIndexFor(logRows, WEEKLY_SUMMARY_KIND)
       const templateIndex = pickNextTemplateIndex(lastIndex, weeklySummaryTemplateCount())
       const template = composeWeeklySummaryMessage(amountPesos, templateIndex, deps.url)
-      const { message, personalization } = await personalizeOrTemplate(
-        deps.personalize,
-        userId,
-        buildWeeklyFacts(amountPesos),
-        template,
-      )
+      const personalized = await personalizeOrTemplate(deps.personalize, userId, buildWeeklyFacts(amountPesos), template)
+      const { personalization } = personalized
+      const message = applyHideDetails(personalized.message, await resolveHideDetails(deps.isHideDetails, userId))
       const delivered = await deps.sendPush(userId, message)
       if (delivered) {
         await deps.recordSent(userId, { dedupKey, templateIndex, ...(personalization ? { personalization } : {}) })

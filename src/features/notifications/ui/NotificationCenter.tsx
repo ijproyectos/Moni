@@ -1,6 +1,7 @@
 import { Bell, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import mascot from '@/assets/mascot/expresion_atento.svg'
 import { toUserMessage } from '@/shared/lib/errors'
 import { todayIso } from '@/shared/lib/month'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
@@ -94,9 +95,10 @@ function NotificationCenterSheet({
                         }}
                         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
                       >
+                        <img src={mascot} alt="" aria-hidden="true" className="size-6 shrink-0 rounded-full" />
                         <span
                           aria-hidden="true"
-                          className={cn('size-2.5 shrink-0 rounded-full', unread ? 'bg-expense' : 'bg-transparent')}
+                          className={cn('size-2 shrink-0 rounded-full', unread ? 'bg-mint' : 'bg-transparent')}
                         />
                         <span className="min-w-0 flex-1">
                           <span className={cn('block text-[15px] leading-5', unread ? 'font-extrabold' : 'font-medium')}>
