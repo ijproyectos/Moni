@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
 import { useInstallmentViews } from '@/features/cards/api/useInstallmentViews'
-import { pendingBills, splitPendingBills, upcomingExpenses } from '@/features/fixedExpenses/domain/fixedExpense'
+import { pendingBills, splitPendingBills, upcomingDues } from '@/features/fixedExpenses/domain/fixedExpense'
 import { useFixedExpenses } from '@/features/fixedExpenses/api/useFixedExpenses'
 import { useSavings, useSavingsPlanData } from '@/features/goals/api/useSavings'
 import { planDataFor, planNow } from '@/features/goals/domain/savingsPlan'
 import { useSubscriptions } from '@/features/subscriptions/api/useSubscriptions'
+import { upcomingChargeDates } from '@/features/subscriptions/domain/subscription'
 import { argentinaTodayIso, monthStart, shiftMonth } from '@/shared/lib/month'
 import {
   dailyAllowance,
@@ -60,17 +61,19 @@ export function useDailyAllowance(now?: Date): DailyAllowanceView {
         .reduce((sum, b) => sum + b.occurrence.expectedCents, 0) +
       (fixed.data
         ? sumDueThisMonth(
-            upcomingExpenses(fixed.data.expenses).map((e) => ({
-              date: e.nextDueOn,
-              amountCents: e.amountCents,
+            // A weekly expense falls due 4 or 5 times in the month: every date up to the month end counts.
+            upcomingDues(fixed.data.expenses, end).map((d) => ({
+              date: d.date,
+              amountCents: d.expense.amountCents,
             })),
             today,
           )
         : 0)
     const pendingSubscriptionsCents = sumDueThisMonth(
-      (subscriptions.data?.subscriptions ?? [])
-        .filter((s) => s.status === 'active')
-        .map((s) => ({ date: s.nextChargeOn, amountCents: s.amountCents })),
+      upcomingChargeDates(subscriptions.data?.subscriptions ?? [], end).map((d) => ({
+        date: d.date,
+        amountCents: d.subscription.amountCents,
+      })),
       today,
     )
     const goalsCents =

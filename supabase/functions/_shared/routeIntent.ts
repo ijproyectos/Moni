@@ -70,7 +70,7 @@ const AMOUNT_WORD = new RegExp(`(?<![a-z])(?:${AMOUNT_WORDS.join('|')})(?![a-z])
 const CREATE_STRONG = /(?<![a-z])(?:gastos? fijos?|suscripcion(?:es)?|debitos? automaticos?)(?![a-z])/
 const CREATE_VERB = /^(?:agrega(?:me|r)?|suma(?:me|r)?|crea(?:me|r)?|anota(?:me|r)?|registra(?:me|r)?|nuevo|nueva|da de alta|dame de alta)(?![a-z])/
 const FREQUENCY =
-  /(?<![a-z])(?:todos los (?:meses|\d{1,2})|cada mes|mensual(?:es|mente)?|anual(?:es|mente)?|bimestral(?:es)?|bimensual(?:es)?|semanal(?:es|mente)?|quincenal(?:es)?|por semana|todas las semanas|cada (?:semana|quince dias|15 dias))(?![a-z\d])/
+  /(?<![a-z])(?:todos los (?:meses|\d{1,2})|cada mes|mensual(?:es|mente)?|anual(?:es|mente)?|bimestral(?:es)?|bimensual(?:es)?|cada (?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)|todos los (?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)|semanal(?:es|mente)?|quincenal(?:es)?|por semana|todas las semanas|cada (?:semana|quince dias|15 dias))(?![a-z\d])/
 // "pague la luz", "ya pague edesur", "abone el alquiler" (folded: no accents).
 const PAY_START = /^(?:ya )?(?:pague|abone|pagamos|abonamos)(?![a-z])/
 
@@ -90,9 +90,9 @@ export function classifyRecurring(text: string): RecurringKind | null {
   return null
 }
 
-/** Weekly / fortnightly / daily frequencies: not supported yet (monthly, bimonthly and yearly only). */
+/** Fortnightly / daily frequencies: not supported (weekly, monthly, bimonthly and yearly are). */
 const UNSUPPORTED_FREQUENCY =
-  /(?<![a-z])(?:semanal(?:es|mente)?|quincenal(?:es)?|diari[oa]s?|por semana|por dia|todas las semanas|todos los dias|cada (?:semana|dia|quince dias|15 dias|dos semanas)|todos los (?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?))(?![a-z])/
+  /(?<![a-z])(?:quincenal(?:es)?|diari[oa]s?|por dia|todos los dias|cada (?:dia|quince dias|15 dias|dos semanas|2 semanas))(?![a-z])/
 
 export function mentionsUnsupportedFrequency(text: string): boolean {
   return UNSUPPORTED_FREQUENCY.test(fold(text))

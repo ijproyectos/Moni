@@ -439,7 +439,7 @@ export async function executeTool(
             .limit(200),
           db
             .from('fixed_expenses')
-            .select('name, amount, next_due_on')
+            .select('name, amount, next_due_on, period')
             .eq('status', 'active')
             .gte('next_due_on', overdueFrom)
             .lte('next_due_on', horizon)
@@ -447,7 +447,7 @@ export async function executeTool(
             .limit(60),
           db
             .from('subscriptions')
-            .select('name, amount, next_charge_on')
+            .select('name, amount, next_charge_on, period')
             .eq('status', 'active')
             .gte('next_charge_on', overdueFrom)
             .lte('next_charge_on', horizon)

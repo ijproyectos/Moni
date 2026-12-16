@@ -37,6 +37,7 @@ import {
   yearlyEstimateCents,
   type Subscription,
   type SubscriptionCharge,
+  periodRhythm,
 } from '../domain/subscription'
 import { ChargeRow } from './ChargeRow'
 import { ServiceLogo } from './ServiceLogo'
@@ -425,7 +426,7 @@ function SubscriptionRow({
             <span className="block text-[13px] text-text-muted">≈ {formatMoney(s.amountCents)}</span>
           )}
           <span className="block text-[14px] text-text-muted">
-            {s.period === 'yearly' ? 'por año' : 'por mes'}
+            {periodRhythm(s.period)}
           </span>
         </span>
         <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-text-muted" />

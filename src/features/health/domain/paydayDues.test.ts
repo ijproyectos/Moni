@@ -136,4 +136,21 @@ describe('buildPaydayDues', () => {
       },
     ])
   })
+
+  it('lists every date of a weekly expense and subscription up to the horizon, not just the next one', () => {
+    const dues = buildPaydayDues({
+      fixed: overview([fixed({ period: 'weekly', nextDueOn: '2026-11-16' })], []),
+      subscriptions: subs([sub({ period: 'weekly', nextChargeOn: '2026-11-17' })]),
+      cards: [],
+      cashAccountIds: cash,
+    })
+    const fixedDates = dues.filter((d) => d.source === 'fijo').map((d) => d.dueOn)
+    const subDates = dues.filter((d) => d.source === 'suscripcion').map((d) => d.dueOn)
+    // today 2026-11-15 + 62 days = 2027-01-16
+    expect(fixedDates[0]).toBe('2026-11-16')
+    expect(fixedDates.at(-1)).toBe('2027-01-11')
+    expect(fixedDates).toHaveLength(9)
+    expect(subDates[0]).toBe('2026-11-17')
+    expect(subDates).toHaveLength(9)
+  })
 })

@@ -9,6 +9,7 @@ import { useSavings } from '@/features/goals/api/useSavings'
 import { activeTotals } from '@/features/goals/domain/savings'
 import { useAnts } from '@/features/insights/api/useAnts'
 import { useSubscriptions } from '@/features/subscriptions/api/useSubscriptions'
+import { monthlyAmountCents } from '@/features/subscriptions/domain/subscription'
 import { usePlanAccess } from '@/features/plus/api/usePlanAccess'
 import type { PlusFeature } from '@/features/plus/domain/entitlements'
 import { PlusPromoDialog } from '@/features/plus/ui/PlusPromoDialog'
@@ -224,11 +225,11 @@ export function MorePage() {
   const goalTotals = activeTotals(savings.data?.goals ?? [])
   const hasGoals = goalTotals.targetCents > 0
   const goalShare = hasGoals ? Math.min(1, goalTotals.reservedCents / goalTotals.targetCents) : 0
-  // Only monthly subscriptions add up to "por mes": a yearly one would need an estimate.
+  // Monthly and weekly subscriptions add up to "por mes" (a weekly one counts 52 / 12 charges): a yearly one would need an estimate.
   const monthlySubs = (subscriptions.data?.subscriptions ?? []).filter(
-    (s) => s.status === 'active' && s.period === 'monthly',
+    (s) => s.status === 'active' && s.period !== 'yearly',
   )
-  const monthlyTotal = monthlySubs.reduce((sum, s) => sum + s.amountCents, 0)
+  const monthlyTotal = monthlySubs.reduce((sum, s) => sum + monthlyAmountCents(s), 0)
   const trip = useMemo(() => nextTrip(trips.data ?? [], today), [trips.data, today])
   const tripCard = trip ? tripFigure(trip, today) : null
   const antsTotal = ants.data?.monthTotalCents ?? 0

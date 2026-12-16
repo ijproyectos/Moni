@@ -6,7 +6,7 @@ import {
   isEffectivePayment,
   pendingBills,
   splitPendingBills,
-  upcomingExpenses,
+  upcomingDues,
   type FixedExpense,
   type FixedExpenseOverview,
   type PendingBill,
@@ -86,16 +86,17 @@ export function monthDebits(overview: FixedExpenseOverview): MonthDebits {
     })
   }
   const later: FixedExpense[] = []
-  for (const expense of upcomingExpenses(overview.expenses)) {
-    if (expense.nextDueOn > monthEnd) {
+  // A weekly expense debits 4 or 5 times in a month: every date from its next one to the end of the month is a row.
+  for (const { expense, date } of upcomingDues(overview.expenses, monthEnd)) {
+    if (date > monthEnd) {
       later.push(expense)
       continue
     }
-    const daysAway = daysBetween(today, expense.nextDueOn)
+    const daysAway = daysBetween(today, date)
     rows.push({
-      key: `upcoming-${expense.id}`,
+      key: expense.period === 'weekly' ? `upcoming-${expense.id}-${date}` : `upcoming-${expense.id}`,
       expense,
-      date: expense.nextDueOn,
+      date,
       accountName: expense.accountName,
       amountCents: expense.amountCents,
       status: statusOf(daysAway),

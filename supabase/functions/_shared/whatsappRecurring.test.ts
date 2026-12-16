@@ -23,7 +23,8 @@ import {
   REPLY_RECURRING_MISSING_NAME,
   REPLY_RECURRING_NO_AMOUNT,
   REPLY_RECURRING_UNAVAILABLE,
-  REPLY_RECURRING_WEEKLY,
+  REPLY_RECURRING_FREQUENCY,
+  REPLY_RECURRING_MISSING_WEEKDAY,
   REPLY_PAY_NO_ACCOUNT,
   REPLY_PAY_UNCLEAR_AMOUNT,
   validateRecurringOutput,
@@ -77,6 +78,17 @@ describe('nextDueDate', () => {
     expect(nextDueDate('2027-01-31', 'monthly', null, null)).toBe('2027-02-28')
   })
 
+  it('weekly: the next date (today included) that falls on the weekday; needs the weekday', () => {
+    // TODAY (2026-12-16) is a Wednesday.
+    expect(nextDueDate(TODAY, 'weekly', null, null, 3)).toBe('2026-12-16')
+    expect(nextDueDate(TODAY, 'weekly', null, null, 1)).toBe('2026-12-21') // lunes
+    expect(nextDueDate(TODAY, 'weekly', null, null, 2)).toBe('2026-12-22')
+    expect(nextDueDate(TODAY, 'weekly', null, null, 7)).toBe('2026-12-20') // domingo
+    expect(nextDueDate('2026-12-27', 'weekly', null, null, 1)).toBe('2026-12-28') // from a Sunday
+    expect(nextDueDate('2026-12-30', 'weekly', null, null, 5)).toBe('2027-01-01') // across the year
+    expect(nextDueDate(TODAY, 'weekly', 10, 3)).toBeNull()
+  })
+
   it('yearly needs day and month together', () => {
     expect(nextDueDate(TODAY, 'yearly', 15, 3)).toBe('2027-03-15')
     expect(nextDueDate(TODAY, 'yearly', 20, 12)).toBe('2026-12-20')
@@ -109,7 +121,7 @@ describe('validateRecurringOutput', () => {
     const result = validateRecurringOutput(ok)
     expect(result).toEqual({
       ok: true,
-      value: { kind: 'fixed', name: 'Edesur', amountCents: 2_500_000, currency: 'ARS', period: 'monthly', dueDay: 10, dueMonth: null },
+      value: { kind: 'fixed', name: 'Edesur', amountCents: 2_500_000, currency: 'ARS', period: 'monthly', dueDay: 10, dueMonth: null, dueWeekday: null },
     })
   })
 
@@ -121,9 +133,26 @@ describe('validateRecurringOutput', () => {
     })
   })
 
-  it('rejects weekly and other frequencies', () => {
-    expect(validateRecurringOutput({ ...ok, period: 'weekly' })).toEqual({ ok: false, error: 'weekly' })
-    expect(validateRecurringOutput({ ...ok, period: 'other' })).toEqual({ ok: false, error: 'weekly' })
+  it('accepts a weekly item with its weekday (the day of the month is ignored)', () => {
+    expect(validateRecurringOutput({ ...ok, period: 'weekly', due_day: null, due_weekday: 1 })).toEqual({
+      ok: true,
+      value: { kind: 'fixed', name: 'Edesur', amountCents: 2_500_000, currency: 'ARS', period: 'weekly', dueDay: null, dueMonth: null, dueWeekday: 1 },
+    })
+    expect(validateRecurringOutput({ ...ok, kind: 'subscription', period: 'weekly', due_day: 12, due_weekday: 7 })).toMatchObject({
+      ok: true,
+      value: { period: 'weekly', dueDay: null, dueWeekday: 7 },
+    })
+  })
+
+  it('asks for the weekday of a weekly item and rejects junk weekdays', () => {
+    expect(validateRecurringOutput({ ...ok, period: 'weekly', due_day: null })).toEqual({ ok: false, error: 'missing_weekday' })
+    expect(validateRecurringOutput({ ...ok, period: 'weekly', due_weekday: 0 })).toEqual({ ok: false, error: 'unclear' })
+    expect(validateRecurringOutput({ ...ok, period: 'weekly', due_weekday: 8 })).toEqual({ ok: false, error: 'unclear' })
+    expect(validateRecurringOutput({ ...ok, period: 'weekly', due_weekday: 1.5 })).toEqual({ ok: false, error: 'unclear' })
+  })
+
+  it('rejects other frequencies (fortnightly, daily...)', () => {
+    expect(validateRecurringOutput({ ...ok, period: 'other' })).toEqual({ ok: false, error: 'unsupported_frequency' })
   })
 
   it.each([0, -5, Number.NaN, 'mucho', null, 2_000_000_000])('rejects the amount %s', (amount) => {
@@ -224,6 +253,22 @@ describe('summaries and buttons', () => {
     expect(text).toContain('10/01')
     expect(text).toContain('Santander')
     expect(text).toContain('Servicios')
+  })
+
+  it('shows a weekly item with its weekday', () => {
+    const text = buildCreateSummary('subscription_create', {
+      name: 'Pilates',
+      currency: 'ARS',
+      amount_cents: 1_200_000,
+      period: 'weekly',
+      next_on: '2026-12-21',
+      account_id: ACC_A,
+      account_name: 'Santander',
+      category_id: CAT_SERV,
+      category_name: 'Servicios',
+    })
+    expect(text).toContain('semanal, todos los lunes')
+    expect(text).toContain('21/12')
   })
 
   it('shows which occurrence, the amount and the account of a payment', () => {
@@ -446,22 +491,56 @@ describe('create: proposal', () => {
     expect(calls.buttons[0]?.body).toContain('¿Creo esta suscripción?')
   })
 
-  it('refuses weekly frequencies before any quota or model use', async () => {
+  it('refuses fortnightly and daily frequencies before any quota or model use', async () => {
     const { deps, calls, pending } = setup()
-    await handleRecurringText(deps, USER, 'agregá gasto fijo gimnasio 8000 por semana')
-    expect(calls.sent).toEqual([REPLY_RECURRING_WEEKLY])
+    await handleRecurringText(deps, USER, 'agregá gasto fijo gimnasio 8000 quincenal')
+    await handleRecurringText(deps, USER, 'suscripción cafe 500 todos los dias')
+    expect(calls.sent).toEqual([REPLY_RECURRING_FREQUENCY, REPLY_RECURRING_FREQUENCY])
     expect(calls.quota).toBe(0)
     expect(calls.model).toBe(0)
     expect(pending.size).toBe(0)
   })
 
-  it('refuses a weekly frequency the model detected (after the one charge)', async () => {
+  it('refuses a frequency the model could not map (after the one charge)', async () => {
     const { deps, calls, pending } = setup({
-      modelOutput: { kind: 'subscription', name: 'x', amount: 100, currency: 'ARS', period: 'weekly', due_day: null, due_month: null },
+      modelOutput: { kind: 'subscription', name: 'x', amount: 100, currency: 'ARS', period: 'other', due_day: null, due_month: null },
     })
     await handleRecurringText(deps, USER, 'suscripción x 100 cada tanto')
-    expect(calls.sent).toEqual([REPLY_RECURRING_WEEKLY])
+    expect(calls.sent).toEqual([REPLY_RECURRING_FREQUENCY])
     expect(calls.quota).toBe(1)
+    expect(pending.size).toBe(0)
+  })
+
+  it('proposes a weekly fixed expense on the next requested weekday, with the confirmation buttons', async () => {
+    const { deps, calls, pending } = setup({
+      modelOutput: { kind: 'fixed', name: 'cuidadora', amount: 15000, currency: 'ARS', period: 'weekly', due_day: null, due_month: null, due_weekday: 1 },
+    })
+    await handleRecurringText(deps, USER, 'gasto fijo cuidadora 15000 todos los lunes')
+    expect(calls.quota).toBe(1)
+    const [row] = [...pending.values()]
+    expect(row).toMatchObject({ kind: 'fixed_create', status: 'pending' })
+    expect(row?.payload).toMatchObject({ period: 'weekly', next_on: '2026-12-21', amount_cents: 1_500_000 })
+    expect(calls.buttons[0]?.body).toContain('semanal, todos los lunes')
+    expect(calls.buttons[0]?.buttons.map((b) => b.title)).toEqual(['Confirmar', 'Cancelar'])
+  })
+
+  it('proposes a weekly subscription', async () => {
+    const { deps, pending } = setup({
+      modelOutput: { kind: 'subscription', name: 'pilates', amount: 12000, currency: 'ARS', period: 'weekly', due_day: null, due_month: null, due_weekday: 5 },
+    })
+    await handleRecurringText(deps, USER, 'suscripción pilates 12000 cada viernes')
+    const [row] = [...pending.values()]
+    expect(row).toMatchObject({ kind: 'subscription_create' })
+    expect(row?.payload).toMatchObject({ period: 'weekly', next_on: '2026-12-18' })
+  })
+
+  it('asks for the weekday when a weekly item has none, without a proposal', async () => {
+    const { deps, calls, pending } = setup({
+      modelOutput: { kind: 'fixed', name: 'cuidadora', amount: 15000, currency: 'ARS', period: 'weekly', due_day: null, due_month: null, due_weekday: null },
+    })
+    await handleRecurringText(deps, USER, 'gasto fijo cuidadora 15000 semanal')
+    expect(calls.sent).toEqual([REPLY_RECURRING_MISSING_WEEKDAY])
+    expect(calls.buttons).toHaveLength(0)
     expect(pending.size).toBe(0)
   })
 
@@ -728,6 +807,32 @@ describe('buttons', () => {
       },
     ])
     expect(s.calls.sent.at(-1)).toContain('Listo, creé el gasto fijo Edesur')
+  })
+
+  it('creates a weekly fixed expense and a weekly subscription with the pending id as request key', async () => {
+    const fixed = setup({
+      modelOutput: { kind: 'fixed', name: 'cuidadora', amount: 15000, currency: 'ARS', period: 'weekly', due_day: null, due_month: null, due_weekday: 1 },
+    })
+    await handleRecurringText(fixed.deps, USER, 'gasto fijo cuidadora 15000 todos los lunes')
+    const fixedId = [...fixed.pending.keys()][0] as string
+    await handleRecurringButton(fixed.deps, USER, `rec:ok:${fixedId}`)
+    expect(fixed.calls.rpc[0]).toMatchObject({
+      fn: 'create_fixed_expense',
+      args: { p_period: 'weekly', p_next_on: '2026-12-21', p_request_key: fixedId },
+    })
+    expect(fixed.calls.sent.at(-1)).toContain('semanal')
+
+    const sub = setup({
+      modelOutput: { kind: 'subscription', name: 'pilates', amount: 12000, currency: 'ARS', period: 'weekly', due_day: null, due_month: null, due_weekday: 5 },
+    })
+    await handleRecurringText(sub.deps, USER, 'suscripción pilates 12000 cada viernes')
+    const subId = [...sub.pending.keys()][0] as string
+    await handleRecurringButton(sub.deps, USER, `rec:ok:${subId}`)
+    expect(sub.calls.rpc[0]).toMatchObject({
+      fn: 'create_subscription',
+      args: { p_period: 'weekly', p_next_on: '2026-12-18', p_amount: 12000, p_currency: 'ARS' },
+    })
+    expect(sub.calls.sent.at(-1)).toContain('por semana')
   })
 
   it('creates a USD subscription through create_subscription (the server converts at its rate)', async () => {

@@ -1,15 +1,21 @@
 import { z } from 'zod'
 import { formatArs, toCents, type Cents } from '@/shared/lib/money'
 import { addDays, type IsoDate } from '@/shared/lib/month'
+import {
+  monthlyEquivalentCents,
+  monthlyEquivalentExact,
+  stepDatesBetween,
+} from '@/shared/lib/recurrence'
 import type { AccountKind } from '@/shared/lib/database.types'
 import { billLabel } from './catalog'
 
 export type FixedStatus = 'active' | 'paused' | 'removed'
-export type FixedPeriod = 'monthly' | 'bimonthly' | 'yearly'
+export type FixedPeriod = 'weekly' | 'monthly' | 'bimonthly' | 'yearly'
 export type OccurrenceStatus = 'pending' | 'paid' | 'skipped'
 export type PaymentStatus = 'posted' | 'voided'
 
 export const PERIOD_LABELS: Record<FixedPeriod, string> = {
+  weekly: 'Semanal',
   monthly: 'Mensual',
   bimonthly: 'Bimestral',
   yearly: 'Anual',
@@ -78,7 +84,7 @@ const rawSchema = z.object({
       kind_id: z.string(),
       name: z.string(),
       amount: money,
-      period: z.enum(['monthly', 'bimonthly', 'yearly']),
+      period: z.enum(['weekly', 'monthly', 'bimonthly', 'yearly']),
       next_due_on: z.string(),
       account_id: z.string(),
       account_name: z.string(),
@@ -182,28 +188,47 @@ export function daysBetween(a: IsoDate, b: IsoDate): number {
   return Math.round((ms(b) - ms(a)) / 86_400_000)
 }
 
-/** Estimated cost per month of the active fixed expenses (bimonthly / 2, yearly / 12), in whole pesos. */
+/** Estimated cost per month of the active fixed expenses (weekly x 52 / 12, bimonthly / 2, yearly / 12), in whole pesos. */
 export function monthlyEstimateCents(expenses: readonly FixedExpense[]): Cents {
   const total = expenses
     .filter((e) => e.status === 'active')
-    .reduce(
-      (sum, e) =>
-        sum +
-        (e.period === 'yearly'
-          ? e.amountCents / 12
-          : e.period === 'bimonthly'
-            ? e.amountCents / 2
-            : e.amountCents),
-      0,
-    )
+    .reduce((sum, e) => sum + monthlyEquivalentExact(e.amountCents, e.period), 0)
   return Math.round(total / 100) * 100
 }
 
-/** One fixed expense's own cost per month (bimonthly / 2, yearly / 12): what "gasto hormiga" compares against. */
+/** One fixed expense's own cost per month (weekly x 52 / 12, bimonthly / 2, yearly / 12): what "gasto hormiga" compares against. */
 export function monthlyAmountCents(e: Pick<FixedExpense, 'amountCents' | 'period'>): Cents {
-  return Math.round(
-    e.period === 'yearly' ? e.amountCents / 12 : e.period === 'bimonthly' ? e.amountCents / 2 : e.amountCents,
-  )
+  return monthlyEquivalentCents(e.amountCents, e.period)
+}
+
+/** "por semana" / "por mes" / "cada dos meses" / "por año": the rhythm an estimate is quoted in. */
+export function periodRhythm(period: FixedPeriod): string {
+  switch (period) {
+    case 'weekly':
+      return 'por semana'
+    case 'bimonthly':
+      return 'cada dos meses'
+    case 'yearly':
+      return 'por año'
+    case 'monthly':
+      return 'por mes'
+  }
+}
+
+export interface UpcomingDue {
+  expense: FixedExpense
+  date: IsoDate
+}
+
+/**
+ * The due dates of the active expenses that have not become a bill yet, up to `through`: one per expense (its next date,
+ * whatever the horizon) and, for a weekly one, every weekly date from there through `through` (a month holds 4 or 5).
+ */
+export function upcomingDues(expenses: readonly FixedExpense[], through: IsoDate): UpcomingDue[] {
+  return upcomingExpenses(expenses).flatMap((expense) => {
+    if (expense.period !== 'weekly' || expense.nextDueOn >= through) return [{ expense, date: expense.nextDueOn }]
+    return stepDatesBetween(expense.nextDueOn, 'weekly', expense.nextDueOn, through).map((date) => ({ expense, date }))
+  })
 }
 
 /** Active fixed expenses small enough, per month, to be the kind of charge people forget they're paying. */

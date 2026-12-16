@@ -86,7 +86,7 @@ export interface StoryInput {
     name: string
     amountCents: Cents
     nextChargeOn: IsoDate
-    period?: 'monthly' | 'yearly'
+    period?: 'weekly' | 'monthly' | 'yearly'
   }[]
   budgets: readonly Pick<
     BudgetStatus,

@@ -7,6 +7,7 @@ import { useCategories } from '@/features/categories/api/useCategories'
 import { formatAmountInput, parseAmountInput } from '@/shared/lib/amountInput'
 import { toUserMessage } from '@/shared/lib/errors'
 import { addDays, argentinaTodayIso, isIsoDate } from '@/shared/lib/month'
+import { weeklyRhythmText } from '@/shared/lib/recurrence'
 import { AmountInput } from '@/shared/ui/AmountInput'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { Button } from '@/shared/ui/Button'
@@ -28,7 +29,7 @@ type Target =
   | { kind: 'custom' }
   | { kind: 'edit'; expense: FixedExpense }
 
-const PERIOD_OPTIONS = (['monthly', 'bimonthly', 'yearly'] as const).map((value) => ({
+const PERIOD_OPTIONS = (['weekly', 'monthly', 'bimonthly', 'yearly'] as const).map((value) => ({
   value,
   label: PERIOD_LABELS[value],
 }))
@@ -177,6 +178,11 @@ export function FixedExpenseFormSheet({
               onChange={(e) => setDueOn(e.target.value)}
               className={fieldClass}
             />
+            {period === 'weekly' && isIsoDate(dueOn) && (
+              <span className="text-[14px] leading-5 text-text-muted">
+                {weeklyRhythmText(dueOn)}, desde esta fecha.
+              </span>
+            )}
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-[13px] font-extrabold uppercase tracking-[0.1em] text-text-muted">

@@ -8,6 +8,7 @@ import { formatAmountInput, parseAmountInput } from '@/shared/lib/amountInput'
 import { formatArs } from '@/shared/lib/money'
 import { toUserMessage } from '@/shared/lib/errors'
 import { argentinaTodayIso, isIsoDate } from '@/shared/lib/month'
+import { weeklyRhythmText } from '@/shared/lib/recurrence'
 import { AmountInput } from '@/shared/ui/AmountInput'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { Button } from '@/shared/ui/Button'
@@ -33,6 +34,7 @@ import {
 } from '../domain/referencePriceTable'
 import {
   formatUsdCents,
+  periodRhythm,
   type Subscription,
   type SubscriptionCurrency,
   type SubscriptionPeriod,
@@ -275,7 +277,7 @@ export function SubscriptionFormSheet({
               />
             )}
             <span className="pb-3 text-[15px] text-text-muted">
-              {period === 'monthly' ? 'por mes' : 'por año'}
+              {periodRhythm(period)}
             </span>
           </div>
           {isUsd ? (
@@ -336,6 +338,7 @@ export function SubscriptionFormSheet({
           value={period}
           onChange={setPeriod}
           options={[
+            { value: 'weekly', label: 'Semanal' },
             { value: 'monthly', label: 'Mensual' },
             { value: 'yearly', label: 'Anual' },
           ]}
@@ -353,6 +356,11 @@ export function SubscriptionFormSheet({
               onChange={(e) => setNextOn(e.target.value)}
               className={fieldClass}
             />
+            {period === 'weekly' && isIsoDate(nextOn) && (
+              <span className="text-[14px] leading-5 text-text-muted">
+                {weeklyRhythmText(nextOn)}, desde esta fecha.
+              </span>
+            )}
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-[13px] font-extrabold uppercase tracking-[0.1em] text-text-muted">

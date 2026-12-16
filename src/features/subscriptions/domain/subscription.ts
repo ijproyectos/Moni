@@ -1,10 +1,16 @@
 import { z } from 'zod'
 import { formatArs, toCents, type Cents } from '@/shared/lib/money'
 import { addDays, type IsoDate } from '@/shared/lib/month'
+import {
+  monthlyEquivalentCents,
+  monthlyEquivalentExact,
+  stepDatesBetween,
+  yearlyEquivalentCents,
+} from '@/shared/lib/recurrence'
 import type { AccountKind } from '@/shared/lib/database.types'
 
 export type SubscriptionStatus = 'active' | 'paused' | 'cancelled'
-export type SubscriptionPeriod = 'monthly' | 'yearly'
+export type SubscriptionPeriod = 'weekly' | 'monthly' | 'yearly'
 /** Currency the service bills in. `amountCents` is always the ARS equivalent (the latest known one). */
 export type SubscriptionCurrency = 'ARS' | 'USD'
 /**
@@ -82,7 +88,7 @@ const rawSchema = z.object({
       amount: money,
       currency: z.enum(['ARS', 'USD']).nullish(),
       usd_amount: money.nullish(),
-      period: z.enum(['monthly', 'yearly']),
+      period: z.enum(['weekly', 'monthly', 'yearly']),
       next_charge_on: z.string(),
       account_id: z.string(),
       account_name: z.string(),
@@ -215,20 +221,25 @@ export function withStatus(
 }
 
 /**
- * What each active subscription costs per month; a yearly one counts a twelfth. Estimate in ARS, rounded to
- * whole pesos so the total never shows cents that nobody is charged.
+ * What each active subscription costs per month; a weekly one counts 52 / 12 charges, a yearly one a twelfth. Estimate in
+ * ARS, rounded to whole pesos so the total never shows cents that nobody is charged.
  */
 export function monthlyEstimateCents(subs: readonly Subscription[]): Cents {
   const total = withStatus(subs, 'active').reduce(
-    (sum, s) => sum + (s.period === 'yearly' ? s.amountCents / 12 : s.amountCents),
+    (sum, s) => sum + monthlyEquivalentExact(s.amountCents, s.period),
     0,
   )
   return Math.round(total / 100) * 100
 }
 
-/** One subscription's own cost per month (a yearly one counts a twelfth): what "gasto hormiga" compares against. */
+/** One subscription's own cost per month (weekly x 52 / 12, yearly / 12): what "gasto hormiga" compares against. */
 export function monthlyAmountCents(s: Pick<Subscription, 'amountCents' | 'period'>): Cents {
-  return s.period === 'yearly' ? Math.round(s.amountCents / 12) : s.amountCents
+  return monthlyEquivalentCents(s.amountCents, s.period)
+}
+
+/** "por semana" / "por mes" / "por año": the rhythm a price is quoted in. */
+export function periodRhythm(period: SubscriptionPeriod): string {
+  return period === 'weekly' ? 'por semana' : period === 'yearly' ? 'por año' : 'por mes'
 }
 
 /** Active subscriptions small enough, per month, to be the kind of charge people forget they're paying. */
@@ -236,12 +247,30 @@ export function antSubscriptions(subs: readonly Subscription[], thresholdCents: 
   return withStatus(subs, 'active').filter((s) => monthlyAmountCents(s) <= thresholdCents)
 }
 
-/** Per year: twelve monthly charges, or the yearly one. Estimate, in ARS. */
+/** Per year: 52 weekly charges, twelve monthly ones, or the yearly one. Estimate, in ARS. */
 export function yearlyEstimateCents(subs: readonly Subscription[]): Cents {
-  return withStatus(subs, 'active').reduce(
-    (sum, s) => sum + (s.period === 'yearly' ? s.amountCents : s.amountCents * 12),
-    0,
-  )
+  return withStatus(subs, 'active').reduce((sum, s) => sum + yearlyEquivalentCents(s.amountCents, s.period), 0)
+}
+
+export interface UpcomingChargeDate {
+  subscription: Subscription
+  date: IsoDate
+}
+
+/**
+ * The charge dates of the active subscriptions up to `through`: one per subscription (its next date, whatever the horizon)
+ * and, for a weekly one, every weekly date from there through `through` (a month holds 4 or 5).
+ */
+export function upcomingChargeDates(subs: readonly Subscription[], through: IsoDate): UpcomingChargeDate[] {
+  return upcomingCharges(subs).flatMap((subscription) => {
+    if (subscription.period !== 'weekly' || subscription.nextChargeOn >= through) {
+      return [{ subscription, date: subscription.nextChargeOn }]
+    }
+    return stepDatesBetween(subscription.nextChargeOn, 'weekly', subscription.nextChargeOn, through).map((date) => ({
+      subscription,
+      date,
+    }))
+  })
 }
 
 /** Active subscriptions by next charge date (earliest first), then by name. */

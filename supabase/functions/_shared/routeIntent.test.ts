@@ -106,6 +106,8 @@ describe('classifyRecurring', () => {
   it('tells creation from payment', () => {
     expect(classifyRecurring('agregá gasto fijo edesur 25000 todos los 10')).toBe('create')
     expect(classifyRecurring('suscripción netflix 9900 mensual')).toBe('create')
+    expect(classifyRecurring('agregá cuidadora 15000 todos los lunes')).toBe('create') // a weekly frequency with a creation verb
+    expect(classifyRecurring('agregá pilates 12000 cada viernes')).toBe('create')
     expect(classifyRecurring('pagué la luz')).toBe('pay')
     expect(classifyRecurring('pagué la suscripción de netflix 9900')).toBe('pay') // a payment, not a creation
     expect(classifyRecurring('almuerzo 2500')).toBeNull()
@@ -114,15 +116,24 @@ describe('classifyRecurring', () => {
 })
 
 describe('mentionsUnsupportedFrequency / mentionsAmount', () => {
-  it('flags weekly, fortnightly and daily frequencies', () => {
+  it('flags fortnightly and daily frequencies, not weekly ones', () => {
+    for (const text of [
+      'suscripción quincenal 3000',
+      'gasto fijo 100 cada dos semanas',
+      'gasto fijo 100 cada quince dias',
+      'suscripción cafe 500 todos los dias',
+      'suscripción diaria 500',
+    ]) {
+      expect(mentionsUnsupportedFrequency(text)).toBe(true)
+    }
     for (const text of [
       'gasto fijo gimnasio 8000 semanal',
       'agregá gasto fijo 5000 por semana',
-      'suscripción quincenal 3000',
       'gasto fijo 100 todos los lunes',
       'gasto fijo 100 cada semana',
+      'gasto fijo 100 todas las semanas',
     ]) {
-      expect(mentionsUnsupportedFrequency(text)).toBe(true)
+      expect(mentionsUnsupportedFrequency(text)).toBe(false)
     }
     expect(mentionsUnsupportedFrequency('gasto fijo edesur 25000 todos los 10')).toBe(false)
     expect(mentionsUnsupportedFrequency('suscripción netflix 9900 mensual')).toBe(false)

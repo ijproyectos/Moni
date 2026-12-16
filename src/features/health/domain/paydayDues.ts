@@ -3,10 +3,11 @@ import type { CardOverview } from '@/features/cards/domain/overview'
 import {
   pendingBills,
   splitPendingBills,
-  upcomingExpenses,
+  upcomingDues,
   type FixedExpenseOverview,
 } from '@/features/fixedExpenses/domain/fixedExpense'
-import { upcomingCharges, type SubscriptionOverview } from '@/features/subscriptions/domain/subscription'
+import { upcomingChargeDates, type SubscriptionOverview } from '@/features/subscriptions/domain/subscription'
+import { addDays } from '@/shared/lib/month'
 import type { PaydayDue } from './paydayOutlook'
 
 // The obligations the app already knows about, as a flat list for "¿Llegás al próximo cobro?". It adds nothing of its own:
@@ -23,6 +24,9 @@ import type { PaydayDue } from './paydayOutlook'
 // Installments whose statement closed but that the person has not confirmed yet are NOT part of any statement (they are
 // scheduled, not posted): they get their own line, labelled and not counted, because their amount can still change when
 // they are confirmed.
+
+/** How far ahead the dates of a weekly item are listed (a payday is never further than a month away). */
+const WEEKLY_HORIZON_DAYS = 62
 
 export interface PaydayDuesSources {
   fixed: FixedExpenseOverview | null | undefined
@@ -44,10 +48,12 @@ export function buildPaydayDues(src: PaydayDuesSources): PaydayDue[] {
         cashFunded: src.cashAccountIds.has(bill.expense.accountId),
       })
     }
-    for (const expense of upcomingExpenses(src.fixed.expenses)) {
+    // A weekly expense can fall due several times before payday: its dates are listed up to the horizon (the ones after
+    // payday are ignored by the outlook).
+    for (const { expense, date } of upcomingDues(src.fixed.expenses, addDays(src.fixed.today, WEEKLY_HORIZON_DAYS))) {
       out.push({
         name: expense.name,
-        dueOn: expense.nextDueOn,
+        dueOn: date,
         amountCents: expense.amountCents,
         source: 'fijo',
         cashFunded: src.cashAccountIds.has(expense.accountId),
@@ -55,10 +61,11 @@ export function buildPaydayDues(src: PaydayDuesSources): PaydayDue[] {
     }
   }
   if (src.subscriptions) {
-    for (const sub of upcomingCharges(src.subscriptions.subscriptions)) {
+    const horizon = addDays(src.subscriptions.today, WEEKLY_HORIZON_DAYS)
+    for (const { subscription: sub, date } of upcomingChargeDates(src.subscriptions.subscriptions, horizon)) {
       out.push({
         name: sub.name,
-        dueOn: sub.nextChargeOn,
+        dueOn: date,
         amountCents: sub.amountCents,
         source: 'suscripcion',
         cashFunded: src.cashAccountIds.has(sub.accountId),

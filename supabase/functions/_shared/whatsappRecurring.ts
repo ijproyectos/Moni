@@ -8,7 +8,7 @@
 //
 // What is deterministic and what uses the model:
 //   * create: ONE model call (same Anthropic client and the same daily quota as text expenses, charged once per
-//     message, after the free checks: Plus, weekly frequency, amount present) extracts a closed JSON that is then
+//     message, after the free checks: Plus, unsupported frequency (fortnightly / daily), amount present) extracts a closed JSON that is then
 //     validated strictly in code. The model never picks an account, category or date.
 //   * pay: NO model. The person's own active fixed expenses are matched by name against the text (deterministic and
 //     free); a message that matches none and carries an amount is handed back to the plain expense path.
@@ -34,7 +34,7 @@ import {
 // ---------------------------------------------------------------------------------------------------------
 // Types
 
-export type RecurringPeriod = 'monthly' | 'bimonthly' | 'yearly'
+export type RecurringPeriod = 'weekly' | 'monthly' | 'bimonthly' | 'yearly'
 export type PendingKind = 'fixed_create' | 'subscription_create' | 'fixed_pay'
 
 export interface FixedCreatePayload {
@@ -53,7 +53,7 @@ export interface SubscriptionCreatePayload {
   name: string
   currency: 'ARS' | 'USD'
   amount_cents: number
-  period: 'monthly' | 'yearly'
+  period: 'weekly' | 'monthly' | 'yearly'
   next_on: string
   account_id: string
   account_name: string
@@ -124,14 +124,16 @@ export interface RecurringDeps {
 // Replies (Spanish, rioplatense)
 
 export const REPLY_RECURRING_PLUS_REQUIRED = 'Crear gastos fijos y suscripciones por WhatsApp es una función de Moni Plus.'
-export const REPLY_RECURRING_WEEKLY =
-  'Por ahora solo manejo gastos y suscripciones mensuales, bimestrales o anuales (lo semanal viene pronto). No creé nada.'
+export const REPLY_RECURRING_FREQUENCY =
+  'Por ahora manejo gastos y suscripciones semanales, mensuales, bimestrales o anuales (quincenal y diario todavía no). No creé nada.'
 export const REPLY_RECURRING_NO_AMOUNT =
   'No encontré el monto. Probá de nuevo con el número, por ejemplo: "gasto fijo edesur 25000 todos los 10".'
 export const REPLY_RECURRING_UNCLEAR =
   'No pude entender bien qué querés crear. Probá así: "gasto fijo edesur 25000 todos los 10" o "suscripción netflix 9900 mensual". No creé nada.'
 export const REPLY_RECURRING_MISSING_NAME = 'No entendí cómo se llama. Probá de nuevo con el nombre, por ejemplo: "suscripción netflix 9900 mensual". No creé nada.'
 export const REPLY_RECURRING_MISSING_DAY = '¿Qué día del mes vence? Mandame de nuevo el pedido con el día, por ejemplo: "gasto fijo edesur 25000 todos los 10". No creé nada.'
+export const REPLY_RECURRING_MISSING_WEEKDAY =
+  '¿Qué día de la semana vence? Mandame de nuevo el pedido con el día, por ejemplo: "gasto fijo cuidadora 15000 todos los lunes". No creé nada.'
 export const REPLY_RECURRING_MISSING_MONTH =
   'Para algo anual necesito el día y el mes, por ejemplo: "suscripción antivirus 30000 anual el 15 de marzo". No creé nada.'
 export const REPLY_RECURRING_FIXED_USD = 'Los gastos fijos por ahora son solo en pesos. No creé nada.'
@@ -193,9 +195,22 @@ export function shortDate(iso: string): string {
   return month && day ? `${day}/${month}` : iso
 }
 
-const PERIOD_LABEL: Record<RecurringPeriod, string> = { monthly: 'mensual', bimonthly: 'bimestral', yearly: 'anual' }
+const PERIOD_LABEL: Record<RecurringPeriod, string> = {
+  weekly: 'semanal',
+  monthly: 'mensual',
+  bimonthly: 'bimestral',
+  yearly: 'anual',
+}
+
+const WEEKDAY_PLURAL = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'] as const
+
+/** "los lunes": the weekday of an ISO date, plural (a weekly series repeats on it). */
+function weekdayPlural(isoDate: string): string {
+  return WEEKDAY_PLURAL[toUtc(isoDate).getUTCDay()] ?? ''
+}
 
 function frequencyLine(period: RecurringPeriod, nextOn: string): string {
+  if (period === 'weekly') return `${PERIOD_LABEL.weekly}, todos los ${weekdayPlural(nextOn)} (próximo: ${shortDate(nextOn)})`
   const day = Number(nextOn.slice(8, 10))
   const when = period === 'yearly' ? `el ${shortDate(nextOn)}` : `el día ${day}`
   return `${PERIOD_LABEL[period]}, ${when} (próximo: ${shortDate(nextOn)})`
@@ -249,6 +264,7 @@ function clamped(y: number, m: number, day: number): string {
 
 /**
  * First due date on or after `today`.
+ *   weekly: the next date (today included) that falls on `weekday` (1 = lunes ... 7 = domingo); null without a weekday.
  *   monthly / bimonthly: the next time the day-of-month comes around (this month when it has not passed).
  *   yearly: needs the month too; this year when it has not passed, else next year.
  * With no day the series starts one period from today on today's day (never "today": a subscription due today would
@@ -259,11 +275,18 @@ export function nextDueDate(
   period: RecurringPeriod,
   day: number | null,
   month: number | null,
+  weekday: number | null = null,
 ): string | null {
   const t = toUtc(today)
   const y = t.getUTCFullYear()
   const m = t.getUTCMonth() + 1
   const d = t.getUTCDate()
+  if (period === 'weekly') {
+    if (weekday === null) return null
+    const todayWeekday = t.getUTCDay() === 0 ? 7 : t.getUTCDay()
+    const ahead = (weekday - todayWeekday + 7) % 7
+    return new Date(Date.UTC(y, m - 1, d + ahead)).toISOString().slice(0, 10)
+  }
   if (period === 'yearly') {
     if (day === null && month === null) return clamped(y + 1, m, d)
     if (day === null || month === null) return null
@@ -363,9 +386,10 @@ Rules:
 - name: short name of the item as the person said it (at most ${MAX_NAME_CHARS} characters), no amounts, no dates. Empty string if there is none.
 - amount: positive JSON number already converted ("25 lucas" = 25000, "9.900" = 9900, "1,5 palos" = 1500000). In amounts "." groups thousands and "," is decimal. 0 if there is no amount.
 - currency: "ARS" or "USD".
-- period: "monthly" (mensual, todos los meses, todos los N, or nothing said), "bimonthly" (bimestral, cada dos meses), "yearly" (anual, por año), "weekly" for weekly / fortnightly / daily, "other" for anything else.
-- due_day: the day of the month (1-31) it is due or charged ("todos los 10" = 10, "el 5" = 5), or null when not said.
-- due_month: month number 1-12 only for yearly items when said, else null.`
+- period: "monthly" (mensual, todos los meses, todos los N, or nothing said), "bimonthly" (bimestral, cada dos meses), "yearly" (anual, por año), "weekly" (semanal, por semana, todas las semanas, cada lunes, todos los martes), "other" for fortnightly (quincenal, cada dos semanas), daily or anything else.
+- due_day: the day of the month (1-31) it is due or charged ("todos los 10" = 10, "el 5" = 5), or null when not said. Always null for weekly items.
+- due_month: month number 1-12 only for yearly items when said, else null.
+- due_weekday: only for weekly items, the day of the week as a number (1 = lunes, 2 = martes, 3 = miércoles, 4 = jueves, 5 = viernes, 6 = sábado, 7 = domingo) when said ("todos los lunes" = 1), else null. Always null for the other periods.`
 }
 
 const TOOL_INPUT_SCHEMA = {
@@ -378,8 +402,9 @@ const TOOL_INPUT_SCHEMA = {
     period: { type: 'string', enum: ['monthly', 'bimonthly', 'yearly', 'weekly', 'other'] },
     due_day: { type: ['integer', 'null'] },
     due_month: { type: ['integer', 'null'] },
+    due_weekday: { type: ['integer', 'null'] },
   },
-  required: ['kind', 'name', 'amount', 'currency', 'period', 'due_day', 'due_month'],
+  required: ['kind', 'name', 'amount', 'currency', 'period', 'due_day', 'due_month', 'due_weekday'],
 } as const
 
 export function buildRecurringRequestBody(text: string, today: string) {
@@ -426,15 +451,18 @@ export interface ParsedRecurring {
   period: RecurringPeriod
   dueDay: number | null
   dueMonth: number | null
+  /** 1 = lunes ... 7 = domingo; only for weekly items. */
+  dueWeekday: number | null
 }
 
 export type RecurringParseError =
   | 'unclear'
-  | 'weekly'
+  | 'unsupported_frequency'
   | 'bad_amount'
   | 'missing_name'
   | 'missing_day'
   | 'missing_month'
+  | 'missing_weekday'
   | 'fixed_usd'
   | 'subscription_bimonthly'
 
@@ -460,8 +488,10 @@ export function validateRecurringOutput(
   if (typeof raw !== 'object' || raw === null) return { ok: false, error: 'unclear' }
   const r = raw as Record<string, unknown>
   if (r.kind !== 'fixed' && r.kind !== 'subscription') return { ok: false, error: 'unclear' }
-  if (r.period === 'weekly' || r.period === 'other') return { ok: false, error: 'weekly' }
-  if (r.period !== 'monthly' && r.period !== 'bimonthly' && r.period !== 'yearly') return { ok: false, error: 'unclear' }
+  if (r.period === 'other') return { ok: false, error: 'unsupported_frequency' }
+  if (r.period !== 'weekly' && r.period !== 'monthly' && r.period !== 'bimonthly' && r.period !== 'yearly') {
+    return { ok: false, error: 'unclear' }
+  }
   if (r.currency !== 'ARS' && r.currency !== 'USD') return { ok: false, error: 'unclear' }
   const name = sanitizeRecurringName(r.name)
   if (!name) return { ok: false, error: 'missing_name' }
@@ -473,19 +503,30 @@ export function validateRecurringOutput(
   if (r.due_day !== null && r.due_day !== undefined && dueDay === null) return { ok: false, error: 'unclear' }
   const dueMonth = r.due_month === null || r.due_month === undefined ? null : intInRange(r.due_month, 1, 12)
   if (r.due_month !== null && r.due_month !== undefined && dueMonth === null) return { ok: false, error: 'unclear' }
+  const dueWeekday = r.due_weekday === null || r.due_weekday === undefined ? null : intInRange(r.due_weekday, 1, 7)
+  if (r.due_weekday !== null && r.due_weekday !== undefined && dueWeekday === null) return { ok: false, error: 'unclear' }
+  if (r.period === 'weekly') {
+    // A weekly item repeats on a weekday: it is required for both kinds (the day of the month and the month mean nothing).
+    if (dueWeekday === null) return { ok: false, error: 'missing_weekday' }
+    return {
+      ok: true,
+      value: { kind: r.kind, name, amountCents, currency: r.currency, period: 'weekly', dueDay: null, dueMonth: null, dueWeekday },
+    }
+  }
   // A fixed expense is tracked by its due date: the day is required. A subscription without one starts a period from today.
   if (r.kind === 'fixed' && dueDay === null) return { ok: false, error: 'missing_day' }
   if (r.period === 'yearly' && r.kind === 'fixed' && dueMonth === null) return { ok: false, error: 'missing_month' }
   if (r.period === 'yearly' && (dueDay === null) !== (dueMonth === null)) return { ok: false, error: 'missing_month' }
   return {
     ok: true,
-    value: { kind: r.kind, name, amountCents, currency: r.currency, period: r.period, dueDay, dueMonth },
+    value: { kind: r.kind, name, amountCents, currency: r.currency, period: r.period, dueDay, dueMonth, dueWeekday: null },
   }
 }
 
 const PARSE_ERROR_REPLY: Record<RecurringParseError, string> = {
   unclear: REPLY_RECURRING_UNCLEAR,
-  weekly: REPLY_RECURRING_WEEKLY,
+  unsupported_frequency: REPLY_RECURRING_FREQUENCY,
+  missing_weekday: REPLY_RECURRING_MISSING_WEEKDAY,
   bad_amount: REPLY_RECURRING_NO_AMOUNT,
   missing_name: REPLY_RECURRING_MISSING_NAME,
   missing_day: REPLY_RECURRING_MISSING_DAY,
@@ -521,7 +562,7 @@ export function parseFixedCreatePayload(raw: unknown): FixedCreatePayload | null
   const { name, kind_id, amount_cents, period, next_on, account_id, account_name, category_id, category_name } = raw
   if (!text(name, 40) || !text(kind_id, 40) || !/^[a-z0-9_-]+$/.test(kind_id)) return null
   if (!cents(amount_cents) || !isoDate(next_on) || !uuid(account_id) || !uuid(category_id)) return null
-  if (period !== 'monthly' && period !== 'bimonthly' && period !== 'yearly') return null
+  if (period !== 'weekly' && period !== 'monthly' && period !== 'bimonthly' && period !== 'yearly') return null
   if (!text(account_name, 80) || !text(category_name, 80)) return null
   return { name, kind_id, amount_cents, period, next_on, account_id, account_name, category_id, category_name }
 }
@@ -531,7 +572,7 @@ export function parseSubscriptionCreatePayload(raw: unknown): SubscriptionCreate
   const { name, currency, amount_cents, period, next_on, account_id, account_name, category_id, category_name } = raw
   if (!text(name, 40) || !cents(amount_cents) || !isoDate(next_on) || !uuid(account_id) || !uuid(category_id)) return null
   if (currency !== 'ARS' && currency !== 'USD') return null
-  if (period !== 'monthly' && period !== 'yearly') return null
+  if (period !== 'weekly' && period !== 'monthly' && period !== 'yearly') return null
   if (!text(account_name, 80) || !text(category_name, 80)) return null
   return { name, currency, amount_cents, period, next_on, account_id, account_name, category_id, category_name }
 }
@@ -690,7 +731,7 @@ export async function handleRecurringText(
 
 async function handleCreateRequest(deps: RecurringDeps, userId: string, message: string): Promise<void> {
   // Free checks first: they never cost a model call or a quota use.
-  if (mentionsUnsupportedFrequency(message)) return deps.sendReply(REPLY_RECURRING_WEEKLY)
+  if (mentionsUnsupportedFrequency(message)) return deps.sendReply(REPLY_RECURRING_FREQUENCY)
   if (!mentionsAmount(message)) return deps.sendReply(REPLY_RECURRING_NO_AMOUNT)
   if (!(await deps.chargeQuota())) return // ONE use per message, never given back (same rule as text expenses)
 
@@ -708,8 +749,8 @@ async function handleCreateRequest(deps: RecurringDeps, userId: string, message:
   if (!parsed.ok) return deps.sendReply(PARSE_ERROR_REPLY[parsed.error])
   const item = parsed.value
 
-  const nextOn = nextDueDate(today, item.period, item.dueDay, item.dueMonth)
-  if (!nextOn) return deps.sendReply(REPLY_RECURRING_MISSING_MONTH)
+  const nextOn = nextDueDate(today, item.period, item.dueDay, item.dueMonth, item.dueWeekday)
+  if (!nextOn) return deps.sendReply(item.period === 'weekly' ? REPLY_RECURRING_MISSING_WEEKDAY : REPLY_RECURRING_MISSING_MONTH)
 
   const since = new Date(Date.now() - RECENT_ACCOUNT_DAYS * 86_400_000).toISOString()
   const account = pickAccount(refs.accounts, await deps.store.recentAccountIds(userId, since))
@@ -736,7 +777,7 @@ async function handleCreateRequest(deps: RecurringDeps, userId: string, message:
   const payload: SubscriptionCreatePayload = {
     ...common,
     currency: item.currency,
-    period: item.period === 'yearly' ? 'yearly' : 'monthly',
+    period: item.period === 'yearly' || item.period === 'weekly' ? item.period : 'monthly',
   }
   return propose(deps, userId, 'subscription_create', { ...payload }, buildCreateSummary('subscription_create', payload))
 }
@@ -924,7 +965,7 @@ async function execute(
         console.error(`${deps.logLabel}: create_subscription failed`, error.code ?? 'unknown')
         return failureReply(error)
       }
-      return `Listo, sumé la suscripción ${p.name}: ${formatMoney(p.amount_cents, p.currency)} ${p.period === 'yearly' ? 'por año' : 'por mes'}, próximo cobro ${shortDate(p.next_on)}. La ves y editás en Pagos recurrentes.`
+      return `Listo, sumé la suscripción ${p.name}: ${formatMoney(p.amount_cents, p.currency)} ${p.period === 'yearly' ? 'por año' : p.period === 'weekly' ? 'por semana' : 'por mes'}, próximo cobro ${shortDate(p.next_on)}. La ves y editás en Pagos recurrentes.`
     })
   }
 

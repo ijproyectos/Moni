@@ -113,6 +113,20 @@ describe('SubscriptionFormSheet', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('offers a weekly frequency: the price is per week and the weekday comes from the first charge date', async () => {
+    const { user } = renderSheet({ kind: 'custom', name: 'Pilates' })
+    await user.type(screen.getByLabelText('Monto en pesos'), '12000')
+    await user.click(screen.getByRole('button', { name: 'Semanal' }))
+    expect(screen.getByText('por semana')).toBeInTheDocument()
+    const date = screen.getByLabelText(/Próximo cobro/)
+    await user.clear(date)
+    await user.type(date, '2099-03-03') // a Tuesday
+    expect(screen.getByText('Todos los martes, desde esta fecha.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(create).toHaveBeenCalled())
+    expect(create.mock.calls[0]?.[0].input).toMatchObject({ period: 'weekly', nextChargeOn: '2099-03-03', amountCents: 12_000_00 })
+  })
+
   it('says everything is in ARS: no conversions and no taxes', () => {
     renderSheet({ kind: 'custom', name: 'Mi club' })
     expect(screen.getByText(/Moni no calcula impuestos/)).toBeInTheDocument()

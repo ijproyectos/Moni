@@ -26,6 +26,7 @@ import {
   antFixedExpenses,
   historyItems,
   monthlyAmountCents,
+  periodRhythm,
   type FixedExpense,
   type PendingBill,
 } from '../domain/fixedExpense'
@@ -435,8 +436,7 @@ function ExpenseRow({
   onOpen: () => void
 }) {
   const formatMoney = useFormatMoney()
-  const per =
-    e.period === 'yearly' ? 'por año' : e.period === 'bimonthly' ? 'cada dos meses' : 'por mes'
+  const per = periodRhythm(e.period)
   const when =
     e.status === 'active'
       ? `vence el ${formatDayMonth(e.nextDueOn)}`

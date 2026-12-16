@@ -96,11 +96,29 @@ describe('FixedExpenseFormSheet', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('offers the three frequencies', () => {
+  it('offers the four frequencies', () => {
     renderSheet({ kind: 'custom' })
-    for (const label of ['Mensual', 'Bimestral', 'Anual']) {
+    for (const label of ['Semanal', 'Mensual', 'Bimestral', 'Anual']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
     }
+  })
+
+  it('a weekly expense repeats on the weekday of its first due date and says so', async () => {
+    const { user } = renderSheet({ kind: 'custom' })
+    await user.type(screen.getByLabelText('Nombre del gasto'), 'Cuidadora')
+    await user.type(screen.getByLabelText('Importe estimado'), '15000')
+    expect(screen.queryByText(/Todos los .*, desde esta fecha/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Semanal' }))
+    const date = screen.getByLabelText(/Próximo vencimiento/)
+    await user.clear(date)
+    await user.type(date, '2027-01-11') // a Monday
+    expect(screen.getByText('Todos los lunes, desde esta fecha.')).toBeInTheDocument()
+    await user.clear(date)
+    await user.type(date, '2027-01-16') // a Saturday
+    expect(screen.getByText('Todos los sábados, desde esta fecha.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(create).toHaveBeenCalled())
+    expect(create.mock.calls[0]?.[0].input).toMatchObject({ period: 'weekly', nextDueOn: '2027-01-16', amountCents: 15_000_00 })
   })
 
   it('says the amount is an estimate that Moni never charges', () => {

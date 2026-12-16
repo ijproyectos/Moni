@@ -7,7 +7,7 @@ import { AmountDisplay } from '@/shared/ui/AmountDisplay'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { useInsights } from '../api/useInsights'
-import { formatUsdCents } from '@/features/subscriptions/domain/subscription'
+import { formatUsdCents, periodRhythm } from '@/features/subscriptions/domain/subscription'
 import type { Insight, InsightKind } from '../domain/insights'
 
 const LOOK: Record<InsightKind, { icon: LucideIcon; tile: string; kicker: string; label: string; to: string }> = {
@@ -58,7 +58,7 @@ function Body({ insight }: { insight: Insight }) {
             Pasó de{' '}
             {insight.usd ? formatUsdCents(insight.fromCents) : <AmountDisplay cents={insight.fromCents} />} a{' '}
             {insight.usd ? formatUsdCents(insight.toCents) : <AmountDisplay cents={insight.toCents} />}{' '}
-            {insight.period === 'yearly' ? 'por año' : 'por mes'}.
+            {periodRhythm(insight.period)}.
           </p>
         </>
       )

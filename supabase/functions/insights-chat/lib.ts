@@ -953,6 +953,18 @@ export function buildDues(items: DueItem[], today: string, days: number) {
   }
 }
 
+/** `first` and every 7 days after it up to `horizon` (inclusive). Both are valid ISO dates. */
+function weeklyDatesThrough(first: string, horizon: string): string[] {
+  const out: string[] = []
+  const [y, m, d] = first.split('-').map(Number) as [number, number, number]
+  for (let i = 0; i < 60; i++) {
+    const date = new Date(Date.UTC(y, m - 1, d + 7 * i)).toISOString().slice(0, 10)
+    if (date > horizon) break
+    out.push(date)
+  }
+  return out
+}
+
 export function toDueItems(input: {
   occurrences: unknown
   fixedExpenses: unknown
@@ -988,13 +1000,18 @@ export function toDueItems(input: {
     const r = asRecord(row)
     const due = String(r.next_due_on ?? '').slice(0, 10)
     if (!inWindow(due)) continue
-    items.push({ kind: 'fixed_expense', name: cleanText(r.name), due_on: due, amount: toNumber(r.amount) })
+    // A weekly expense falls due every 7 days: each date up to the horizon is listed.
+    for (const date of r.period === 'weekly' ? weeklyDatesThrough(due, input.horizon) : [due]) {
+      items.push({ kind: 'fixed_expense', name: cleanText(r.name), due_on: date, amount: toNumber(r.amount) })
+    }
   }
   for (const row of asArray(input.subscriptions)) {
     const r = asRecord(row)
     const due = String(r.next_charge_on ?? '').slice(0, 10)
     if (!inWindow(due)) continue
-    items.push({ kind: 'subscription', name: cleanText(r.name), due_on: due, amount: toNumber(r.amount) })
+    for (const date of r.period === 'weekly' ? weeklyDatesThrough(due, input.horizon) : [due]) {
+      items.push({ kind: 'subscription', name: cleanText(r.name), due_on: date, amount: toNumber(r.amount) })
+    }
   }
   for (const row of asArray(input.installments)) {
     const r = asRecord(row)
@@ -1098,13 +1115,13 @@ export function summarizeSubscriptions(rows: unknown) {
     const r = asRecord(row)
     const amount = toNumber(r.amount)
     const active = r.status === 'active'
-    if (active) monthly += r.period === 'yearly' ? amount / 12 : amount
+    if (active) monthly += r.period === 'yearly' ? amount / 12 : r.period === 'weekly' ? (amount * 52) / 12 : amount
     return {
       name: cleanText(r.name),
       ...(cleanText(r.plan) !== '' ? { plan: cleanText(r.plan) } : {}),
       amount: money(amount),
       ...(r.currency === 'USD' ? { currency: 'USD', usd_amount: money(toNumber(r.usd_amount)) } : {}),
-      period: r.period === 'yearly' ? 'yearly' : 'monthly',
+      period: r.period === 'yearly' ? 'yearly' : r.period === 'weekly' ? 'weekly' : 'monthly',
       next_charge_on: String(r.next_charge_on ?? '').slice(0, 10),
       status: active ? 'active' : 'paused',
     }

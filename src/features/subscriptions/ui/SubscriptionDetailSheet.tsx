@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatCompactDate } from '@/shared/lib/dates'
+import { weeklyRhythmText } from '@/shared/lib/recurrence'
 import { toUserMessage } from '@/shared/lib/errors'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { Button } from '@/shared/ui/Button'
@@ -14,6 +15,7 @@ import {
   isUsdSubscription,
   type Subscription,
   type SubscriptionCharge,
+  periodRhythm,
 } from '../domain/subscription'
 import { ChargeRow } from './ChargeRow'
 import { IncreaseNoticePanel } from './IncreaseNoticePanel'
@@ -79,7 +81,7 @@ export function SubscriptionDetailSheet({
               </span>
             )}
             <span className="block text-[15px] leading-5 text-text-muted">
-              {s.period === 'yearly' ? 'por año' : 'por mes'}
+              {periodRhythm(s.period)}
               {s.plan ? ` · ${s.plan}` : ''} · {s.accountName}
             </span>
           </span>
@@ -91,6 +93,11 @@ export function SubscriptionDetailSheet({
           <p className="text-[16px] leading-6">
             Próximo cobro:{' '}
             <strong className="font-extrabold">{formatCompactDate(s.nextChargeOn)}</strong>
+            {s.period === 'weekly' && (
+              <span className="block text-[15px] leading-5 text-text-muted">
+                {weeklyRhythmText(s.nextChargeOn)}
+              </span>
+            )}
           </p>
         )}
         {s.status === 'paused' && (

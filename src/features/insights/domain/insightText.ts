@@ -1,4 +1,4 @@
-import { formatUsdCents } from '@/features/subscriptions/domain/subscription'
+import { formatUsdCents, periodRhythm } from '@/features/subscriptions/domain/subscription'
 import { formatArs } from '@/shared/lib/money'
 import type { Insight } from './insights'
 
@@ -17,7 +17,7 @@ export function insightText(insight: Insight): { title: string; subtitle: string
       return {
         title: `${insight.name} subió ${insight.percent}%`,
         subtitle: `Pasó de ${money(insight.fromCents)} a ${money(insight.toCents)} ${
-          insight.period === 'yearly' ? 'por año' : 'por mes'
+          periodRhythm(insight.period)
         }.`,
       }
     }

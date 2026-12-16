@@ -86,6 +86,7 @@ export function referencePrice(
   plan: string,
   period: SubscriptionPeriod,
 ): PriceHint | undefined {
+  if (period === 'weekly') return undefined
   const entry = REFERENCE_PRICES.find((p) => p.serviceId === serviceId && p.plan === plan)
   const usd = period === 'monthly' ? entry?.monthlyUsd : entry?.yearlyUsd
   return entry && usd !== undefined

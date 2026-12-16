@@ -77,6 +77,8 @@ export function resolveReferencePrice(
   plan: string,
   period: SubscriptionPeriod,
 ): ResolvedPrice | undefined {
+  // Reference prices exist for monthly and yearly billing only: a weekly price is never derived from them.
+  if (period === 'weekly') return undefined
   const wanted = plan.trim()
   const row = rows?.find((r) => r.serviceId === serviceId && (r.plan ?? '') === wanted)
   if (row) {

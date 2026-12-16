@@ -494,7 +494,7 @@ export interface SubscriptionRow {
   id: string
   status: 'active' | 'paused' | 'cancelled'
   name: string
-  period: 'monthly' | 'yearly'
+  period: 'weekly' | 'monthly' | 'yearly'
 }
 
 export interface SubscriptionChargeRow {
@@ -514,12 +514,17 @@ export interface SubscriptionIncrease {
   percent: number
   fromPesos: Pesos
   toPesos: Pesos
-  period: 'monthly' | 'yearly'
-  /** `toPesos - fromPesos`, converted to a monthly figure when the subscription is yearly. */
+  period: 'weekly' | 'monthly' | 'yearly'
+  /** `toPesos - fromPesos`, converted to a monthly figure: weekly x 52 / 12, yearly / 12. */
   monthlyExtraCostPesos: Pesos
   /** Present only when the increase was measured in dollars (the service raised its USD price). */
   fromUsd?: number
   toUsd?: number
+}
+
+/** An extra cost per charge, as a monthly figure: weekly x 52 / 12, yearly / 12, monthly as is. */
+function monthlyExtra(period: SubscriptionRow['period'], extra: Pesos): Pesos {
+  return period === 'yearly' ? round2(extra / 12) : period === 'weekly' ? round2((extra * 52) / 12) : extra
 }
 
 /** Ported from `insights.ts`'s `subscriptionInsights`: active subscriptions whose last posted charge costs
@@ -552,7 +557,7 @@ export function detectSubscriptionIncreases(
         fromPesos: round2(before.amount),
         toPesos: round2(last.amount),
         period: sub.period,
-        monthlyExtraCostPesos: sub.period === 'yearly' ? round2(extraPesos / 12) : extraPesos,
+        monthlyExtraCostPesos: monthlyExtra(sub.period, extraPesos),
         fromUsd: round2(beforeUsd),
         toUsd: round2(lastUsd),
       })
@@ -567,7 +572,7 @@ export function detectSubscriptionIncreases(
       fromPesos: round2(before.amount),
       toPesos: round2(last.amount),
       period: sub.period,
-      monthlyExtraCostPesos: sub.period === 'yearly' ? round2(extra / 12) : extra,
+      monthlyExtraCostPesos: monthlyExtra(sub.period, extra),
     })
   }
   return out.sort((a, b) => b.percent - a.percent)

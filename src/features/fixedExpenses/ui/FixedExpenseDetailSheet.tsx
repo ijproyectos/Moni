@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatCompactDate } from '@/shared/lib/dates'
+import { weeklyRhythmText } from '@/shared/lib/recurrence'
 import { toUserMessage } from '@/shared/lib/errors'
 import { useFormatMoney } from '@/shared/ui/useFormatMoney'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
@@ -11,6 +12,7 @@ import { useSetFixedExpenseStatus, useVoidPayment } from '../api/useFixedExpense
 import {
   historyItems,
   PERIOD_LABELS,
+  periodRhythm,
   type FixedExpense,
   type FixedExpenseOverview,
   type Payment,
@@ -24,7 +26,6 @@ const STATUS_LABEL = {
   paused: 'Pausado',
   removed: 'Seguimiento eliminado',
 } as const
-const PER = { monthly: 'por mes', bimonthly: 'cada dos meses', yearly: 'por año' } as const
 
 /** Detail of one fixed expense: estimate, next due date, history with correct/undo, and pause / delete the follow-up. */
 export function FixedExpenseDetailSheet({
@@ -82,7 +83,7 @@ export function FixedExpenseDetailSheet({
               ≈ {formatMoney(expense.amountCents)}
             </span>
             <span className="block text-[15px] leading-5 text-text-muted">
-              estimado {PER[expense.period]} · {PERIOD_LABELS[expense.period]} ·{' '}
+              estimado {periodRhythm(expense.period)} · {PERIOD_LABELS[expense.period]} ·{' '}
               {expense.accountName}
             </span>
           </span>
@@ -92,6 +93,11 @@ export function FixedExpenseDetailSheet({
           <p className="text-[16px] leading-6">
             Próximo vencimiento:{' '}
             <strong className="font-extrabold">{formatCompactDate(expense.nextDueOn)}</strong>
+            {expense.period === 'weekly' && (
+              <span className="block text-[15px] leading-5 text-text-muted">
+                {weeklyRhythmText(expense.nextDueOn)}
+              </span>
+            )}
           </p>
         )}
         {expense.status === 'paused' && (
