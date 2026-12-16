@@ -40,23 +40,31 @@ function makeDeps(overrides: Partial<PushUserDeps> = {}) {
 describe('push content builders', () => {
   it('one WhatsApp expense shows amount, category and note', () => {
     const c = buildMovementsPush([{ kind: 'expense', amountText: '$2.500', categoryName: 'Comida', note: 'almuerzo' }])
-    expect(c).toMatchObject({ title: 'Moni', body: 'Cargué $2.500 en Comida (almuerzo)', genericBody: 'Cargué un gasto nuevo', url: '/actividad' })
+    expect(c).toMatchObject({
+      title: 'Gasto anotado',
+      body: 'Anoté $2.500 en Comida (almuerzo). Si me equivoqué, lo deshacés desde WhatsApp.',
+      genericBody: 'Anoté un gasto nuevo',
+      url: '/actividad',
+    })
   })
   it('one income, without note', () => {
     const c = buildMovementsPush([{ kind: 'income', amountText: '$100', categoryName: 'Sueldo', note: null }])
-    expect(c.body).toBe('Cargué un ingreso de $100')
-    expect(c.genericBody).toBe('Cargué un ingreso nuevo')
+    expect(c.title).toBe('Ingreso anotado')
+    expect(c.body).toBe('Anoté un ingreso de $100. Si me equivoqué, lo deshacés desde WhatsApp.')
+    expect(c.genericBody).toBe('Anoté un ingreso nuevo')
   })
   it('several movements collapse into one summary with no amounts', () => {
     const item = { kind: 'expense' as const, amountText: '$1', categoryName: 'X', note: null }
     const c = buildMovementsPush([item, item, item])
-    expect(c.body).toBe('Cargué 3 movimientos')
-    expect(c.genericBody).toBe('Cargué 3 movimientos')
+    expect(c.title).toBe('Movimientos anotados')
+    expect(c.body).toBe('Anoté 3 movimientos. Los ves en Actividad.')
+    expect(c.genericBody).toBe('Anoté 3 movimientos. Los ves en Actividad.')
   })
   it('Apple Pay body and generic text', () => {
     expect(buildApplePayPush('$1.200', 'Carrefour')).toMatchObject({
-      body: 'Apple Pay: $1.200 en Carrefour',
-      genericBody: 'Cargué un gasto nuevo',
+      title: 'Apple Pay',
+      body: 'Anoté $1.200 en Carrefour.',
+      genericBody: 'Anoté un gasto nuevo',
       url: '/actividad',
     })
   })

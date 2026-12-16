@@ -15,7 +15,12 @@ import {
 } from '../push-send/lib.ts'
 
 export const EXPENSE_PUSH_KIND = 'expense_logged'
-export const EXPENSE_PUSH_TITLE = 'Moni'
+export const EXPENSE_PUSH_TITLE = 'Moni 🐱'
+/** Short titles with a voice of their own, like a person writing to you (not the app name). */
+const TITLE_EXPENSE = 'Gasto anotado'
+const TITLE_INCOME = 'Ingreso anotado'
+const TITLE_MANY = 'Movimientos anotados'
+const TITLE_APPLE_PAY = 'Apple Pay'
 export const EXPENSE_PUSH_URL = '/actividad'
 /** Upper bound for the whole notification; the movement is already saved, so we never wait longer than this. */
 export const EXPENSE_PUSH_TIMEOUT_MS = 5000
@@ -71,31 +76,31 @@ function clip(text: string, max: number): string {
 export function buildMovementsPush(items: readonly PushedMovement[]): ExpensePushContent {
   const first = items[0]
   if (!first) {
-    return { title: EXPENSE_PUSH_TITLE, body: 'Cargué un gasto nuevo', genericBody: 'Cargué un gasto nuevo', url: EXPENSE_PUSH_URL }
+    return { title: EXPENSE_PUSH_TITLE, body: 'Anoté un gasto nuevo', genericBody: 'Anoté un gasto nuevo', url: EXPENSE_PUSH_URL }
   }
   if (items.length > 1) {
-    const text = `Cargué ${items.length} movimientos`
-    return { title: EXPENSE_PUSH_TITLE, body: text, genericBody: text, url: EXPENSE_PUSH_URL }
+    const text = `Anoté ${items.length} movimientos. Los ves en Actividad.`
+    return { title: TITLE_MANY, body: text, genericBody: text, url: EXPENSE_PUSH_URL }
   }
   const note = first.note ? ` (${first.note})` : ''
   const body =
     first.kind === 'expense'
-      ? `Cargué ${first.amountText} en ${first.categoryName}${note}`
-      : `Cargué un ingreso de ${first.amountText}${note}`
+      ? `Anoté ${first.amountText} en ${first.categoryName}${note}. Si me equivoqué, lo deshacés desde WhatsApp.`
+      : `Anoté un ingreso de ${first.amountText}${note}. Si me equivoqué, lo deshacés desde WhatsApp.`
   return {
-    title: EXPENSE_PUSH_TITLE,
+    title: first.kind === 'expense' ? TITLE_EXPENSE : TITLE_INCOME,
     body,
-    genericBody: first.kind === 'expense' ? 'Cargué un gasto nuevo' : 'Cargué un ingreso nuevo',
+    genericBody: first.kind === 'expense' ? 'Anoté un gasto nuevo' : 'Anoté un ingreso nuevo',
     url: EXPENSE_PUSH_URL,
   }
 }
 
-/** Apple Pay: "Apple Pay: $1.200 en Supermercado". */
+/** Apple Pay: title "Apple Pay", body "Anoté $1.200 en Supermercado.". */
 export function buildApplePayPush(amountText: string, merchant: string): ExpensePushContent {
   return {
-    title: EXPENSE_PUSH_TITLE,
-    body: `Apple Pay: ${amountText} en ${merchant}`,
-    genericBody: 'Cargué un gasto nuevo',
+    title: TITLE_APPLE_PAY,
+    body: `Anoté ${amountText} en ${merchant}.`,
+    genericBody: 'Anoté un gasto nuevo',
     url: EXPENSE_PUSH_URL,
   }
 }

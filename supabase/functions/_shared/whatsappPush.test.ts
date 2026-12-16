@@ -100,8 +100,8 @@ describe('WhatsApp core: web push', () => {
     await send(env, 'almuerzo 2500')
     expect(calls.pushes).toHaveLength(1)
     expect(calls.pushes[0].userId).toBe('u1')
-    expect(calls.pushes[0].content.body).toBe('Cargué $2.500 en Comida (almuerzo)')
-    expect(calls.pushes[0].content.genericBody).toBe('Cargué un gasto nuevo')
+    expect(calls.pushes[0].content.body).toBe('Anoté $2.500 en Comida (almuerzo). Si me equivoqué, lo deshacés desde WhatsApp.')
+    expect(calls.pushes[0].content.genericBody).toBe('Anoté un gasto nuevo')
     expect(calls.sent[0]).toContain('Cargué $2.500 en Comida')
   })
 
@@ -111,7 +111,7 @@ describe('WhatsApp core: web push', () => {
     await send(env, 'a 100, b 200, c 300')
     expect(calls.tx).toBe(3)
     expect(calls.pushes).toHaveLength(1)
-    expect(calls.pushes[0].content.body).toBe('Cargué 3 movimientos')
+    expect(calls.pushes[0].content.body).toBe('Anoté 3 movimientos. Los ves en Actividad.')
   })
 
   it('does not notify when nothing was recorded', async () => {
