@@ -76,7 +76,7 @@ export function FixedExpenseDetailSheet({
     <BottomSheet title={expense.name} subtitle={STATUS_LABEL[expense.status]} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
-          <KindTile kindId={expense.kindId} size="lg" />
+          <KindTile kindId={expense.kindId} name={expense.name} size="lg" />
           <span className="min-w-0 flex-1">
             <span className="block font-display text-[26px] font-extrabold leading-8">
               ≈ {formatMoney(expense.amountCents)}

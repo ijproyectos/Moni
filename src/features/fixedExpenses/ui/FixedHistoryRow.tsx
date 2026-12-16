@@ -35,7 +35,7 @@ export function PaymentRow({
       : 'Pagado'
   const body = (
     <>
-      <KindTile kindId={expense.kindId} size="sm" />
+      <KindTile kindId={expense.kindId} name={expense.name} size="sm" />
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-[17px] font-extrabold">{expense.name}</span>
         <span className="block text-[14px] leading-5 text-text-muted">
@@ -125,7 +125,7 @@ export function SkippedRow({
 }) {
   const body = (
     <>
-      <KindTile kindId={expense.kindId} size="sm" className="opacity-60" />
+      <KindTile kindId={expense.kindId} name={expense.name} size="sm" className="opacity-60" />
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-[17px] font-extrabold">{expense.name}</span>
         <span className="block text-[14px] leading-5 text-text-muted">

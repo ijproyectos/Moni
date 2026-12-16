@@ -12,6 +12,9 @@ const state = vi.hoisted(() => ({
 vi.mock('../api/useAnts', () => ({
   useAnts: (month: string) => state.byMonth[month] ?? { isLoading: true },
 }))
+vi.mock('../api/useAntOccurrences', () => ({
+  useAntOccurrences: () => [{ id: 't1', date: '2026-10-05', amountCents: 300_000, note: 'Cafe' }],
+}))
 vi.mock('../api/useAntWeekdays', () => ({ useAntWeekdays: () => state.weekdays }))
 
 function ants(total: number, withGroup = true): AntExpenses {
@@ -91,6 +94,19 @@ describe('AntsPage', () => {
     expect(screen.getByRole('img', { name: /J 4, V 5/ })).toBeInTheDocument()
     // 10 purchases in 28 days = 2.5 -> 3 per week, cut to 2: saves 1/3 of the yearly projection
     expect(screen.getByRole('region', { name: 'Consejo' })).toHaveTextContent('de 3 a 2 veces por semana')
+    vi.useRealTimers()
+  })
+
+  it('opens the detail of a type from its row', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-10-28T15:00:00Z'))
+    state.byMonth['2026-10-01'] = { data: ants(900_000) }
+    renderPage()
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(screen.getByRole('button', { name: 'Ver detalle de Cafe' }))
+    expect(screen.getByRole('dialog', { name: 'Cafe' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Cuándo' })).toHaveTextContent('5 oct')
     vi.useRealTimers()
   })
 

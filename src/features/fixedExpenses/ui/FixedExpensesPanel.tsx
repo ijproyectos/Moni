@@ -8,6 +8,8 @@ import type { Category } from '@/features/categories/domain/category'
 import { useAnts } from '@/features/insights/api/useAnts'
 import { AntBadge } from '@/features/insights/ui/AntBadge'
 import { formatCompactDate, formatDayMonth } from '@/shared/lib/dates'
+import { matchMerchantBrand } from '@/shared/lib/merchantBrands'
+import { MovementAvatar } from '@/shared/ui/MovementAvatar'
 import { useFormatMoney } from '@/shared/ui/useFormatMoney'
 import { AmountDisplay } from '@/shared/ui/AmountDisplay'
 import { Button } from '@/shared/ui/Button'
@@ -396,18 +398,25 @@ export function FixedExpensesPanel({
   )
 }
 
-function KindCircle({ kindId, muted }: { kindId: string; muted?: boolean }) {
+function KindCircle({ kindId, name, muted }: { kindId: string; name?: string; muted?: boolean }) {
   const Icon = findKind(kindId)?.icon ?? Repeat
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'flex size-[38px] shrink-0 items-center justify-center rounded-full bg-sand text-ink',
-        muted && 'opacity-60',
-      )}
-    >
-      <Icon className="size-[17px]" strokeWidth={1.9} />
-    </span>
+    <MovementAvatar
+      brand={matchMerchantBrand(name)}
+      fromMp={false}
+      className={cn('size-[38px] rounded-full', muted && 'opacity-60')}
+      fallback={
+        <span
+          aria-hidden="true"
+          className={cn(
+            'flex size-[38px] shrink-0 items-center justify-center rounded-full bg-sand text-ink',
+            muted && 'opacity-60',
+          )}
+        >
+          <Icon className="size-[17px]" strokeWidth={1.9} />
+        </span>
+      }
+    />
   )
 }
 
@@ -442,7 +451,7 @@ function ExpenseRow({
         aria-label={`${e.name}, ${when}${category ? `, ${category.name}` : ''}${isAnt ? ', gasto hormiga' : ''}`}
         className={cn('grid w-full grid-cols-[38px_1fr_auto] items-center gap-3 py-2 text-left', FOCUS_RING)}
       >
-        <KindCircle kindId={e.kindId} muted={muted} />
+        <KindCircle kindId={e.kindId} name={e.name} muted={muted} />
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
             <span className="truncate text-[15px] font-medium">{e.name}</span>
@@ -502,7 +511,7 @@ function DebitRow({
         aria-label={`${expense.name}, ${status}${category ? `, ${category.name}` : ''}${isAnt ? ', gasto hormiga' : ''}`}
         className={cn('grid w-full grid-cols-[38px_1fr_auto] items-center gap-3 py-2 text-left', FOCUS_RING)}
       >
-        <KindCircle kindId={expense.kindId} />
+        <KindCircle kindId={expense.kindId} name={expense.name} />
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
             <span className="truncate text-[15px] font-medium">{expense.name}</span>

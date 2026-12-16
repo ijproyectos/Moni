@@ -7,6 +7,7 @@ import { AmountDisplay } from '@/shared/ui/AmountDisplay'
 import { Button } from '@/shared/ui/Button'
 import { getCategoryIcon, themedColor, tint } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
+import { FOCUS_RING } from '@/shared/ui/focusRing'
 import { EmptyState } from '@/shared/ui/EmptyState'
 import { Kicker } from '@/shared/ui/Kicker'
 import { MentaHeader } from '@/shared/ui/MentaHeader'
@@ -14,10 +15,12 @@ import { SegmentedControl } from '@/shared/ui/SegmentedControl'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { useFormatMoney } from '@/shared/ui/useFormatMoney'
 import { useAnts } from '../api/useAnts'
+import { useAntOccurrences } from '../api/useAntOccurrences'
 import { useAntWeekdays } from '../api/useAntWeekdays'
 import { antKey, monthChangePercent, type AntExpenses, type AntGroup } from '../domain/ants'
 import { antInsight } from '../domain/insights'
 import { WEEKDAY_INITIALS, antSavings, busiestWeekdays, weekdayHeadline } from '../domain/antsPatterns'
+import { AntDetailSheet } from './AntDetailSheet'
 
 type Period = 'current' | 'previous'
 
@@ -95,6 +98,8 @@ function AntsContent({
   const maxCount = Math.max(1, ...(weekdays ?? [0]))
   const observed = isCurrentMonth ? Number(todayIso().slice(8, 10)) : daysInMonth(month)
   const savings = antSavings(data.groups[0], observed)
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const openGroup = data.groups.find((g) => antKey(g) === openKey)
 
   return (
     <>
@@ -145,12 +150,22 @@ function AntsContent({
 
       <ul aria-label="Dónde se repiten" className="divide-y divide-line rounded-[26px] bg-card px-4 py-0.5">
         {data.groups.map((group) => (
-          <AntRow key={antKey(group)} group={group} />
+          <AntRow key={antKey(group)} group={group} onOpen={() => setOpenKey(antKey(group))} />
         ))}
       </ul>
       <p className="px-1 text-[12px] text-text-muted">
         Gastos de hasta {formatMoney(data.thresholdCents)} que aparecen 3 veces o más.
       </p>
+
+      {openGroup && (
+        <AntDetail
+          group={openGroup}
+          data={data}
+          month={month}
+          daysObserved={observed}
+          onClose={() => setOpenKey(null)}
+        />
+      )}
 
       {savings && (
         <section aria-label="Consejo" className="flex items-center gap-3 rounded-3xl bg-lilac-soft px-3.5 py-3">
@@ -168,24 +183,59 @@ function AntsContent({
   )
 }
 
-function AntRow({ group }: { group: AntGroup }) {
+function AntDetail({
+  group,
+  data,
+  month,
+  daysObserved,
+  onClose,
+}: {
+  group: AntGroup
+  data: AntExpenses
+  month: string
+  daysObserved: number
+  onClose: () => void
+}) {
+  const occurrences = useAntOccurrences(group, data, month)
+  return (
+    <AntDetailSheet
+      group={group}
+      occurrences={occurrences}
+      daysObserved={daysObserved}
+      periodLabel={monthNameOf(month)}
+      onClose={onClose}
+    />
+  )
+}
+
+function AntRow({ group, onOpen }: { group: AntGroup; onOpen: () => void }) {
   const Icon = getCategoryIcon(group.icon)
   return (
-    <li className="grid grid-cols-[40px_1fr_auto] items-center gap-3 py-[9px]">
-      <span
-        aria-hidden="true"
-        className="flex size-10 shrink-0 items-center justify-center rounded-full"
-        style={{ backgroundColor: tint(group.color), color: themedColor(group.color) }}
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Ver detalle de ${group.label}`}
+        className={cn(
+          'grid min-h-11 w-full grid-cols-[40px_1fr_auto] items-center gap-3 py-[9px] text-left',
+          FOCUS_RING,
+        )}
       >
-        <Icon className="size-[18px]" strokeWidth={2} />
-      </span>
-      <div className="min-w-0">
-        <div className="truncate text-[15px] font-semibold">{group.label}</div>
-        <div className="text-[12px] text-text-muted">
-          {group.count} {group.count === 1 ? 'vez' : 'veces'} este mes
-        </div>
-      </div>
-      <AmountDisplay cents={group.totalCents} className="whitespace-nowrap text-[15px] font-semibold" />
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full"
+          style={{ backgroundColor: tint(group.color), color: themedColor(group.color) }}
+        >
+          <Icon className="size-[18px]" strokeWidth={2} />
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-[15px] font-semibold">{group.label}</span>
+          <span className="block text-[12px] text-text-muted">
+            {group.count} {group.count === 1 ? 'vez' : 'veces'} este mes
+          </span>
+        </span>
+        <AmountDisplay cents={group.totalCents} className="whitespace-nowrap text-[15px] font-semibold" />
+      </button>
     </li>
   )
 }

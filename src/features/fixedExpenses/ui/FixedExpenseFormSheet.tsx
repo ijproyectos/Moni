@@ -130,7 +130,7 @@ export function FixedExpenseFormSheet({
     <BottomSheet title={editing ? 'Editar gasto fijo' : 'Nuevo gasto fijo'} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
-          <KindTile kindId={kindId} size="lg" />
+          <KindTile kindId={kindId} name={name} size="lg" />
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}

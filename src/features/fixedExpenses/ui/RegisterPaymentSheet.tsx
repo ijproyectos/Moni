@@ -157,7 +157,7 @@ export function RegisterPaymentSheet({
     <BottomSheet title="Registrar pago" subtitle={bill.expense.name} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-3">
-          <KindTile kindId={bill.expense.kindId} size="lg" />
+          <KindTile kindId={bill.expense.kindId} name={bill.expense.name} size="lg" />
           <p className="text-[18px] font-extrabold leading-6 text-ink">{paymentQuestion(bill)}</p>
         </div>
 
