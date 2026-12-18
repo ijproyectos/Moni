@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { maskAmounts } from './maskAmounts'
 import type { Highlight } from '../domain/todayHighlights'
@@ -46,16 +47,22 @@ describe('TodayHighlightsCard', () => {
     for (const key of ['a', 'b']) {
       expect(screen.getByRole('link', { name: new RegExp(`:\\s*${key}$`) })).toHaveAttribute('href', `/to/${key}`)
     }
-    expect(screen.queryByRole('link', { name: /más/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /más/ })).toBeNull()
   })
 
-  it('more than two: shows two lines and a +N link to the full list', () => {
+  it('more than two: shows two lines and "+N" expands the rest in place, each row going to its own record', async () => {
+    const user = userEvent.setup()
     show([h('a'), h('b'), h('c'), h('d'), h('e')])
-    expect(screen.queryByRole('link', { name: 'c' })).toBeNull()
-    expect(screen.getByRole('link', { name: 'Ver 3 avisos más' })).toHaveAttribute(
-      'href',
-      '/avisos',
-    )
+    expect(screen.queryByRole('link', { name: /:\s*c$/ })).toBeNull()
+    const toggle = screen.getByRole('button', { name: 'Ver 3 avisos más' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(toggle)
+    for (const key of ['a', 'b', 'c', 'd', 'e']) {
+      expect(screen.getByRole('link', { name: new RegExp(`:\\s*${key}$`) })).toHaveAttribute('href', `/to/${key}`)
+    }
+    expect(screen.queryByRole('link', { name: /avisos/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Ver menos avisos' }))
+    expect(screen.queryByRole('link', { name: /:\s*c$/ })).toBeNull()
   })
 
   it('masks amounts when they are hidden', () => {
@@ -94,7 +101,7 @@ describe('TodayHighlightsCard', () => {
   it('shows the header with the mascot and "+N" only when there are more rows than visible', () => {
     show([h('a'), h('b')])
     expect(screen.getByRole('heading', { name: 'Necesita tu atención' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /más/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /más/ })).toBeNull()
   })
 
   it('goes above the balance only when something is urgent, below otherwise', () => {

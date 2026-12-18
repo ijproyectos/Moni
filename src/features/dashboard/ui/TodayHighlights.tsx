@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import mascot from '@/assets/mascot/expresion_atento.svg'
 import { cn } from '@/shared/ui/cn'
@@ -8,9 +9,7 @@ import { useTodayHighlights } from '../api/useTodayHighlights'
 import { maskAmounts } from './maskAmounts'
 import { hasUrgentHighlight, highlightPriority, type Highlight } from '../domain/todayHighlights'
 
-/** The full list of notices, for when there are more than fit in the card. */
-const HIGHLIGHTS_LIST_PATH = '/avisos'
-/** Rows shown in the card: two lines at most, the rest is one tap away. */
+/** Rows shown while the card is collapsed: two lines at most; "+N" expands the rest in place. */
 const VISIBLE_ROWS = 2
 
 /** Where the card sits on Inicio: above the balance (something overdue or due today) or below the loading buttons. */
@@ -28,11 +27,12 @@ export function TodayHighlightsCard({
   placement?: HighlightsPlacement
 }) {
   const { hidden } = useHiddenAmounts()
+  const [expanded, setExpanded] = useState(false)
   if (highlights.length === 0) return null
   if (placement && placement !== (hasUrgentHighlight(highlights) ? 'top' : 'below')) return null
   const text = (s: string) => (hidden ? maskAmounts(s) : s)
-  const rows = highlights.slice(0, VISIBLE_ROWS)
-  const rest = highlights.length - rows.length
+  const rows = expanded ? highlights : highlights.slice(0, VISIBLE_ROWS)
+  const rest = highlights.length - Math.min(highlights.length, VISIBLE_ROWS)
   return (
     <section
       aria-labelledby="today-title"
@@ -44,16 +44,21 @@ export function TodayHighlightsCard({
           Necesita tu atención
         </h2>
         {rest > 0 && (
-          <Link
-            to={HIGHLIGHTS_LIST_PATH}
-            aria-label={rest === 1 ? 'Ver otro aviso más' : `Ver ${rest} avisos más`}
+          // Expands in place: every row below goes to its own record (the notices page is behind a feature flag).
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={
+              expanded ? 'Ver menos avisos' : rest === 1 ? 'Ver otro aviso más' : `Ver ${rest} avisos más`
+            }
+            onClick={() => setExpanded((open) => !open)}
             className={cn(
-              'shrink-0 rounded-full bg-mint px-2 py-0.5 text-[11px] font-extrabold text-[#F1EEDD]',
+              'min-h-8 shrink-0 rounded-full bg-mint px-2.5 py-0.5 text-[11px] font-extrabold text-[#F1EEDD]',
               FOCUS_RING,
             )}
           >
-            +{rest}
-          </Link>
+            {expanded ? 'Menos' : `+${rest}`}
+          </button>
         )}
       </div>
       <ul className="mt-1">
