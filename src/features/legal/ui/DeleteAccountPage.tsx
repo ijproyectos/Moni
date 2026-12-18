@@ -77,9 +77,10 @@ export function DeleteAccountPage() {
             conserva movimientos propios ligados a ellos).
           </li>
           <li>
-            Registro técnico de WhatsApp: los mensajes que le enviaste a Moni por WhatsApp (tu
-            número y el texto) se registran aparte de tu cuenta y no se borran automáticamente con
-            ella. Podés pedir que los eliminemos por correo, como se explica abajo.
+            Registro técnico de WhatsApp: si vinculaste tu número, los mensajes que le enviaste a
+            Moni (tu número y el texto) se eliminan junto con tu cuenta. Si escribiste desde un
+            número que nunca vinculaste, no podemos asociarlo a una cuenta: podés pedir que lo
+            eliminemos por correo, como se explica abajo.
           </li>
           <li>
             Proveedores externos (por ejemplo Google Play, RevenueCat, Mercado Pago, WhatsApp y los

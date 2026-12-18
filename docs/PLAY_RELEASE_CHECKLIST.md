@@ -23,10 +23,8 @@ Fecha: 18/12/2026. No hay GO hasta que **todos** los ítems de "Acciones del tit
 - [ ] El mail de contacto `hola@soymoniapp.com.ar` y la web `https://ij-moni.netlify.app` ya están fijos en el código
       (`src/features/support/domain/support.ts`; `VITE_SUPPORT_EMAIL` solo lo reemplaza). Falta confirmar que el buzón
       recibe mensajes y cargar el mismo mail en la ficha de Play.
-- [ ] Confirmar con `supabase functions list` y `supabase db` / `migration list` que en producción están aplicados:
-      migración `20261210000000_delete_account.sql` + función `delete-account` (el encabezado de la migración dice
-      "NO aplicada"), y la `20261126000000_revenuecat_plus_billing.sql` + función `revenuecat-webhook`. No se pudo
-      consultar producción desde acá. Aplicar solo con respaldo previo.
+- [x] Verificado en producción el 18/12/2026: migración `20261210000000` + función `delete-account`, y `20261126000000` aplicadas.
+- [x] 18/12/2026 (con respaldo): migración `20270109000000` (el borrado de cuenta elimina también los mensajes de WhatsApp del número vinculado) y despliegue de `revenuecat-webhook` (rechaza con 401 sin el header).
 
 ### b) RevenueCat
 Qué espera el código:
@@ -40,7 +38,7 @@ Qué espera el código:
 - Identidad: `appUserID` = id de usuario de Supabase (lo setea `configureRevenueCat`).
 - Webhook: RevenueCat > Integrations > Webhooks, URL
   `https://ovgzwbhfvyjwpqhyilpq.supabase.co/functions/v1/revenuecat-webhook`, con un valor en *Authorization header*;
-  ese mismo valor: `supabase secrets set REVENUECAT_WEBHOOK_AUTH_TOKEN=...`. Probar con "Send test webhook" (responde 200 y lo ignora).
+  el secreto `REVENUECAT_WEBHOOK_AUTH_TOKEN` ya está cargado en Supabase (18/12/2026); el valor exacto del header está en `~/Documents/Moni/backups/revenuecat-webhook-authorization.txt` (fuera del repo). Probar con "Send test webhook" (responde 200 y lo ignora).
 - RevenueCat también necesita la Service Account JSON de Google Play para validar compras.
 - Prueba sandbox: agregar el Gmail del tester en Play Console > Configuración > Pruebas de licencia; instalar el AAB
   desde pruebas internas con ese Gmail; abrir Plus en la app, comprar (cobra 0 en sandbox), verificar que se activa
@@ -88,7 +86,7 @@ versionCode mayor: subir la versión con `npm version patch|minor` (docs/RELEASI
 ## A revisar por el titular / abogado
 - Plazos de retención (copias de seguridad, obligaciones legales): no están definidos en el código; la página de
   eliminación lo dice como "a completar".
-- `whatsapp_inbound_messages` (número + texto) no se borra con la cuenta: decidir si se agrega al borrado o una retención.
+- Mensajes de WhatsApp de números que nunca se vincularon no se pueden asociar a una cuenta: solo se borran a pedido por correo.
 - Región de Supabase y transferencias internacionales (Anthropic, OpenAI, RevenueCat, Meta): no verificable desde el repo.
 - Transporte de WhatsApp definitivo (Meta directo vs Kapso) y que la política lo nombre bien.
 - Qué datos de dispositivo recopila el SDK de RevenueCat y qué envía el reconocimiento de voz del WebView.
