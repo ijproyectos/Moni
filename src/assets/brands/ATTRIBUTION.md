@@ -178,6 +178,25 @@ No se leyeron los términos de uso de los sitios (salvo lo indicado); hay que as
 | `fibertel.svg` | Fibertel | Commons: https://commons.wikimedia.org/wiki/File:Fibertel.svg (autor desconocido; fibertel.com.ar no respondió) | SVG 18 KB, limpiado. Apaisado |
 | `farmacity.png` | Farmacity | Commons: https://commons.wikimedia.org/wiki/File:Farmacity_logo.png (autor desconocido; el favicon del sitio mide 32 px) | PNG 91x104: recorte del escudo verde, sin el texto (el mismo escudo que sirve el sitio) |
 
+### Logos de Telecom, Flow y Naturgy (recuperados el 2026-12-16)
+
+Mismo criterio y misma decisión del dueño que arriba. Simple Icons 16.36.0 no tiene `naturgy`, `telecom` ni `flow`
+(HTTP 404 en `https://cdn.jsdelivr.net/npm/simple-icons@16.36.0/icons/<slug>.svg`), así que se usó el nivel 2 (sitio
+oficial) y, para Telecom, Commons. El kit de prensa de Telecom (https://institucional.telecom.com.ar/prensa/toolkit,
+que redirige a institucional.personal.com.ar) no ofrece descargas legibles sin JavaScript. Dominios: naturgy.com.ar
+por el certificado TLS (organización «Naturgy BAN SA»); personal.com.ar es el sitio de Telecom (certificado DV, sin
+organización; es el mismo origen que `personal.png`). No se dibujó ni recoloreó nada; los SVG se limpiaron con un
+parser XML (sin scripts, manejadores de eventos, `foreignObject` ni referencias externas) y el PNG perdió sus
+metadatos.
+
+| Archivo | Marca | Fuente | Formato y cambios |
+| --- | --- | --- | --- |
+| `telecom.svg` | Telecom (Telecom Argentina) | Commons: https://commons.wikimedia.org/wiki/File:Telecom_logo_2021.svg → https://upload.wikimedia.org/wikipedia/commons/3/31/Telecom_logo_2021.svg (autor indicado: Telecom Argentina; fuente indicada: https://institucional.telecom.com.ar/prensa/toolkit; licencia en Commons: dominio público `PD-textlogo`, subido el 2021-10-05) | SVG 4 KB, limpiado, sin otros cambios. Es el logotipo de texto, muy apaisado (5:1): a 32 px se ve chico |
+| `flow.svg` | Flow (Telecom) | https://www.personal.com.ar/flow → https://www.personal.com.ar/content/dam/teco-cms-ecosystem/assets/favicon-flow.svg (ícono que declara la página de Flow) | SVG 1,8 KB, limpiado, sin otros cambios (aro con el símbolo de play) |
+| `naturgy.png` | Naturgy (ex Gas Natural BAN) | https://www.naturgy.com.ar/ → https://www.naturgy.com.ar/img/logo-fab152.png (apple-touch-icon 152x152 del sitio) | PNG 152 px, sin modificar (solo metadatos quitados) |
+
+No se leyeron los términos de uso de naturgy.com.ar ni de personal.com.ar; hay que asumir «todos los derechos reservados».
+
 Sin archivo (siguen con el ícono de la categoría):
 
 - **Rapipago**: rapipago.com.ar no publica ningún logo accesible (el favicon da 404 y el HTML solo carga JavaScript); en Commons solo hay el de Rapiclub.

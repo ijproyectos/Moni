@@ -87,6 +87,7 @@ const MERCHANT_BRANDS = [
   { id: 'farmacity', label: 'Farmacity', logo: 'farmacity', aliases: ['farmacity'] },
   // Utilities
   { id: 'metrogas', label: 'Metrogas', logo: 'metrogas', aliases: ['metrogas'] },
+  { id: 'naturgy', label: 'Naturgy', logo: 'naturgy', aliases: ['naturgy', 'naturgy ban', 'gas natural ban'] },
   { id: 'edenor', label: 'Edenor', logo: 'edenor', aliases: ['edenor'] },
   { id: 'edesur', label: 'Edesur', logo: 'edesur', aliases: ['edesur'] },
   { id: 'aysa', label: 'AySA', logo: 'aysa', aliases: ['aysa'] },
@@ -98,6 +99,15 @@ const MERCHANT_BRANDS = [
     logo: 'personal',
     aliases: ['personal flow', 'telecom personal', 'personal telecom', 'personal internet', 'personal fibra', 'personal wifi'],
   },
+  // "Flow" alone is an everyday word, so only the multi-word forms count. It goes before Telecom ("Flow Telecom" is Flow).
+  {
+    id: 'flow',
+    label: 'Flow',
+    logo: 'flow',
+    aliases: ['flow telecom', 'telecom flow', 'cablevision flow', 'flow cablevision', 'flow tv', 'flow hogar', 'flow internet'],
+  },
+  // After Personal, so "Telecom Personal" stays Personal.
+  { id: 'telecom', label: 'Telecom', logo: 'telecom', aliases: ['telecom', 'telecom argentina'] },
   { id: 'claro', label: 'Claro', logo: 'claro', aliases: ['claro argentina', 'claro movil', 'claro internet', 'claro hogar', 'claro tv', 'claro fibra', 'claro wifi'] },
   { id: 'movistar', label: 'Movistar', logo: 'movistar', aliases: ['movistar'] },
   { id: 'fibertel', label: 'Fibertel', logo: 'fibertel', aliases: ['fibertel', 'cablevision fibertel', 'fibertel internet', 'fibertel wifi'] },
