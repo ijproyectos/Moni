@@ -4,6 +4,8 @@
 
 [build.environment]
   NODE_VERSION = "24"
+  # Public contact address (privacy, deletion page, suspended screen). The AAB build must set the same value.
+  VITE_SUPPORT_EMAIL = "hola@soymoniapp.com.ar"
 
 # Short address for the iOS Shortcut that imports Apple Pay payments (src/features/walletImport): the request is proxied
 # (status 200 = rewrite, same method, body and headers) to the wallet-ingest Edge Function. Must come BEFORE the /*

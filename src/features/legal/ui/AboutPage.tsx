@@ -9,9 +9,9 @@ export function AboutPage() {
     <LegalLayout title="Acerca de Moni">
       <LegalSection heading="Qué es Moni">
         <p>
-          Moni es una app para anotar tus gastos e ingresos del día a día, armar presupuestos y metas de ahorro, y
-          repartir cuentas con amigos, pareja o grupos. La idea es que lleves tus cuentas sin vueltas, sola o
-          acompañada.
+          Moni es una app para anotar tus gastos e ingresos del día a día, armar presupuestos y
+          metas de ahorro, y repartir cuentas con amigos, pareja o grupos. La idea es que lleves tus
+          cuentas sin vueltas, sola o acompañada.
         </p>
       </LegalSection>
 
@@ -24,6 +24,11 @@ export function AboutPage() {
         <p>
           <Link to="/legal/privacidad" className="font-bold text-ink underline">
             Política de privacidad
+          </Link>
+        </p>
+        <p>
+          <Link to="/legal/eliminar-cuenta" className="font-bold text-ink underline">
+            Eliminar tu cuenta y tus datos
           </Link>
         </p>
       </LegalSection>

@@ -7,10 +7,17 @@ export const TICKETS_PER_DAY = 5
 /** The text shown to a person whose account is suspended. */
 export const SUSPENDED_MESSAGE = 'Tu cuenta está suspendida. Escribinos a soporte.'
 
-/** Where a suspended person (who cannot use the in-app form) can write; empty when this build sets none. */
+/** Public contact address, used when a build does not override it with VITE_SUPPORT_EMAIL. */
+export const DEFAULT_SUPPORT_EMAIL = 'hola@soymoniapp.com.ar'
+
+/** The public web app (privacy, terms and account-deletion pages live under it). */
+export const APP_WEB_URL = 'https://ij-moni.netlify.app'
+
+/** Where a person (or a suspended one, who cannot use the in-app form) can write. An explicitly empty VITE_SUPPORT_EMAIL disables it. */
 export function getSupportEmail(): string {
   const value = import.meta.env.VITE_SUPPORT_EMAIL
-  return typeof value === 'string' ? value.trim() : ''
+  if (typeof value !== 'string') return DEFAULT_SUPPORT_EMAIL
+  return value.trim()
 }
 
 export interface TicketDraft {
@@ -56,7 +63,12 @@ export function ticketStatusLabel(ticket: Pick<Ticket, 'status' | 'reply'>): str
 
 /** The user-facing reason for a failed `create_support_ticket` call. */
 export function describeTicketError(error: unknown): string {
-  const message = error instanceof Error ? error.message : typeof error === 'object' && error !== null && 'message' in error ? String((error as { message: unknown }).message) : ''
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as { message: unknown }).message)
+        : ''
   if (message.includes('too_many_tickets'))
     return `Ya enviaste ${TICKETS_PER_DAY} consultas en las últimas 24 horas. Esperá a que te respondamos o probá mañana.`
   return 'No pudimos enviar tu consulta. Probá de nuevo.'

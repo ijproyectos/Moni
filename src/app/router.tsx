@@ -14,6 +14,7 @@ import {
 import { GroupNoticesPage } from '@/features/debts/ui/GroupNoticesPage'
 import { AboutPage } from '@/features/legal/ui/AboutPage'
 import { AssistantMemoriesPage } from '@/features/assistant/ui/AssistantMemoriesPage'
+import { DeleteAccountPage } from '@/features/legal/ui/DeleteAccountPage'
 import { PrivacyPage } from '@/features/legal/ui/PrivacyPage'
 import { TermsPage } from '@/features/legal/ui/TermsPage'
 import { AccountsPage } from '@/features/accounts/ui/AccountsPage'
@@ -173,6 +174,8 @@ export const router = createBrowserRouter([
   { path: '/legal/terminos', element: <TermsPage /> },
   { path: '/legal/privacidad', element: <PrivacyPage /> },
   { path: '/legal/acerca-de', element: <AboutPage /> },
+  // Public deletion-request URL for Google Play's Data safety form (how to delete the account, what is removed).
+  { path: '/legal/eliminar-cuenta', element: <DeleteAccountPage /> },
   {
     element: <RequireAuth />,
     children: [

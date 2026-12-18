@@ -23,3 +23,22 @@ describe('legal pages: subscriptions', () => {
     expect(screen.getByText(/hasta el fin del período que ya pagaste/)).toBeInTheDocument()
   })
 })
+
+describe('legal pages: disclosures', () => {
+  it('privacy carries the December 2026 update date', () => {
+    renderPage(<PrivacyPage />)
+    expect(screen.getByText('Última actualización: 18 de diciembre de 2026')).toBeInTheDocument()
+  })
+
+  it('terms carry the December 2026 update date', () => {
+    renderPage(<TermsPage />)
+    expect(screen.getByText('Última actualización: 18 de diciembre de 2026')).toBeInTheDocument()
+  })
+
+  it('privacy names the AI, voice and WhatsApp disclosures', () => {
+    renderPage(<PrivacyPage />)
+    expect(screen.getByRole('heading', { name: 'WhatsApp' })).toBeInTheDocument()
+    expect(screen.getByText(/Anthropic/)).toBeInTheDocument()
+    expect(screen.getByText(/OpenAI/)).toBeInTheDocument()
+  })
+})
