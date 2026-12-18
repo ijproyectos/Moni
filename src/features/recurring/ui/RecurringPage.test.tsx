@@ -17,6 +17,7 @@ vi.mock('@/features/fixedExpenses/ui/FixedExpensesPanel', () => ({
     </button>
   ),
 }))
+vi.mock('./GroupRecurringSection', () => ({ GroupRecurringSection: () => <section aria-label="De tus grupos" /> }))
 vi.mock('@/features/subscriptions/ui/NewSubscriptionFlow', () => ({
   NewSubscriptionFlow: () => <div role="dialog" aria-label="nueva suscripción" />,
 }))

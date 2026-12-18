@@ -413,8 +413,15 @@ export function useSetRecurringStatus(groupId: string | undefined) {
 export function useConfirmOccurrence(groupId: string | undefined) {
   const invalidate = useInvalidateRecurring(groupId)
   return useMutation({
-    mutationFn: ({ occurrenceId, amountCents }: { occurrenceId: string; amountCents: number | null }) =>
-      confirmRecurringOccurrence(occurrenceId, amountCents),
+    mutationFn: ({
+      occurrenceId,
+      amountCents,
+      payerAccountId = null,
+    }: {
+      occurrenceId: string
+      amountCents: number | null
+      payerAccountId?: string | null
+    }) => confirmRecurringOccurrence(occurrenceId, amountCents, payerAccountId),
     onSuccess: invalidate,
   })
 }

@@ -5,6 +5,7 @@ import { NewFixedExpenseFlow } from '@/features/fixedExpenses/ui/NewFixedExpense
 import { FixedExpensesPanel } from '@/features/fixedExpenses/ui/FixedExpensesPanel'
 import { NewSubscriptionFlow } from '@/features/subscriptions/ui/NewSubscriptionFlow'
 import { SubscriptionsPanel } from '@/features/subscriptions/ui/SubscriptionsPanel'
+import { GroupRecurringSection } from './GroupRecurringSection'
 import { MentaHeader } from '@/shared/ui/MentaHeader'
 import { MENTA_CIRCLE } from '@/shared/ui/mentaStyles'
 import { SegmentedControl } from '@/shared/ui/SegmentedControl'
@@ -61,6 +62,8 @@ export function RecurringPage() {
       ) : (
         <FixedExpensesPanel onAdd={() => setSheet('fixed')} onCount={setFixedSummary} />
       )}
+
+      <GroupRecurringSection />
 
       {sheet === 'sub' && <NewSubscriptionFlow onClose={() => setSheet(null)} />}
       {sheet === 'fixed' && <NewFixedExpenseFlow onClose={() => setSheet(null)} />}

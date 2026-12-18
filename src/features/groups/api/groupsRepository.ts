@@ -590,12 +590,17 @@ export async function setGroupRecurringStatus(id: string, status: RecurringStatu
   if (error) throw error
 }
 
-/** The one-tap confirmation: registers the shared expense (the existing logic) with this period's amount. Safe to repeat. */
-export async function confirmRecurringOccurrence(occurrenceId: string, amountCents: number | null): Promise<string> {
+/** The one-tap confirmation: registers the shared expense (the existing logic) with this period's amount. Safe to repeat.
+ * With `payerAccountId` (only the payer may) the payment also leaves that account. */
+export async function confirmRecurringOccurrence(
+  occurrenceId: string,
+  amountCents: number | null,
+  payerAccountId: string | null = null,
+): Promise<string> {
   const { data, error } = await getSupabase().rpc('confirm_group_recurring_occurrence', {
     p_occurrence: occurrenceId,
     p_amount: amountCents === null ? null : toNumeric(amountCents),
-    p_payer_account_id: null,
+    p_payer_account_id: payerAccountId,
   })
   if (error) throw error
   return data
