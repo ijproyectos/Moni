@@ -1,25 +1,66 @@
+import { Capacitor } from '@capacitor/core'
 import type { QueryClient } from '@tanstack/react-query'
 import { clearAllDrafts } from '@/features/onboarding/domain/localPreferences'
 import { clearPersistedCache } from '@/shared/lib/persistedCache'
 import { getSupabase } from '@/shared/lib/supabase'
+import {
+  NATIVE_OAUTH_REDIRECT,
+  capacitorOAuthDeps,
+  completeNativeLaunchSignIn,
+  runNativeOAuth,
+  type NativeOAuthDeps,
+} from './nativeOAuth'
 
 export const AUTH_CALLBACK_PATH = '/auth/callback'
 
-export async function signInWithGoogle(): Promise<void> {
-  const { error } = await getSupabase().auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: `${window.location.origin}${AUTH_CALLBACK_PATH}` },
+/**
+ * `redirecting`: the web page is navigating to the provider and the session arrives at /auth/callback.
+ * `completed`: native sign-in finished in-app. `cancelled`: the person closed the browser; nothing to report.
+ */
+export type SignInOutcome = 'redirecting' | 'completed' | 'cancelled'
+
+async function signInWithProvider(provider: 'google' | 'apple'): Promise<SignInOutcome> {
+  const { auth } = getSupabase()
+  if (!Capacitor.isNativePlatform()) {
+    const { error } = await auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: `${window.location.origin}${AUTH_CALLBACK_PATH}` },
+    })
+    if (error) throw error
+    return 'redirecting'
+  }
+
+  // Inside the app the origin is https://localhost and Google blocks embedded WebViews: use the system browser + deep link.
+  const { data, error } = await auth.signInWithOAuth({
+    provider,
+    options: { redirectTo: NATIVE_OAUTH_REDIRECT, skipBrowserRedirect: true },
   })
   if (error) throw error
+  if (!data.url) throw new Error('The auth server returned no sign-in URL')
+  const outcome = await runNativeOAuth(data.url, nativeDeps())
+  return outcome === 'signed-in' ? 'completed' : 'cancelled'
+}
+
+function nativeDeps(): NativeOAuthDeps {
+  return {
+    ...capacitorOAuthDeps,
+    exchangeCode: (code) => getSupabase().auth.exchangeCodeForSession(code),
+  }
+}
+
+/** Native cold start: finishes a sign-in whose deep link relaunched the app. No-op on web. */
+export async function resumeNativeSignIn(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return
+  await completeNativeLaunchSignIn(nativeDeps())
+}
+
+export function signInWithGoogle(): Promise<SignInOutcome> {
+  return signInWithProvider('google')
 }
 
 /** Apple exige este login si la app ya ofrece otro proveedor externo (Google) y se sube a la App Store. */
-export async function signInWithApple(): Promise<void> {
-  const { error } = await getSupabase().auth.signInWithOAuth({
-    provider: 'apple',
-    options: { redirectTo: `${window.location.origin}${AUTH_CALLBACK_PATH}` },
-  })
-  if (error) throw error
+export function signInWithApple(): Promise<SignInOutcome> {
+  return signInWithProvider('apple')
 }
 
 /** Signs out and wipes everything cached for the account so the next one starts clean. */

@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RouterProvider } from 'react-router'
+import { resumeNativeSignIn } from '@/features/auth/api/authActions'
 import { AuthProvider } from '@/features/auth/api/AuthProvider'
 import { UserDataGuard } from '@/features/auth/api/UserDataGuard'
 import { syncInitialOnlineState } from '@/shared/lib/offline'
@@ -18,6 +19,11 @@ export function App() {
     syncInitialOnlineState()
     return createAppQueryClient()
   })
+
+  // Cold start from the OAuth deep link (native only; no-op on web).
+  useEffect(() => {
+    void resumeNativeSignIn()
+  }, [])
 
   return (
     <QueryClientProvider client={queryClient}>

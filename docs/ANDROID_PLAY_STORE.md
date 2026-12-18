@@ -75,3 +75,43 @@ ver `.env.example`), no en `build.gradle`.
 3. Agregá testers (lista de emails o un grupo de Google Groups) en la pestaña **Testers** de ese canal.
 4. Guardá y publicá el release de pruebas internas — Google no revisa manualmente este canal, suele
    estar disponible en minutos.
+
+## 6. Login nativo (Google / Apple)
+
+Dentro de la app el origen del WebView es `https://localhost` y Google bloquea OAuth en WebViews embebidos.
+Por eso, en Android/iOS el login abre el navegador del sistema (Custom Tabs) y vuelve a la app por un
+deep link con esquema propio. En web no cambia nada (sigue `window.location.origin/auth/callback`).
+
+- Esquema: `moni://auth/callback` (constante `NATIVE_OAUTH_REDIRECT` en `src/features/auth/api/nativeOAuth.ts`;
+  intent-filter en `AndroidManifest.xml`, sin `autoVerify` porque es un esquema propio).
+- Flujo PKCE (el cliente de Supabase ya usa `flowType: 'pkce'`): la app recibe `?code=...` y llama a
+  `exchangeCodeForSession`. Solo se acepta exactamente `moni://auth/callback`; cualquier otro esquema, host o
+  path se ignora. Cerrar el navegador sin terminar el login no muestra error.
+- Arranque en frío (Android mató la app mientras estabas en el navegador): se resuelve con `App.getLaunchUrl`.
+
+Pasos manuales fuera del repo (los hacés vos):
+1. Supabase → Authentication → URL Configuration → **Redirect URLs**: agregar `moni://auth/callback`
+   (sin esto Supabase ignora el `redirectTo` y vuelve al Site URL).
+2. El cliente OAuth de Google queda como está hoy (Authorized redirect URI = la callback de Supabase,
+   `https://<proyecto>.supabase.co/auth/v1/callback`); no hay que agregar el esquema `moni` en Google.
+3. Probar en un dispositivo: el round trip real (botón → Custom Tab → Google → vuelve a la app con sesión).
+   Para simular solo el deep link (la app tiene que estar abierta o instalada):
+   `adb shell am start -W -a android.intent.action.VIEW -d "moni://auth/callback?code=test" moni.app`
+   (con un `code` falso el intercambio falla, que es lo esperado; sirve para ver que la app se abre/vuelve).
+4. Después de `npm install` / cambios de plugins: `npm run build && npx cap sync android`.
+
+iOS: el proyecto `ios/` todavía no existe en el repo. Cuando se agregue, registrar el URL scheme `moni`
+en `Info.plist` (`CFBundleURLTypes`) para que el mismo flujo funcione.
+
+## 7. Permisos y backup
+
+- `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS`: el dictado por voz usa `getUserMedia({ audio })`. El
+  `BridgeWebChromeClient` de Capacitor pide ambos permisos en runtime cuando el WebView los solicita.
+- `CAMERA` **no** se declara: el input `capture="environment"` lanza `MediaStore.ACTION_IMAGE_CAPTURE`, que no
+  requiere permiso, y Capacitor solo pide `CAMERA` si el manifest lo declara. Si algún día se declara, hay que
+  pedirlo en runtime. Micrófono y cámara van como `uses-feature required="false"`.
+- `POST_NOTIFICATIONS`: **decisión pendiente**. Push en Android queda fuera de este primer release.
+- Backup: `allowBackup="false"` y además `dataExtractionRules` (API 31+) / `fullBackupContent` (<= 30) que
+  excluyen todo. El almacenamiento del WebView guarda la sesión de Supabase y cachés offline (la data real
+  vive en el servidor), así que restaurarlo en otro dispositivo solo resucitaría un login viejo. Enumerar rutas
+  (`app_webview/`, etc.) es frágil entre versiones de WebView, por eso se excluye todo.

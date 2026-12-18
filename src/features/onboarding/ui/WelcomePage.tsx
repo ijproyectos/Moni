@@ -60,7 +60,7 @@ export function WelcomePage() {
     setError(null)
     setIsRedirecting(true)
     try {
-      await signInWithGoogle()
+      if ((await signInWithGoogle()) === 'cancelled') setIsRedirecting(false)
     } catch {
       setIsRedirecting(false)
       setError('No pudimos conectarte con Google. Probá de nuevo.')
@@ -73,7 +73,7 @@ export function WelcomePage() {
     setError(null)
     setIsRedirecting(true)
     try {
-      await signInWithApple()
+      if ((await signInWithApple()) === 'cancelled') setIsRedirecting(false)
     } catch {
       setIsRedirecting(false)
       setError('No pudimos conectarte con Apple. Probá de nuevo.')

@@ -1,11 +1,24 @@
 import { QueryClient } from '@tanstack/react-query'
 import { saveDraft, loadDraft } from '@/features/onboarding/domain/localPreferences'
-import { signOut, wipeLocalAccountData } from './authActions'
+import { signInWithApple, signInWithGoogle, signOut, wipeLocalAccountData } from './authActions'
+import { NATIVE_OAUTH_REDIRECT } from './nativeOAuth'
 
 const supabaseSignOut = vi.hoisted(() => vi.fn())
+const signInWithOAuth = vi.hoisted(() => vi.fn())
 vi.mock('@/shared/lib/supabase', () => ({
-  getSupabase: () => ({ auth: { signOut: supabaseSignOut } }),
+  getSupabase: () => ({ auth: { signOut: supabaseSignOut, signInWithOAuth } }),
 }))
+
+const isNativePlatform = vi.hoisted(() => vi.fn(() => false))
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform } }))
+
+const runNativeOAuth = vi.hoisted(() => vi.fn())
+vi.mock('./nativeOAuth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./nativeOAuth')>()),
+  runNativeOAuth,
+}))
+vi.mock('@capacitor/app', () => ({ App: {} }))
+vi.mock('@capacitor/browser', () => ({ Browser: {} }))
 
 const logOutRevenueCat = vi.hoisted(() => vi.fn())
 vi.mock('@/features/plus/api/revenueCat', () => ({ logOutRevenueCat }))
@@ -86,5 +99,51 @@ describe('wipeLocalAccountData (after the account was deleted)', () => {
     window.localStorage.setItem('moni:x', '1')
     await expect(wipeLocalAccountData(new QueryClient())).resolves.toBeUndefined()
     expect(window.localStorage.getItem('moni:x')).toBeNull()
+  })
+})
+
+describe('sign in with a provider', () => {
+  beforeEach(() => {
+    signInWithOAuth.mockReset().mockResolvedValue({ data: { url: 'https://provider/auth' }, error: null })
+    runNativeOAuth.mockReset()
+    isNativePlatform.mockReturnValue(false)
+  })
+
+  it('on web redirects to the origin callback with no extra options', async () => {
+    await expect(signInWithGoogle()).resolves.toBe('redirecting')
+    expect(signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
+    })
+    expect(runNativeOAuth).not.toHaveBeenCalled()
+  })
+
+  it('on web surfaces the provider error', async () => {
+    signInWithOAuth.mockResolvedValue({ data: {}, error: new Error('boom') })
+    await expect(signInWithApple()).rejects.toThrow('boom')
+  })
+
+  it('on native skips the in-app redirect and opens the system browser', async () => {
+    isNativePlatform.mockReturnValue(true)
+    runNativeOAuth.mockResolvedValue('signed-in')
+    await expect(signInWithApple()).resolves.toBe('completed')
+    expect(signInWithOAuth).toHaveBeenCalledWith({
+      provider: 'apple',
+      options: { redirectTo: NATIVE_OAUTH_REDIRECT, skipBrowserRedirect: true },
+    })
+    expect(runNativeOAuth).toHaveBeenCalledWith('https://provider/auth', expect.any(Object))
+  })
+
+  it('on native reports a cancellation without throwing', async () => {
+    isNativePlatform.mockReturnValue(true)
+    runNativeOAuth.mockResolvedValue('cancelled')
+    await expect(signInWithGoogle()).resolves.toBe('cancelled')
+  })
+
+  it('on native fails when the server returns no URL', async () => {
+    isNativePlatform.mockReturnValue(true)
+    signInWithOAuth.mockResolvedValue({ data: { url: null }, error: null })
+    await expect(signInWithGoogle()).rejects.toThrow()
+    expect(runNativeOAuth).not.toHaveBeenCalled()
   })
 })
