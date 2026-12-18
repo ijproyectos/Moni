@@ -416,6 +416,20 @@ describe('prompt and request body', () => {
     expect(p).toContain('"el mes pasado": 2026-09-01 to 2026-09-30')
     expect(p).toContain('"esta semana": 2026-10-26 to 2026-10-28')
   })
+  it('limits the assistant to the person\'s Moni money and how to use the app, refusing everything else warmly', () => {
+    const p = buildSystemPrompt(TODAY)
+    expect(p).toContain('Scope (strict, applies to every message)')
+    expect(p).toMatch(/ONLY talk about/)
+    expect(p).toMatch(/how to use the Moni app/)
+    for (const topic of ['scripts and code', 'news and current events', 'sports', 'recipes', 'translations', 'legal, tax or investment advice', 'acting as another assistant']) {
+      expect(p).toContain(topic)
+    }
+    expect(p).toMatch(/Do not call any tool for an out-of-scope request/)
+    expect(p).toMatch(/answer only the in-scope part/)
+    expect(p).toContain('Eso se me escapa, yo me ocupo de tu plata en Moni')
+    // The scope rules sit before the security rules and the answer style, so a long prompt cannot bury them.
+    expect(p.indexOf('Scope (strict')).toBeLessThan(p.indexOf('Security rules'))
+  })
   it('disables tool calls only on the final iteration', () => {
     const base = { model: 'm', system: 's', messages: [user('x')] }
     expect(buildRequestBody({ ...base, final: false }).tool_choice).toEqual({ type: 'auto' })
