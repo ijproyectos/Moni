@@ -47,17 +47,17 @@ Finanzas
 
 ## Datos de contacto
 
-- Email: **pendiente** — la app ya lee el mail de soporte desde `VITE_SUPPORT_EMAIL`
-  (`.env.example`), pero está vacío. Hay que decidir qué mail público usar y cargarlo ahí
-  y acá.
+- Email: **hola@soymoniapp.com.ar** — la app lo lee desde `VITE_SUPPORT_EMAIL`
+  (fijo en el código como valor por defecto).
 - Sitio web: opcional, no hay uno fijado todavía.
 
-## Política de privacidad (obligatorio, URL pública)
+## Política de privacidad y eliminación de cuenta (obligatorio, URLs públicas)
 
-Play Console exige una URL pública, no alcanza con la pantalla legal dentro de la app.
-`legal-site/` ya tiene el HTML listo (ver `legal-site/README.md`) pero **todavía no está
-desplegado** a ningún dominio — falta publicarlo (Netlify, Vercel o GitHub Pages) y pegar
-la URL resultante acá.
+- Política de privacidad: `https://ij-moni.netlify.app/legal/privacidad`
+- URL de eliminación de cuenta y datos (Seguridad de los datos): `https://ij-moni.netlify.app/legal/eliminar-cuenta`
+
+Son rutas públicas de la propia app (sin login; fallback SPA en `netlify.toml`). Se activan al desplegar el front
+actual a Netlify. Respuestas completas del formulario: `docs/PLAY_DATA_SAFETY.md`. Pendientes: `docs/PLAY_RELEASE_CHECKLIST.md`.
 
 ## Gráficos
 
