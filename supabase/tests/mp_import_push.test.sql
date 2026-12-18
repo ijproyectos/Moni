@@ -5,7 +5,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(114);
+select plan(118);
 
 create schema if not exists net;
 create table public.t_sent (id bigserial primary key, body jsonb not null);
@@ -232,11 +232,17 @@ select is(private.mp_import_push(pg_temp.uid(25),
                                        'paid_at', now() - interval '36 hours 1 second')), now()),
   'none', 'one second older than 36 hours: no push');
 
--- money_transfer posts but is never pushed (user 27)
+-- money_transfer posts and is announced WITHOUT the counterparty (user 27); a balance-fund load is never announced
 select is((pg_temp.imp(27, jsonb_build_array(pg_temp.pay('p27a', 5000, '1 hour', 'Juan Perez', 'approved', 'money_transfer'))) ->> 'posted')::int, 1,
   'money_transfer posts');
-select is(pg_temp.sent(27), 0, 'money_transfer: no push');
-select is((select count(*)::int from private.mp_import_push_log where payment_id = 'p27a'), 0, 'and it is not logged');
+select is(pg_temp.sent(27), 1, 'money_transfer: one push');
+select is(pg_temp.last(27, 'title'), 'Transferencia de Mercado Pago', 'transfer title');
+select is(pg_temp.last(27, 'body'), 'Registré una transferencia por $5.000', 'transfer body has the amount and no counterparty');
+select is((select count(*)::int from private.mp_import_push_log where payment_id = 'p27a' and kind = 'transfer' and merchant is null), 1,
+  'logged as a transfer with no merchant stored');
+select is((pg_temp.imp(27, jsonb_build_array(pg_temp.pay('p27b', 9000, '1 hour', 'Transferencia enviada', 'approved', 'money_transfer'))) ->> 'posted')::int, 1,
+  'balance-fund load posts');
+select is((select count(*)::int from private.mp_import_push_log where payment_id = 'p27b'), 0, 'and it is never logged nor announced');
 
 -- Old payment ---------------------------------------------------------------------------------------------------------------------
 select is((pg_temp.imp(5, jsonb_build_array(pg_temp.pay('p5a', 10, '37 hours'))) ->> 'posted')::int, 1, 'old payment still posts');
