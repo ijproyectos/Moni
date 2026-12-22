@@ -3,6 +3,7 @@ import { HomeHeader } from './HomeHeader'
 import { MoniAgent } from '@/features/assistant/ui/MoniAgent'
 import { QuickAdd } from '@/features/transactions/ui/QuickAdd'
 import type { HomeBalance } from '../domain/homeBalance'
+import { GroupDebtBanner, type GroupDebt } from './GroupDebtBanner'
 import { HomeHero } from './HomeHero'
 import { TodayHighlights } from './TodayHighlights'
 import { WhatChangedRow } from './WhatChangedRow'
@@ -22,6 +23,8 @@ interface HomeScreenProps {
   name?: string | null
   /** "Disponible en cuentas": the real sum of the non-card accounts, the debts kept apart and the accounts behind the figure. */
   balance?: HomeBalance
+  /** What the person owes in each group; the banner under "Cargar gasto" is left out when there is nothing. */
+  groupDebts?: readonly GroupDebt[]
   /** Movements to detect what is new since the last review ("Lo que cambió"); without them the row is left out. */
   changes?: readonly ChangeCandidate[]
   /** Whose "last reviewed" moment is kept. */
@@ -34,6 +37,7 @@ export function HomeScreen({
   movementActions,
   name = null,
   balance = { totalCents: 0, methodCount: 0 },
+  groupDebts = [],
   changes,
   userId = null,
 }: HomeScreenProps) {
@@ -48,6 +52,7 @@ export function HomeScreen({
         <TodayHighlights placement="top" />
         <HomeHero balance={balance} monthExpenseCents={summary.expenseCents} />
         <QuickAdd />
+        <GroupDebtBanner debts={groupDebts} />
         <TodayHighlights placement="below" />
         <WhatChangedRow transactions={changes} userId={userId} />
         {recent.length > 0 ? (

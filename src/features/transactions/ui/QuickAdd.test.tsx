@@ -147,16 +147,15 @@ describe('QuickAdd (Foto, Manual, Voz, Archivo)', () => {
     expect(screen.queryByRole('button', { name: 'Hablá con Moni' })).toBeNull()
   })
 
-  it('renders four icon-only buttons: accessible name and tooltip, no visible text, at least 44px', () => {
+  it('renders four equal tiles: accessible name and tooltip, a short visible name under the icon', () => {
     renderQuickAdd()
     const buttons = within(screen.getByRole('region', { name: 'Cargar un movimiento' })).getAllByRole('button')
     expect(buttons).toHaveLength(4)
     for (const button of buttons) {
       expect(button).toHaveAccessibleName()
       expect(button).toHaveAttribute('title', button.getAttribute('aria-label'))
-      expect(button.textContent).toBe('')
-      expect(button.className).toContain('size-11')
     }
+    expect(buttons.map((b) => b.textContent?.replace('PLUS', '').trim())).toEqual(['Foto', 'Escribir', 'Voz', 'Archivo'])
   })
 
   it('has a "Cargar gasto" heading above the three buttons', () => {

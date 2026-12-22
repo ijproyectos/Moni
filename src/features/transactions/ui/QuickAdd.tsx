@@ -117,13 +117,13 @@ export function QuickAdd() {
         className="hidden"
         onChange={(event) => onFileChosen(event, true)}
       />
-      <section aria-label="Cargar un movimiento" className="flex flex-col gap-2 px-[18px]">
-        <h2 className="text-center text-[13px] font-extrabold text-[#566A5C] dark:text-text-muted">Cargar gasto</h2>
-        <div className="flex items-center justify-center gap-3">
-          <CaptureButton label="Cargar gasto con foto" onClick={onPhoto} tag primary={!isFree} icon={<Camera aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
-          <CaptureButton label="Cargar gasto manualmente" onClick={onManual} primary={isFree} icon={<Pencil aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
-          <CaptureButton label="Cargar gasto con voz" onClick={onVoice} tag icon={<Mic aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
-          <CaptureButton label="Cargar gasto desde un archivo" onClick={onFile} tag icon={<Paperclip aria-hidden="true" className="size-5" strokeWidth={2.2} />} />
+      <section aria-label="Cargar un movimiento" className="flex flex-col gap-3 px-[18px]">
+        <h2 className="font-display text-[18px] font-extrabold text-[#0C2418] dark:text-[#F1EEDD]">Cargar gasto</h2>
+        <div className="grid grid-cols-4 gap-3">
+          <CaptureButton label="Cargar gasto con foto" text="Foto" onClick={onPhoto} tag primary={!isFree} icon={<Camera aria-hidden="true" className="size-6" strokeWidth={1.8} />} />
+          <CaptureButton label="Cargar gasto manualmente" text="Escribir" onClick={onManual} primary={isFree} icon={<Pencil aria-hidden="true" className="size-6" strokeWidth={1.8} />} />
+          <CaptureButton label="Cargar gasto con voz" text="Voz" onClick={onVoice} tag icon={<Mic aria-hidden="true" className="size-6" strokeWidth={1.8} />} />
+          <CaptureButton label="Cargar gasto desde un archivo" text="Archivo" onClick={onFile} tag icon={<Paperclip aria-hidden="true" className="size-6" strokeWidth={1.8} />} />
         </div>
       </section>
       {consent.sheet}
@@ -147,12 +147,15 @@ export function QuickAdd() {
 
 function CaptureButton({
   label,
+  text,
   icon,
   onClick,
   primary = false,
   tag = false,
 }: {
   label: string
+  /** The visible name under the icon. */
+  text: string
   icon: ReactNode
   onClick: () => void
   primary?: boolean
@@ -165,13 +168,16 @@ function CaptureButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`relative flex size-11 items-center justify-center rounded-full border outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3A2E] motion-safe:transition motion-safe:active:scale-[0.97] dark:focus-visible:outline-[#F1EEDD] ${
+      className={`relative flex h-[88px] w-full flex-col items-center justify-center gap-1.5 rounded-[20px] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3A2E] motion-safe:transition motion-safe:active:scale-[0.97] dark:focus-visible:outline-[#F1EEDD] ${
         primary
-          ? 'border-transparent bg-[#1B3A2E] text-[#F1EEDD] dark:bg-[#F1EEDD] dark:text-[#0E1A13]'
-          : 'border-[#DCD8BF] bg-[#FAF8EC] text-[#0C2418] dark:border-[#2c4437] dark:bg-[#16261C] dark:text-[#F1EEDD]'
+          ? 'bg-[#F1EEDD] text-[#0E1A13] shadow-[inset_0_0_0_1px_#DCD8BF] dark:shadow-none'
+          : 'bg-[#1B3A2E] text-[#F1EEDD] dark:bg-[#1F3D33]'
       }`}
     >
       {icon}
+      <span aria-hidden="true" className="text-[14px] font-bold leading-none">
+        {text}
+      </span>
       {tag && <PlusTag className="absolute -right-1.5 -top-2" />}
     </button>
   )

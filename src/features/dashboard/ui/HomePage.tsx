@@ -24,6 +24,7 @@ import { buildRecentMovements } from '../domain/recentMovements'
 import type { RecentMovement } from '../domain/monthSummary'
 import type { MovementActions } from './RecentMovements'
 import { balanceBreakdown, balanceLines } from '../domain/homeBalance'
+import type { GroupDebt } from './GroupDebtBanner'
 import { HomeScreen } from './HomeScreen'
 
 function HomeSkeleton() {
@@ -86,6 +87,21 @@ export function HomePage() {
       groupDebtCents,
     }
   }, [accounts.data, pendingDebts.debts, pendingDebts.isError, pendingDebts.isLoading])
+  // What I owe, group by group (the same pending debts as "Deudas pendientes"); empty while they load or fail.
+  const groupDebts = useMemo(() => {
+    if (pendingDebts.isError || pendingDebts.isLoading) return []
+    const byGroup = new Map<string, GroupDebt>()
+    for (const d of pendingDebts.debts) {
+      if (d.direction !== 'owe') continue
+      const known = byGroup.get(d.groupId)
+      byGroup.set(d.groupId, {
+        groupId: d.groupId,
+        groupName: d.groupName,
+        cents: (known?.cents ?? 0) + d.amountCents,
+      })
+    }
+    return [...byGroup.values()]
+  }, [pendingDebts.debts, pendingDebts.isError, pendingDebts.isLoading])
   const movements = useMemo(
     () =>
       buildRecentMovements({
@@ -185,6 +201,7 @@ export function HomePage() {
         name={profile?.display_name?.trim().split(/\s+/)[0] || null}
         movementActions={movementActions}
         balance={balance}
+        groupDebts={groupDebts}
         changes={transactions.data}
         userId={user?.id ?? null}
       />
