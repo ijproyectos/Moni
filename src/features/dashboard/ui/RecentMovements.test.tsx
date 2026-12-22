@@ -432,7 +432,7 @@ describe('RecentMovements: groups by day and expands', () => {
 })
 
 describe('RecentMovements: latest amount colors', () => {
-  it('keeps expenses neutral with a minus sign and income green', () => {
+  it('keeps expenses neutral without a sign and income green with a plus', () => {
     render(
       <MemoryRouter>
         <RecentMovements
@@ -445,9 +445,11 @@ describe('RecentMovements: latest amount colors', () => {
         />
       </MemoryRouter>,
     )
-    const expense = screen.getByText(/-\s?\$\s?5\.000/)
-    expect(expense.className).not.toMatch(/B5382A|expense/)
-    expect(expense.className).toContain('text-[#0C2418]')
+    // The first match is the day header's total; the row's amount is the second.
+    const [dayTotal, expense] = screen.getAllByText(/^\$\s?5\.000/)
+    expect(dayTotal).toBeInTheDocument()
+    expect(expense?.className).not.toMatch(/B5382A|expense/)
+    expect(expense?.className).toContain('text-[#0C2418]')
     expect(screen.getByText(/\+\s?\$\s?9\.000/).className).toContain('text-[#1B7F4E]')
   })
 })

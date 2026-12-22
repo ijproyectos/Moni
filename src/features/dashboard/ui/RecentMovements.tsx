@@ -51,6 +51,11 @@ function subtitleOf(m: RecentMovement): string {
   return `${m.categoryName ?? 'Sin categoría'} · ${m.accountName}`
 }
 
+/** What was spent on a day: the plain expenses (not income, savings or adjustments), for the day header. */
+function dayExpenseCents(movements: readonly RecentMovement[]): number {
+  return movements.filter((m) => m.kind === 'expense').reduce((sum, m) => sum + m.amountCents, 0)
+}
+
 /** How many of the newest movements (any date) Inicio lists, grouped by day. */
 const LATEST_COUNT = 9
 
@@ -162,25 +167,26 @@ export function RecentMovements({
   if (latest) {
     return (
       <section aria-labelledby="recent-title" className="mx-[18px] flex flex-col">
-        <div className="flex items-center justify-between border-b border-[#DCD8BF] pb-1 dark:border-line">
+        <div className="flex items-center justify-between pb-1">
           <h2
             id="recent-title"
-            className="text-[12px] font-bold uppercase tracking-[0.12em] text-[#566A5C] dark:text-text-muted"
+            className="font-display text-[18px] font-extrabold text-[#0C2418] dark:text-[#F1EEDD]"
           >
             Movimientos
           </h2>
           <Link
             to="/actividad"
-            className="flex min-h-9 shrink-0 items-center whitespace-nowrap text-[14px] font-extrabold text-[#0C2418] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B3D2E] dark:text-[#F1EEDD]"
+            className="flex min-h-9 shrink-0 items-center whitespace-nowrap text-[14px] font-bold text-[#1B7F4E] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B3D2E] dark:text-[#8FE0B4]"
           >
             Ver todos
           </Link>
         </div>
         {days.map((day) => (
           <section key={day.date} aria-label={dayLabel(day.date, today)} className="mt-2">
-            <h3 className="py-1 text-[12.5px] font-bold text-[#566A5C] dark:text-text-muted">
-              {dayLabel(day.date, today)}
-            </h3>
+            <div className="flex items-baseline justify-between py-1 text-[14px] text-[#566A5C] dark:text-text-muted">
+              <h3>{dayLabel(day.date, today)}</h3>
+              {dayExpenseCents(day.movements) > 0 && <AmountDisplay cents={dayExpenseCents(day.movements)} />}
+            </div>
             <ul className="divide-y divide-[#DCD8BF] dark:divide-line">
               {day.movements.map((m) => {
                 const detail =
@@ -198,7 +204,7 @@ export function RecentMovements({
                     aria-label={
                       edit ? (detail ? `Ver detalle de ${title}` : `Editar ${title}`) : undefined
                     }
-                    className="grid min-h-[52px] w-full grid-cols-[36px_1fr_auto] items-center gap-3 py-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0B3D2E]"
+                    className="grid min-h-[60px] w-full grid-cols-[36px_1fr_auto] items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0B3D2E]"
                   >
                     <MovementAvatar
                       brand={movementBrand(m.kind, m.note)}
@@ -213,17 +219,17 @@ export function RecentMovements({
                       }
                     />
                     <span className="min-w-0">
-                      <span className="block truncate text-[15px] font-extrabold leading-tight text-[#0C2418] dark:text-[#F1EEDD]">
+                      <span className="block truncate text-[17px] font-bold leading-tight text-[#0C2418] dark:text-[#F1EEDD]">
                         {title}
                       </span>
-                      <span className="block truncate text-[12px] text-[#566A5C] dark:text-text-muted">
+                      <span className="block truncate text-[13px] text-[#566A5C] dark:text-text-muted">
                         {subtitleOf(m)}
                       </span>
                     </span>
                     <AmountDisplay
-                      cents={isIncome ? m.amountCents : -m.amountCents}
-                      signed
-                      className={`whitespace-nowrap text-[15px] font-extrabold ${isIncome ? 'text-[#1B7F4E] dark:text-[#6FD3A0]' : 'text-[#0C2418] dark:text-[#F1EEDD]'}`}
+                      cents={m.amountCents}
+                      signed={isIncome}
+                      className={`whitespace-nowrap text-[16px] font-extrabold ${isIncome ? 'text-[#1B7F4E] dark:text-[#6FD3A0]' : 'text-[#0C2418] dark:text-[#F1EEDD]'}`}
                     />
                   </button>
                 )

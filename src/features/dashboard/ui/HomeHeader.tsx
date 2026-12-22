@@ -2,7 +2,7 @@ import { PlusBell } from '@/features/notifications/ui/NotificationCenter'
 import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 
 const TITLE =
-  'min-w-0 flex-1 truncate whitespace-nowrap font-display text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-[#0C2418] dark:text-[#F1EEDD]'
+  'min-w-0 flex-1 truncate whitespace-nowrap font-display text-[28px] font-extrabold leading-tight tracking-[-0.02em] text-[#0C2418] dark:text-[#F1EEDD]'
 
 interface HomeHeaderProps {
   /** First name for the greeting; without it the title is just "Hola". */
