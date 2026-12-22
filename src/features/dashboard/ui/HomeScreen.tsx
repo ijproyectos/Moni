@@ -4,7 +4,6 @@ import { MoniAgent } from '@/features/assistant/ui/MoniAgent'
 import { QuickAdd } from '@/features/transactions/ui/QuickAdd'
 import type { HomeBalance } from '../domain/homeBalance'
 import { HomeHero } from './HomeHero'
-import { MonthExpensesCard } from './MonthExpensesCard'
 import { TodayHighlights } from './TodayHighlights'
 import { WhatChangedRow } from './WhatChangedRow'
 import type { ChangeCandidate } from '../domain/homeChanges'
@@ -31,7 +30,6 @@ interface HomeScreenProps {
 
 export function HomeScreen({
   summary,
-  previousSummary,
   movements,
   movementActions,
   name = null,
@@ -48,11 +46,10 @@ export function HomeScreen({
 
       <div className="flex flex-col gap-6 pb-4 pt-3">
         <TodayHighlights placement="top" />
-        <HomeHero balance={balance} />
+        <HomeHero balance={balance} monthExpenseCents={summary.expenseCents} />
         <QuickAdd />
         <TodayHighlights placement="below" />
         <WhatChangedRow transactions={changes} userId={userId} />
-        <MonthExpensesCard summary={summary} previous={previousSummary} />
         {recent.length > 0 ? (
           <RecentMovements movements={recent} actions={movementActions} variant="latest" />
         ) : (

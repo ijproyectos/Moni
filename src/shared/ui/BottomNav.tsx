@@ -72,7 +72,7 @@ function NavTab({ to, match, also = [], label, icon: Icon, end }: NavItem) {
       title={label}
       aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 outline-none',
+        'flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px] px-0.5 outline-none',
         RING,
         'motion-safe:transition motion-safe:active:scale-[0.97] active:brightness-95',
         isActive
@@ -89,16 +89,13 @@ function NavTab({ to, match, also = [], label, icon: Icon, end }: NavItem) {
   )
 }
 
-/** Floating bottom bar: one pill with the four tabs (each shows its name, the active one is filled and bolder) and the profile avatar. */
+/** Flat bottom bar (the shell paints its band and top border): the four tabs (each shows its name, the active one is a filled pill and bolder) and the profile avatar. */
 export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; onCrownClick?: () => void }) {
   const initial = useMyInitial()
   const plusNoteId = useId()
   return (
-    <div className="flex h-[60px] items-center px-3">
-      <nav
-        aria-label="Navegación principal"
-        className="pointer-events-auto flex h-full min-w-0 flex-1 items-stretch gap-1 rounded-full border border-[#DCD8BF] bg-[#FAF8EC] p-1.5 shadow-[0_12px_36px_rgba(17,34,24,0.14)] dark:border-line dark:bg-[#16261C]"
-      >
+    <div className="h-[72px] px-3">
+      <nav aria-label="Navegación principal" className="flex h-full min-w-0 items-stretch gap-1 py-2">
         {NAV_ITEMS.map((item) => (
           <NavTab key={item.to} {...item} />
         ))}
