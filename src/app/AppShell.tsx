@@ -28,9 +28,9 @@ export function ShellBottomBar() {
   const [plansOpen, setPlansOpen] = useState(false)
   if (!TAB_PATHS.includes(path) || keyboardOpen) return null
   return (
-    // In the flow, after <main>: `sticky bottom-0` floats it over the content while scrolling, and at the end of the page it
+    // In the flow, after <main>: `sticky bottom-0` keeps it over the content while scrolling, and at the end of the page it
     // rests in its own place, so the content always ends above it (no padding to guess, nothing can hide behind it).
-    <div data-bottom-action className="pointer-events-none sticky bottom-0 z-30 pb-[calc(env(safe-area-inset-bottom)+12px)]">
+    <div data-bottom-action className="sticky bottom-0 z-30 border-t border-[#DCD8BF] bg-[#FAF8EC] pb-[env(safe-area-inset-bottom)] dark:border-line dark:bg-[#16261C]">
       <BottomNav isPlus={plus.isPlus} onCrownClick={() => setPlansOpen(true)} />
       {plansOpen && <PlusSheet onClose={() => setPlansOpen(false)} />}
     </div>

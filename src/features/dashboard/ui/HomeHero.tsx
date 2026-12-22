@@ -4,6 +4,8 @@ import { Link } from 'react-router'
 import { pendingDebtsCents, type HomeBalance } from '../domain/homeBalance'
 import { BalanceCalcSheet } from './BalanceCalcSheet'
 import { convertArsCents } from '@/shared/lib/exchangeRates'
+import { monthNameOf } from '@/shared/lib/dates'
+import { monthStart, todayIso } from '@/shared/lib/month'
 import { formatMoney, type Cents } from '@/shared/lib/money'
 import { AmountDisplay, MASK } from '@/shared/ui/AmountDisplay'
 import { HolidayGarland } from '@/shared/ui/HolidayGarland'
@@ -12,27 +14,36 @@ import { useHiddenAmounts } from '@/shared/ui/hiddenAmountsContext'
 import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 
 /**
- * "Disponible en cuentas": the real sum of the non-card payment methods in one line, the eye that hides it, a single small
- * pending-debts line (only with debts) and "Ver cálculo" with the accounts behind the number. Compact on purpose.
+ * "Te queda" (the real sum of the non-card payment methods) in one line, the eye that hides it, a single small
+ * pending-debts line (only with debts) and "Ver cálculo" with the accounts behind the number. With the month's spending
+ * it adds a cream band at the bottom ("Gastaste en <mes>") that opens the month report. Compact on purpose.
  */
-export function HomeHero({ balance }: { balance: HomeBalance }) {
+export function HomeHero({
+  balance,
+  monthExpenseCents,
+  month = monthStart(todayIso()),
+}: {
+  balance: HomeBalance
+  /** What was spent this month; without it the cream band is left out. */
+  monthExpenseCents?: Cents
+  month?: string
+}) {
   const { hidden, toggle } = useHiddenAmounts()
   const festive = useHolidaySeason()
   const Eye_ = hidden ? EyeOff : Eye
   const [calcOpen, setCalcOpen] = useState(false)
   const canExplain = balance.accountLines !== undefined
   return (
-    <section aria-labelledby="hero-title" className="relative mx-[18px] pt-2">
+    <section aria-label="Disponible en cuentas" className="relative mx-[18px] pt-2">
       {/* The card behind, peeking out. */}
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-3 top-0 h-12 -rotate-1 rounded-[26px] bg-[#E2DFC9] dark:bg-[#17291F]"
       />
-      <div className="relative flex flex-col gap-1 overflow-hidden rounded-[26px] bg-[linear-gradient(135deg,#1B3A2E_0%,#0F2A20_70%)] px-5 pb-2 pt-2 text-[#F1EEDD] shadow-[0_18px_40px_rgba(17,34,24,0.22)] [container-type:inline-size] dark:bg-[linear-gradient(135deg,#2B4A3C_0%,#16291F_75%)]">
+      <div className="relative flex flex-col overflow-hidden rounded-[26px] text-[#F1EEDD] shadow-[0_18px_40px_rgba(17,34,24,0.22)] [container-type:inline-size]">
+        <div className="flex flex-col gap-1 bg-[linear-gradient(135deg,#1B3A2E_0%,#0F2A20_70%)] px-5 pb-2 pt-2 dark:bg-[linear-gradient(135deg,#2B4A3C_0%,#16291F_75%)]">
         <div className="flex items-start justify-between gap-2">
-          <h2 id="hero-title" className="pt-1 text-[14px] font-bold text-[#D4DCCB]">
-            Disponible en cuentas
-          </h2>
+          <h2 className="pt-1 text-[14px] font-bold text-[#D4DCCB]">Te queda</h2>
           <button
             type="button"
             onClick={toggle}
@@ -51,11 +62,30 @@ export function HomeHero({ balance }: { balance: HomeBalance }) {
           <Figure cents={balance.totalCents} />
         </Link>
         <Distribution balance={balance} onExplain={canExplain ? () => setCalcOpen(true) : undefined} />
+        </div>
+        {monthExpenseCents !== undefined && <MonthBand cents={monthExpenseCents} month={month} />}
       </div>
       {calcOpen && <BalanceCalcSheet balance={balance} onClose={() => setCalcOpen(false)} />}
       {/* Holiday season only: on the card's top edge, shifted left of the corner (the eye button is 60 px wide) so it never covers it. */}
       {festive && <HolidayGarland tone="onDark" className="right-[68px] top-0.5 z-10" />}
     </section>
+  )
+}
+
+/** Cream band flush with the card's rounded bottom: what was spent this month, a link to the month report. */
+function MonthBand({ cents, month }: { cents: Cents; month: string }) {
+  const monthName = monthNameOf(month)
+  return (
+    <Link
+      to="/este-mes"
+      aria-label={`Ver detalle de los gastos de ${monthName}`}
+      className="flex items-center justify-between gap-3 bg-[#F1EEDD] px-5 py-3.5 text-[#0E1A13] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#0E1A13]"
+    >
+      <span className="text-[14px] font-semibold">Gastaste en {monthName}</span>
+      <span className="font-display text-[20px] font-extrabold leading-none tracking-tight tabular-nums">
+        <AmountDisplay cents={cents} />
+      </span>
+    </Link>
   )
 }
 

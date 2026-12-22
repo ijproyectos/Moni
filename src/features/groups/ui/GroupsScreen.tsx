@@ -89,6 +89,41 @@ export function GroupRowIcon({ group }: { group: Pick<ListedGroup, 'kind' | 'pho
   )
 }
 
+/** One group as a rounded card: name and people on the left, what you owe / are owed and a chevron on the right. */
+function GroupRowLink({ group }: { group: ListedGroup }) {
+  const net = netLabel(group)
+  return (
+    <Link
+      to={`/grupos/${group.id}`}
+      className={cn('grid grid-cols-[42px_1fr_auto_auto] items-center gap-3 px-4 py-3', FOCUS_RING)}
+    >
+      <GroupRowIcon group={group} />
+      <span className="min-w-0">
+        <span className="block truncate text-[16px] font-bold">{group.name}</span>
+        <span className="block truncate text-[12px] text-text-muted">{subtitle(group)}</span>
+      </span>
+      {net.tone === 'owed' || net.tone === 'owes' ? (
+        <span className="text-right">
+          <span className="block text-[12px] capitalize text-text-muted">{net.text}</span>
+          <AmountDisplay
+            cents={Math.abs(group.myNetCents)}
+            signed={net.tone === 'owed'}
+            className={cn(
+              'block text-[15px] font-bold',
+              net.tone === 'owed' ? 'text-income' : 'text-[#B7791F] dark:text-[#F2C94C]',
+            )}
+          />
+        </span>
+      ) : (
+        <span className={cn('text-[14px] font-medium', net.tone === 'even' && group.peopleCount > 1 ? 'text-income' : 'text-text-muted')}>
+          {net.text}
+        </span>
+      )}
+      <ChevronRight aria-hidden="true" className="size-4 text-text-muted" strokeWidth={2.4} />
+    </Link>
+  )
+}
+
 /** The row is a link only when it asks for a review; otherwise a plain block. */
 function Wrapper({ to, className, children }: { to: string | null; className: string; children: React.ReactNode }) {
   return to ? (
@@ -134,7 +169,7 @@ export interface LastExpenseRow {
   icon: LucideIcon
 }
 
-const PILL = `flex min-h-12 items-center gap-2.5 rounded-[18px] bg-sand p-3 text-[14px] font-medium ${FOCUS_RING}`
+const PILL = `flex min-h-12 items-center justify-center gap-2.5 rounded-full border border-line bg-transparent p-3 text-[14px] font-semibold ${FOCUS_RING}`
 
 // Screens 015 / 028 — Grupos.
 export function GroupsScreen({
@@ -215,30 +250,55 @@ export function GroupsScreen({
       ) : (
         <>
           {header}
-          <div className="flex flex-col gap-2.5 rounded-[30px] bg-mint px-[18px] py-4 text-white">
-            <button
-              type="button"
-              aria-label="Ver lo que te deben"
-              onClick={() => onOpenDebts?.('owed')}
-              className="flex flex-col gap-2.5 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              <Kicker as="span" className="font-medium text-[#DDF3E6]!">
-                Te deben
-              </Kicker>
-              <BigFigure cents={owed} signed={owed > 0} />
-            </button>
+          <div className="grid grid-cols-2 gap-x-3 rounded-[30px] bg-mint px-[18px] py-4 text-white">
             <button
               type="button"
               aria-label="Ver lo que debés"
               onClick={() => onOpenDebts?.('owe')}
-              className="flex items-center justify-between gap-2 rounded-lg border-t border-white/15 pt-2.5 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="flex min-w-0 flex-col gap-1.5 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
-              <span className="text-[#DDF3E6]">Debés</span>
-              <span className="font-medium">
-                {owe > 0 ? <AmountDisplay cents={owe} /> : '$0 · sin deudas'}
-              </span>
+              <Kicker as="span" className="font-medium text-[#DDF3E6]!">
+                Debés
+              </Kicker>
+              {owe > 0 ? (
+                <BigFigure cents={owe} className="text-[28px] text-[#F2C94C]" />
+              ) : (
+                <span className="text-[15px] font-semibold leading-[28px]">$0 · sin deudas</span>
+              )}
+            </button>
+            <button
+              type="button"
+              aria-label="Ver lo que te deben"
+              onClick={() => onOpenDebts?.('owed')}
+              className="flex min-w-0 flex-col gap-1.5 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <Kicker as="span" className="font-medium text-[#DDF3E6]!">
+                Te deben
+              </Kicker>
+              <BigFigure cents={owed} signed={owed > 0} className="text-[28px] text-[#8FE0B4]" />
             </button>
           </div>
+          <h2 className="mt-1 text-[15px] font-bold">Tus grupos</h2>
+          <ul className="flex flex-col gap-2.5">
+            {groups.map((group) => (
+              <li key={group.id} className="overflow-hidden rounded-[22px] bg-card">
+                {onRemove ? (
+                  <SwipeRow
+                    surfaceClassName="bg-card"
+                    actions={[
+                      group.role === 'owner'
+                        ? { label: 'Eliminar', tone: 'danger', icon: <Trash2 className="size-5" strokeWidth={2.2} />, ariaLabel: `Eliminar ${group.name}`, onPress: () => onRemove(group) }
+                        : { label: 'Salir del grupo', tone: 'danger', icon: <Trash2 className="size-5" strokeWidth={2.2} />, ariaLabel: `Salir de ${group.name}`, onPress: () => onRemove(group) },
+                    ]}
+                  >
+                    <GroupRowLink group={group} />
+                  </SwipeRow>
+                ) : (
+                  <GroupRowLink group={group} />
+                )}
+              </li>
+            ))}
+          </ul>
           <div className="grid grid-cols-2 gap-2.5">
             <button type="button" onClick={onNewGroup} className={PILL}>
               <UsersRound aria-hidden="true" className="size-[19px]" strokeWidth={1.9} />
@@ -249,81 +309,6 @@ export function GroupsScreen({
               Entrar con código
             </Link>
           </div>
-          <ul className="divide-y divide-line rounded-[26px] bg-card px-4 py-0.5">
-            {groups.map((group) => {
-              const net = netLabel(group)
-              return (
-                <li key={group.id}>
-                  {onRemove ? (
-                    <SwipeRow
-                      surfaceClassName="bg-card"
-                      actions={[
-                        group.role === 'owner'
-                          ? { label: 'Eliminar', tone: 'danger', icon: <Trash2 className="size-5" strokeWidth={2.2} />, ariaLabel: `Eliminar ${group.name}`, onPress: () => onRemove(group) }
-                          : { label: 'Salir del grupo', tone: 'danger', icon: <Trash2 className="size-5" strokeWidth={2.2} />, ariaLabel: `Salir de ${group.name}`, onPress: () => onRemove(group) },
-                      ]}
-                    >
-                  <Link
-                    to={`/grupos/${group.id}`}
-                    className={cn('grid grid-cols-[42px_1fr_auto] items-center gap-3 py-2.5', FOCUS_RING)}
-                  >
-                    <GroupRowIcon group={group} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[15px] font-medium">{group.name}</span>
-                      <span className="block truncate text-[12px] text-text-muted">{subtitle(group)}</span>
-                    </span>
-                    {net.tone === 'owed' || net.tone === 'owes' ? (
-                      <span className="text-right">
-                        <AmountDisplay
-                          cents={Math.abs(group.myNetCents)}
-                          signed={net.tone === 'owed'}
-                          className={cn(
-                            'block text-[15px] font-medium',
-                            net.tone === 'owed' ? 'text-income' : 'text-expense',
-                          )}
-                        />
-                        <span className="block text-[12px] text-text-muted">{net.text}</span>
-                      </span>
-                    ) : (
-                      <span className={cn('text-[14px] font-medium', net.tone === 'even' && group.peopleCount > 1 ? 'text-income' : 'text-text-muted')}>
-                        {net.text}
-                      </span>
-                    )}
-                  </Link>
-                    </SwipeRow>
-                  ) : (
-                  <Link
-                    to={`/grupos/${group.id}`}
-                    className={cn('grid grid-cols-[42px_1fr_auto] items-center gap-3 py-2.5', FOCUS_RING)}
-                  >
-                    <GroupRowIcon group={group} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[15px] font-medium">{group.name}</span>
-                      <span className="block truncate text-[12px] text-text-muted">{subtitle(group)}</span>
-                    </span>
-                    {net.tone === 'owed' || net.tone === 'owes' ? (
-                      <span className="text-right">
-                        <AmountDisplay
-                          cents={Math.abs(group.myNetCents)}
-                          signed={net.tone === 'owed'}
-                          className={cn(
-                            'block text-[15px] font-medium',
-                            net.tone === 'owed' ? 'text-income' : 'text-expense',
-                          )}
-                        />
-                        <span className="block text-[12px] text-text-muted">{net.text}</span>
-                      </span>
-                    ) : (
-                      <span className={cn('text-[14px] font-medium', net.tone === 'even' && group.peopleCount > 1 ? 'text-income' : 'text-text-muted')}>
-                        {net.text}
-                      </span>
-                    )}
-                  </Link>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
           {lastExpense && (
             <div className="flex flex-col gap-2">
               <h2 className="text-[17px] font-semibold tracking-[-0.02em]">

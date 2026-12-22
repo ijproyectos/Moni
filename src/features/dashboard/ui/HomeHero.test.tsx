@@ -24,7 +24,7 @@ describe('HomeHero', () => {
     expect(screen.queryByText(/medios|está en Galicia/)).toBeNull()
     expect(screen.queryByRole('img')).toBeNull()
     expect(screen.queryByText(/Deudas pendientes/)).toBeNull()
-    expect(hero).toHaveTextContent('Disponible en cuentas')
+    expect(hero).toHaveTextContent('Te queda')
   })
 
   it('the total opens Cuentas', () => {
@@ -59,6 +59,28 @@ describe('HomeHero', () => {
     await userEvent.click(within(hero).getByRole('button', { name: 'Ocultar montos' }))
     expect(within(hero).getByRole('button', { name: 'Mostrar montos' })).toBeInTheDocument()
     expect(screen.getByTestId('hero-figure')).not.toHaveTextContent('635')
+  })
+})
+
+describe('HomeHero: month band', () => {
+  beforeEach(() => localStorage.clear())
+  it('shows "Gastaste en <mes>" with the amount in a band that opens the month report', () => {
+    render(
+      <MemoryRouter>
+        <HiddenAmountsProvider>
+          <HomeHero balance={{ totalCents: 100_000_00, methodCount: 1 }} monthExpenseCents={912_588_50} month="2026-12-01" />
+        </HiddenAmountsProvider>
+      </MemoryRouter>,
+    )
+    const band = screen.getByRole('link', { name: 'Ver detalle de los gastos de diciembre' })
+    expect(band).toHaveAttribute('href', '/este-mes')
+    expect(band).toHaveTextContent('Gastaste en diciembre')
+    expect(band).toHaveTextContent('$912.588,50')
+  })
+
+  it('has no band without the month spending', () => {
+    setup({ totalCents: 100_000_00, methodCount: 1 })
+    expect(screen.queryByText(/Gastaste en/)).toBeNull()
   })
 })
 

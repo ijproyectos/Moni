@@ -3,10 +3,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Heart,
-  Plus,
   Sparkles,
   Trash2,
-  Upload,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -291,7 +289,10 @@ export function GroupDetailPage() {
       <GroupBalanceHero
         headline={headline}
         myNetCents={myNet}
+        canSettleAtZero={kind === 'hogar'}
+        summaryTo={kind !== 'hogar' && kind !== 'pareja' ? `/grupos/${groupId}/resumen` : undefined}
         onSettle={() => setSheet({ type: 'settle' })}
+        onAddExpense={() => setSheet({ type: 'new' })}
         onRemind={canRemind && myNet > 0 ? () => void remind() : undefined}
       />
 
@@ -499,34 +500,6 @@ export function GroupDetailPage() {
           </button>
         </div>
       )}
-      <div
-        data-bottom-action
-        className="fixed inset-x-0 bottom-0 z-30 mx-auto flex w-full max-w-[430px] gap-2 bg-gradient-to-t from-canvas via-canvas/90 to-transparent px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-4"
-      >
-        <Button
-          className="flex-[1.3] whitespace-nowrap px-3 max-[359px]:text-[16px]"
-          onClick={() => setSheet({ type: 'new' })}
-        >
-          <Plus aria-hidden="true" className="mr-2 size-5" strokeWidth={2.5} /> Agregar gasto
-        </Button>
-        {kind === 'hogar' ? (
-          <Button
-            variant="ghost"
-            className="h-14 flex-1 whitespace-nowrap rounded-full border-2 border-line bg-card px-3 text-ink max-[359px]:text-[16px]"
-            onClick={() => setSheet({ type: 'settle' })}
-          >
-            <Check aria-hidden="true" className="mr-2 size-5" /> Saldar
-          </Button>
-        ) : kind !== 'pareja' ? (
-          <Link
-            to={`/grupos/${groupId}/resumen`}
-            className="flex h-14 flex-1 items-center justify-center gap-2 rounded-full border-2 border-line bg-card text-[18px] font-extrabold"
-          >
-            <Upload aria-hidden="true" className="size-5" /> Resumen
-          </Link>
-        ) : null}
-      </div>
-
       {sheet?.type === 'new' && (
         <SharedExpenseSheet groupId={groupId} onClose={() => setSheet(null)} />
       )}

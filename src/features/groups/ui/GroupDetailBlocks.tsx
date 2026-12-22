@@ -1,4 +1,5 @@
-import { Check, Pencil, Share2, Trash2, UsersRound, type LucideIcon } from 'lucide-react'
+import { Check, Pencil, Plus, Share2, Trash2, Upload, UsersRound, type LucideIcon } from 'lucide-react'
+import { Link } from 'react-router'
 import type { ReactNode } from 'react'
 import type { Cents } from '@/shared/lib/money'
 import { AmountDisplay } from '@/shared/ui/AmountDisplay'
@@ -10,49 +11,75 @@ import { useMyInitial } from '@/shared/ui/myInitialContext'
 import type { BalanceHeadline } from '../domain/groupsOverview'
 import { initialsOf } from '../domain/groupsOverview'
 
-/** Green hero of the group detail: who owes whom, the amount, and the two actions. */
+/** Green hero of the group detail: who owes whom, the amount, and the actions that fit the state. */
 export function GroupBalanceHero({
   headline,
   myNetCents,
+  canSettleAtZero = false,
+  summaryTo,
   onSettle,
+  onAddExpense,
   onRemind,
 }: {
   headline: BalanceHeadline
   myNetCents: Cents
+  /** Homes keep "Saldar" even when the balance is zero (same as the bar it replaces). */
+  canSettleAtZero?: boolean
+  /** Route of the group's summary (trips and other non-couple, non-home groups); omitted when there is none. */
+  summaryTo?: string
   onSettle: () => void
+  onAddExpense: () => void
   /** Only given when there is a real way to send a reminder (share or copy). */
   onRemind?: () => void
 }) {
-  const white = `flex h-[42px] items-center justify-center gap-1.5 rounded-full text-[14.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`
+  const base =
+    'flex h-[46px] items-center justify-center gap-1.5 rounded-full px-3 text-[14.5px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+  const cream = cn(base, 'bg-[#F1EEDD] font-bold text-[#0E1A13]')
+  const soft = cn(base, 'bg-white/[.16] font-semibold')
+  const owes = myNetCents < 0
+  const owed = myNetCents > 0
+  const remind = owed && onRemind
+  const primarySettle = owes || (owed && !remind) || (myNetCents === 0 && canSettleAtZero)
   return (
     <section aria-label="Saldo del grupo" className="flex flex-col gap-2.5 rounded-[30px] bg-mint px-[18px] py-4 text-white">
-      <div className="flex items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-lilac-soft text-[13px] font-bold text-[#4A3F96]"
-        >
-          {headline.otherName ? initialsOf(headline.otherName) : <UsersRound className="size-[18px]" />}
-        </span>
-        <p className="text-[15px] text-[#DDF3E6]">{headline.label}</p>
-      </div>
-      <BigFigure cents={Math.abs(myNetCents)} />
-      <div className={cn('grid gap-2', onRemind ? 'grid-cols-2' : 'grid-cols-1')}>
-        <button
-          type="button"
-          onClick={onSettle}
-          disabled={myNetCents === 0}
-          className={cn(white, 'bg-white font-bold text-mint-ink disabled:opacity-60')}
-        >
-          <Check aria-hidden="true" className="size-4" strokeWidth={2.4} />
-          Registrar pago
-        </button>
-        {onRemind && (
-          <button type="button" onClick={onRemind} className={cn(white, 'bg-white/[.16] font-semibold')}>
+      <p className="text-[15px] font-medium text-[#DDF3E6]">{headline.label}</p>
+      <BigFigure
+        cents={Math.abs(myNetCents)}
+        className={owes ? 'text-[#F2C94C]' : owed ? 'text-[#8FE0B4]' : undefined}
+      />
+      <div className={cn('grid gap-2', primarySettle || remind ? 'grid-cols-2' : 'grid-cols-1')}>
+        {primarySettle && (
+          <button type="button" onClick={onSettle} className={cream}>
+            <Check aria-hidden="true" className="size-4" strokeWidth={2.4} />
+            Saldar
+          </button>
+        )}
+        {remind && (
+          <button type="button" onClick={onRemind} className={cream}>
             <Share2 aria-hidden="true" className="size-4" />
             Recordarle
           </button>
         )}
+        <button type="button" onClick={onAddExpense} className={soft}>
+          <Plus aria-hidden="true" className="size-4" strokeWidth={2.5} />
+          Agregar gasto
+        </button>
       </div>
+      {(remind || summaryTo) && (
+        <div className="flex flex-wrap items-center gap-x-4">
+          {remind && (
+            <button type="button" onClick={onSettle} className="min-h-10 text-[14px] font-semibold underline underline-offset-2">
+              Registrar pago
+            </button>
+          )}
+          {summaryTo && (
+            <Link to={summaryTo} className="flex min-h-10 items-center gap-1.5 text-[14px] font-semibold underline underline-offset-2">
+              <Upload aria-hidden="true" className="size-4" />
+              Resumen
+            </Link>
+          )}
+        </div>
+      )}
     </section>
   )
 }
@@ -135,25 +162,16 @@ export function GroupExpenseRows({
 }) {
   if (rows.length === 0) return <p className="rounded-[26px] bg-card p-5 text-center text-[15px] text-text-muted">{empty}</p>
   return (
-    <ul className="divide-y divide-line rounded-[26px] bg-card px-4 py-0.5">
+    <ul className="divide-y divide-line px-1">
       {rows.map((r) => {
         const face = (
           <button
             type="button"
             onClick={() => onOpen(r.id)}
-            className={cn('grid w-full grid-cols-[40px_1fr_auto] items-center gap-3 py-[9px] text-left', FOCUS_RING)}
+            className={cn('grid w-full grid-cols-[1fr_auto] items-center gap-3 py-3 text-left', FOCUS_RING)}
           >
-            <span
-              aria-hidden="true"
-              className={cn(
-                'flex size-10 shrink-0 items-center justify-center rounded-full',
-                r.balanceTone === 'owes' ? 'bg-bad-bg text-bad-ink' : 'bg-ok-bg text-ok-ink',
-              )}
-            >
-              <r.icon className="size-[18px]" strokeWidth={2} />
-            </span>
             <span className="min-w-0">
-              <span className="line-clamp-2 block text-[15px] font-semibold">{r.title}</span>
+              <span className="line-clamp-2 block text-[16px] font-bold">{r.title}</span>
               <span className="block text-[12px] text-text-muted">{r.meta}</span>
             </span>
             <span className="text-right">
@@ -176,7 +194,7 @@ export function GroupExpenseRows({
           <li key={r.id}>
             {allowed ? (
               <SwipeRow
-                surfaceClassName="bg-card"
+                surfaceClassName="bg-canvas"
                 leadingAction={{ label: 'Editar', tone: 'primary', icon: <Pencil className="size-5" strokeWidth={2.2} />, ariaLabel: `Editar ${r.title}`, onPress: () => onEdit?.(r.id) }}
                 actions={[{ label: 'Eliminar', tone: 'danger', icon: <Trash2 className="size-5" strokeWidth={2.2} />, ariaLabel: `Eliminar ${r.title}`, onPress: () => onDelete?.(r.id) }]}
               >
