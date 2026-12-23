@@ -44,6 +44,8 @@ export function AmountInput({
         type="text"
         inputMode="decimal"
         autoComplete="off"
+        // Bigger than 16px by design: opts out of the iOS "at least 16px" rule in index.css, which would shrink it.
+        data-keep-size=""
         aria-invalid={invalid || undefined}
         placeholder={placeholder}
         className={cn(

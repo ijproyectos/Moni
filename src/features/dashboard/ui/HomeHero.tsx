@@ -81,8 +81,8 @@ function MonthBand({ cents, month }: { cents: Cents; month: string }) {
       aria-label={`Ver detalle de los gastos de ${monthName}`}
       className="flex items-center justify-between gap-3 bg-[#F1EEDD] px-5 py-3.5 text-[#0E1A13] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#0E1A13]"
     >
-      <span className="text-[14px] font-semibold">Gastaste en {monthName}</span>
-      <span className="font-display text-[20px] font-extrabold leading-none tracking-tight tabular-nums">
+      <span className="min-w-0 truncate text-[14px] font-semibold">Gastaste en {monthName}</span>
+      <span className="shrink-0 font-display text-[20px] font-extrabold leading-none tracking-tight tabular-nums">
         <AmountDisplay cents={cents} />
       </span>
     </Link>
