@@ -261,7 +261,7 @@ export function GroupsScreen({
                 Debés
               </Kicker>
               {owe > 0 ? (
-                <BigFigure cents={owe} className="text-[28px] text-[#F2C94C]" />
+                <BigFigure cents={owe} className="min-w-0 max-w-full truncate text-[clamp(20px,6.4vw,28px)] text-[#F2C94C]" />
               ) : (
                 <span className="text-[15px] font-semibold leading-[28px]">$0 · sin deudas</span>
               )}
@@ -275,7 +275,7 @@ export function GroupsScreen({
               <Kicker as="span" className="font-medium text-[#DDF3E6]!">
                 Te deben
               </Kicker>
-              <BigFigure cents={owed} signed={owed > 0} className="text-[28px] text-[#8FE0B4]" />
+              <BigFigure cents={owed} signed={owed > 0} className="min-w-0 max-w-full truncate text-[clamp(20px,6.4vw,28px)] text-[#8FE0B4]" />
             </button>
           </div>
           <h2 className="mt-1 text-[15px] font-bold">Tus grupos</h2>

@@ -902,12 +902,15 @@ html.dark .nav-glass {
 /*
  * iPhone: Safari zooms the whole page when a text field with a font under 16px gets focus, and it stays shifted sideways
  * (a sheet like "Editar movimiento" shows cut on the left, with the keyboard overlapping). Fields keep at least 16px there.
- * Outside the cascade layers on purpose: it wins over the size utilities of each field without !important.
+ * Outside the cascade layers on purpose: it wins over the size utilities of each field without !important, which is also why
+ * it would shrink the fields that are designed bigger than 16px (the amount field is 44-56px). Those opt out: with
+ * `data-keep-size` (AmountInput), or by already declaring a 17px/18px size in their classes (the shared field style).
+ * Smaller fields (text-sm, text-[15px]...) are still raised to 16px.
  */
 @supports (-webkit-touch-callout: none) {
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
-  textarea,
-  select {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([data-keep-size]):not([class*='text-[17px]']):not([class*='text-[18px]']),
+  textarea:not([data-keep-size]):not([class*='text-[17px]']):not([class*='text-[18px]']),
+  select:not([data-keep-size]):not([class*='text-[17px]']):not([class*='text-[18px]']) {
     font-size: max(16px, 1em);
   }
 }

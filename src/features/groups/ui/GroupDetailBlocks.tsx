@@ -33,7 +33,7 @@ export function GroupBalanceHero({
   onRemind?: () => void
 }) {
   const base =
-    'flex h-[46px] items-center justify-center gap-1.5 rounded-full px-3 text-[14.5px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+    'flex h-[46px] items-center justify-center min-w-0 gap-1.5 rounded-full px-2 text-[14px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
   const cream = cn(base, 'bg-[#F1EEDD] font-bold text-[#0E1A13]')
   const soft = cn(base, 'bg-white/[.16] font-semibold')
   const owes = myNetCents < 0
