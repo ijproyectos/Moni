@@ -28,10 +28,12 @@ export function ShellBottomBar() {
   const [plansOpen, setPlansOpen] = useState(false)
   if (!TAB_PATHS.includes(path) || keyboardOpen) return null
   return (
-    // In the flow, after <main>: `sticky bottom-0` keeps it over the content while scrolling, and at the end of the page it
-    // rests in its own place, so the content always ends above it (no padding to guess, nothing can hide behind it).
-    <div data-bottom-action className="sticky bottom-0 z-30 border-t border-[#DCD8BF] bg-[#FAF8EC] pb-[env(safe-area-inset-bottom)] dark:border-line dark:bg-[#16261C]">
+    // In the flow after <main> but zero tall: `sticky bottom-0` pins it to the screen, and the bar itself floats above its
+    // bottom edge (lifted by the safe area), so the page scrolls visibly behind the glass. <main> reserves the room.
+    <div data-bottom-action className="pointer-events-none sticky bottom-0 z-30 h-0">
+      <div className="absolute inset-x-0 bottom-0 pb-[calc(env(safe-area-inset-bottom)+12px)]">
       <BottomNav isPlus={plus.isPlus} onCrownClick={() => setPlansOpen(true)} />
+      </div>
       {plansOpen && <PlusSheet onClose={() => setPlansOpen(false)} />}
     </div>
   )
@@ -43,9 +45,9 @@ export function AppShell() {
   const { data: profile } = useProfile()
   const initial = initialOf(profile?.display_name, user?.email ?? '') || 'V'
   const { pathname } = useLocation()
-  // The bottom bar is in the flow (sticky), so it brings its own room; tab pages only need a small gap above it.
+  // The floating bar covers 64px + 12px gap + the safe area at the bottom: tab pages reserve that room (plus a little air).
   const guideActive = useGuideActive()
-  const bottomRoom = TAB_PATHS.includes(pathname) ? 'pb-4' : 'pb-10'
+  const bottomRoom = TAB_PATHS.includes(pathname) ? 'pb-[calc(env(safe-area-inset-bottom)+6.25rem)]' : 'pb-10'
   // Safety net for the server job: register what is already due for this person when the app opens.
   useSyncDueSubscriptions()
   // Due fixed expenses become pending bills (nothing is charged or registered by itself).

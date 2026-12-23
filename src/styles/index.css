@@ -865,3 +865,28 @@ html.dark .bg-lime {
     transform: rotate(6deg);
   }
 }
+
+/*
+ * Floating bottom bar ("glass"): translucent surface, blurred backdrop and a hairline border. Solid-ish fallback where
+ * backdrop-filter is not supported, so the labels stay readable over any content.
+ */
+.nav-glass {
+  background: rgb(250 248 236 / 0.96);
+  border: 1px solid rgb(11 61 46 / 0.12);
+  box-shadow: 0 10px 30px rgb(17 34 24 / 0.16);
+}
+html.dark .nav-glass {
+  background: rgb(22 38 28 / 0.96);
+  border-color: rgb(241 238 221 / 0.14);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .nav-glass {
+    background: rgb(250 248 236 / 0.7);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+  html.dark .nav-glass {
+    background: rgb(22 38 28 / 0.66);
+  }
+}

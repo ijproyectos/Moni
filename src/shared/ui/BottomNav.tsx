@@ -32,9 +32,10 @@ function GroupsIcon({ className }: { className?: string }) {
 
 function CardIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="1.5 1.5 21 21" aria-hidden="true" className={className}>
-      <rect x="3" y="5.5" width="18" height="13" rx="3.5" fill="currentColor" />
-      <rect x="3" y="9.6" width="18" height="2" fill="var(--nav-icon-cut, #FAF8EC)" />
+    <svg viewBox="1.5 1.5 21 21" aria-hidden="true" className={className} fill="currentColor">
+      {/* Two pieces with a gap for the stripe: no background color to match, so it works over glass. */}
+      <path d="M6.5 5.5h11A3.5 3.5 0 0 1 21 9v.6H3V9a3.5 3.5 0 0 1 3.5-3.5z" />
+      <path d="M3 11.6h18V15a3.5 3.5 0 0 1-3.5 3.5h-11A3.5 3.5 0 0 1 3 15z" />
     </svg>
   )
 }
@@ -72,12 +73,14 @@ function NavTab({ to, match, also = [], label, icon: Icon, end }: NavItem) {
       title={label}
       aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[20px] px-0.5 outline-none',
+        'flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 outline-none',
         RING,
-        'motion-safe:transition motion-safe:active:scale-[0.97] active:brightness-95',
+        'motion-safe:active:scale-[0.97]',
+        'motion-safe:transition-colors motion-safe:duration-200',
+        // Active: a soft translucent pill behind icon and label (mint tint in light, cream in dark); inactive: muted.
         isActive
-          ? 'bg-[#1B3A2E] text-[#F1EEDD] [--nav-icon-cut:#1B3A2E] dark:bg-[#F1EEDD] dark:text-[#0E1A13] dark:[--nav-icon-cut:#F1EEDD]'
-          : 'text-[#1B3A2E] [--nav-icon-cut:#FAF8EC] dark:text-[#CFE0D5] dark:[--nav-icon-cut:#16261C]',
+          ? 'bg-[#0B3D2E]/[.12] text-[#0B3D2E] dark:bg-[#F1EEDD]/[.18] dark:text-[#F1EEDD]'
+          : 'text-[#566A5C] dark:text-[#9BB0A3]',
       )}
     >
       <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={isActive ? 2.3 : 1.9} />
@@ -89,13 +92,16 @@ function NavTab({ to, match, also = [], label, icon: Icon, end }: NavItem) {
   )
 }
 
-/** Flat bottom bar (the shell paints its band and top border): the four tabs (each shows its name, the active one is a filled pill and bolder) and the profile avatar. */
+/** Floating glass bar (see `.nav-glass`): the four tabs (each shows its name, the active one is a filled pill and bolder) and the profile avatar. */
 export function BottomNav({ isPlus = false, onCrownClick }: { isPlus?: boolean; onCrownClick?: () => void }) {
   const initial = useMyInitial()
   const plusNoteId = useId()
   return (
-    <div className="h-[72px] px-3">
-      <nav aria-label="Navegación principal" className="flex h-full min-w-0 items-stretch gap-1 py-2">
+    <div className="h-[64px] px-4">
+      <nav
+        aria-label="Navegación principal"
+        className="nav-glass pointer-events-auto flex h-full min-w-0 items-stretch gap-1 rounded-full p-1.5"
+      >
         {NAV_ITEMS.map((item) => (
           <NavTab key={item.to} {...item} />
         ))}
