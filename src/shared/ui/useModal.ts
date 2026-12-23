@@ -13,7 +13,7 @@ export function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void
 
     // The panel itself takes focus (it is labelled and Tab moves on from there), unless a field asks for it: a ring on the
     // close button every time a sheet opens is noise, and a keyboard popping up by itself is worse.
-    ;(node?.querySelector<HTMLElement>('[data-autofocus]') ?? node)?.focus()
+    ;(node?.querySelector<HTMLElement>('[data-autofocus]') ?? node)?.focus({ preventScroll: true })
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
@@ -42,7 +42,8 @@ export function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void
     return () => {
       document.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = overflow
-      previous?.focus?.()
+      // preventScroll: giving focus back must not scroll or pan the screen underneath (it looked off-center after editing).
+      previous?.focus?.({ preventScroll: true })
     }
     // onClose is intentionally read through the latest closure only at event time.
     // eslint-disable-next-line react-hooks/exhaustive-deps

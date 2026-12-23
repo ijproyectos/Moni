@@ -247,6 +247,8 @@ html.dark .bg-lime {
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
+    /* Nothing may widen the page sideways (iOS would pan the whole screen); `clip` keeps sticky bars working. */
+    overflow-x: clip;
     /* Opening a sheet locks the scroll: keep the space of the scrollbar so the page does not shift sideways. */
     scrollbar-gutter: stable;
   }
@@ -260,6 +262,7 @@ html.dark .bg-lime {
     -webkit-font-smoothing: antialiased;
     /* A long unbroken word (a name, a pasted code) breaks instead of widening its box, so no screen grows past the phone. */
     overflow-wrap: anywhere;
+    overflow-x: clip;
   }
 
   :focus-visible {
