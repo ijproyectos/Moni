@@ -51,13 +51,28 @@ function useKeyboardBox(): CSSProperties | undefined {
     const update = () =>
       setBox(
         window.innerHeight - viewport.height > KEYBOARD_MIN_PX
-          ? { top: viewport.offsetTop, height: viewport.height, bottom: 'auto' }
+          ? {
+              top: viewport.offsetTop,
+              left: viewport.offsetLeft,
+              width: viewport.width,
+              height: viewport.height,
+              bottom: 'auto',
+              right: 'auto',
+            }
           : undefined,
       )
     update()
+    // iOS reports the final size after the keyboard animation: measure again once it settles.
+    const settle = () => {
+      for (const ms of [120, 350, 700]) window.setTimeout(update, ms)
+    }
+    document.addEventListener('focusin', settle)
+    document.addEventListener('focusout', settle)
     viewport.addEventListener('resize', update)
     viewport.addEventListener('scroll', update)
     return () => {
+      document.removeEventListener('focusin', settle)
+      document.removeEventListener('focusout', settle)
       viewport.removeEventListener('resize', update)
       viewport.removeEventListener('scroll', update)
     }

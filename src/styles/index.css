@@ -890,3 +890,16 @@ html.dark .nav-glass {
     background: rgb(22 38 28 / 0.66);
   }
 }
+
+/*
+ * iPhone: Safari zooms the whole page when a text field with a font under 16px gets focus, and it stays shifted sideways
+ * (a sheet like "Editar movimiento" shows cut on the left, with the keyboard overlapping). Fields keep at least 16px there.
+ * Outside the cascade layers on purpose: it wins over the size utilities of each field without !important.
+ */
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
