@@ -246,6 +246,11 @@ html.dark .bg-lime {
 
 @layer base {
   html {
+    /*
+     * How far the floating bottom bar sits above the physical bottom edge: as low as it can go without touching the iPhone
+     * home indicator (which lives in the lowest ~14px of the safe area), and 8px on phones without one.
+     */
+    --nav-bottom: max(calc(env(safe-area-inset-bottom) - 14px), 8px);
     -webkit-tap-highlight-color: transparent;
     /* Nothing may widen the page sideways (iOS would pan the whole screen); `clip` keeps sticky bars working. */
     overflow-x: clip;
