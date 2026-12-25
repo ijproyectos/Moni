@@ -5,8 +5,9 @@ import type { Category } from '@/features/categories/domain/category'
 import { formatDayMonth, formatLongDay, formatRelativeDay } from '@/shared/lib/dates'
 import type { IsoDate } from '@/shared/lib/month'
 import { argentinaTodayIso, todayIso } from '@/shared/lib/month'
-import { formatArs } from '@/shared/lib/money'
-import { AmountDisplay } from '@/shared/ui/AmountDisplay'
+import { formatArs, formatRate, formatUsd } from '@/shared/lib/money'
+import { AmountDisplay, MASK } from '@/shared/ui/AmountDisplay'
+import { useHiddenAmounts } from '@/shared/ui/hiddenAmountsContext'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
 import { getCategoryIcon } from '@/shared/ui/categoryIcons'
 import { cn } from '@/shared/ui/cn'
@@ -24,6 +25,7 @@ import {
   isOpening,
   isSavingsMove,
   groupKindLabel,
+  hasUsdOriginal,
   isScheduled,
   isSavingsFunded,
   type Transaction,
@@ -80,6 +82,7 @@ export function MovementDetail({
   onConfirm,
   onDelete,
 }: MovementDetailProps) {
+  const { hidden } = useHiddenAmounts()
   const today = todayIso()
   const income = addsToBalance(transaction.kind)
   const adjustment = isAdjustment(transaction.kind) || isOpening(transaction.kind)
@@ -117,6 +120,14 @@ export function MovementDetail({
     rows.push(['Estado', confirmable ? 'Por confirmar: todavía no es parte de tu gasto' : 'Programada: todavía no es parte de tu gasto'])
   if (transaction.plannedAmountCents != null && transaction.plannedAmountCents !== transaction.amountCents)
     rows.push(['Monto registrado', formatArs(transaction.plannedAmountCents)])
+  // The original is always US$ (never converted to the display currency); it is masked like any amount when hidden.
+  if (hasUsdOriginal(transaction))
+    rows.push([
+      'Original',
+      hidden
+        ? MASK
+        : `${formatUsd(transaction.originalAmountCents ?? 0)} · dólar tarjeta ${formatRate(transaction.fxRate ?? 0)}`,
+    ])
   if (transaction.statementClosingOn)
     rows.push(['Entra en el resumen', `cierra el ${formatDayMonth(transaction.statementClosingOn)}`])
   if (!Number.isNaN(new Date(transaction.createdAt).getTime()))

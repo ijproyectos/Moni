@@ -15,6 +15,13 @@ vi.mock('@/features/accounts/api/useDefaultAccount', () => ({
   useSetDefaultAccount: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
+const rateData = vi.hoisted(() => ({
+  current: { sell: 1350, updatedAt: '2026-12-01T12:00:00Z' } as { sell: number; updatedAt: string } | undefined,
+}))
+vi.mock('@/features/subscriptions/api/useDollarCardRate', () => ({
+  useDollarCardRate: () => ({ data: rateData.current, isPending: false }),
+}))
+
 const CASH = '11111111-1111-4111-8111-111111111111'
 const BANK = '44444444-4444-4444-8444-444444444444'
 const CARD = '55555555-5555-4555-8555-555555555555'
@@ -747,5 +754,103 @@ describe('MovementSheet: movement paid from savings', () => {
     await user.clear(screen.getByLabelText('Nombre'))
     await user.click(screen.getByRole('button', { name: 'Guardar' }))
     await waitFor(() => expect(renameTx).toHaveBeenCalledWith({ id: 's1', note: null }))
+  })
+})
+
+describe('MovementSheet: dollars', () => {
+  beforeEach(() => {
+    createTx.mockClear()
+    updateTx.mockClear()
+    accountsData.current = [account(CASH, 'Efectivo', 100_000_00)]
+    savingsData.current = null
+    tripsData.current = []
+  })
+
+  async function fillUsd(user: ReturnType<typeof userEvent.setup>, amount: string) {
+    await user.click(screen.getByRole('button', { name: 'US$' }))
+    await user.type(screen.getByLabelText('Monto'), amount)
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    await user.click(screen.getByRole('button', { name: /^Guardar/ }))
+  }
+
+  it('asks pesos or dollars before saving and saves nothing yet', async () => {
+    const { user } = renderSheet()
+    await fillUsd(user, '20')
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('¿Lo guardamos en pesos o en dólares?')
+    expect(dialog).toHaveTextContent('US$ 20 equivalen a $27.000 al dólar tarjeta de hoy ($1.350).')
+    expect(createTx).not.toHaveBeenCalled()
+  })
+
+  it('"En dólares" keeps the original', async () => {
+    const { user } = renderSheet()
+    await fillUsd(user, '20')
+    await user.click(await screen.findByRole('button', { name: 'En dólares' }))
+    await waitFor(() => expect(createTx).toHaveBeenCalledTimes(1))
+    expect(createTx.mock.calls[0]?.[0]).toMatchObject({
+      amount: 2_700_000,
+      fxRate: 1350,
+      originalAmountCents: 2000,
+      currency: 'USD',
+    })
+  })
+
+  it('"En pesos" saves only the pesos', async () => {
+    const { user } = renderSheet()
+    await fillUsd(user, '20')
+    await user.click(await screen.findByRole('button', { name: 'En pesos' }))
+    await waitFor(() => expect(createTx).toHaveBeenCalledTimes(1))
+    const values = createTx.mock.calls[0]?.[0]
+    expect(values.amount).toBe(2_700_000)
+    expect(values.fxRate).toBeUndefined()
+    expect(values.originalAmountCents).toBeUndefined()
+  })
+
+  it('"Cancelar" returns to the form and saves nothing', async () => {
+    const { user, onClose } = renderSheet()
+    await fillUsd(user, '20')
+    await user.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByLabelText('Monto')).toHaveValue('20')
+    expect(createTx).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('the question comes before the overdraft warning', async () => {
+    accountsData.current = [account(CASH, 'Efectivo', 10_000_00)]
+    const { user } = renderSheet()
+    await fillUsd(user, '20')
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('¿Lo guardamos en pesos o en dólares?')
+    await user.click(screen.getByRole('button', { name: 'En dólares' }))
+    expect(await screen.findByText('Te falta saldo')).toBeInTheDocument()
+    expect(createTx).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Continuar igual' }))
+    await waitFor(() => expect(createTx).toHaveBeenCalledTimes(1))
+    expect(createTx.mock.calls[0]?.[0]).toMatchObject({ originalAmountCents: 2000 })
+  })
+
+  it('pesos movements are never asked about', async () => {
+    const { user } = renderSheet()
+    await fillExpense(user, '4000')
+    await waitFor(() => expect(createTx).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('¿Lo guardamos en pesos o en dólares?')).toBeNull()
+  })
+
+  it('editing a movement already in dollars keeps the original without asking', async () => {
+    const { user } = renderSheet({
+      transaction: makeTransaction({
+        kind: 'expense',
+        accountId: CASH,
+        categoryId: FOOD,
+        amountCents: 2_400_000,
+        originalAmountCents: 2000,
+        originalCurrency: 'USD',
+        fxRate: 1200,
+      }),
+    })
+    await user.click(screen.getByRole('button', { name: 'Guardar' }))
+    await waitFor(() => expect(updateTx).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(updateTx.mock.calls[0]?.[0].values).toMatchObject({ amount: 2_400_000, fxRate: 1200, originalAmountCents: 2000 })
   })
 })

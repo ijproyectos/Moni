@@ -58,6 +58,17 @@ export function formatMoney(cents: Cents, currencyCode: string, options: { signe
   return `${sign}${currencySymbol(currencyCode)}${abs}`
 }
 
+/** US dollars the way Argentina writes them: "US$ 20", "US$ 20,50". `cents` are USD cents. */
+export function formatUsd(cents: Cents): string {
+  const formatter = cents % 100 === 0 ? wholeFormatter : fractionFormatter
+  return `US$ ${formatter.format(Math.abs(cents) / 100)}`
+}
+
+/** A rate (ARS per USD) as pesos: "$1.350", "$1.350,50". */
+export function formatRate(rate: number): string {
+  return formatArs(Math.round(rate * 100))
+}
+
 /** Splits an amount into equal integer-cent shares; leftover cents go to the first shares. */
 export function splitEqually(total: Cents, parts: number): Cents[] {
   if (!Number.isInteger(total) || total < 0)

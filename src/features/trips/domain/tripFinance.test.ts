@@ -129,3 +129,13 @@ describe('mi parte de una reserva', () => {
     expect(state).toMatchObject({ paidCents: 100_000_00, pendingCents: 200_000_00 })
   })
 })
+
+describe('un gasto cargado en dólares desde el formulario', () => {
+  it('cuenta sus US$ originales en el viaje y deja los pesos como libro', () => {
+    const item = spendFromMovement(
+      makeTransaction({ amountCents: 2_700_000, originalAmountCents: 2000, originalCurrency: 'USD', fxRate: 1350 }),
+    )
+    expect(item.ars).toBe(2_700_000)
+    expect(item.usd).toBe(2000)
+  })
+})
