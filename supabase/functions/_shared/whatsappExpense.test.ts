@@ -242,3 +242,98 @@ describe('processInboundMessage: linking a number with "VINCULAR <code>"', () =>
     expect(calls.rpc).toHaveLength(0)
   })
 })
+
+describe('processInboundMessage: currency conversion', () => {
+  const CONVERT_WA = '5491155556666'
+  const fxRates = {
+    reference: { rates: { USD: 0.001, BRL: 0.005 }, updatedAt: '2026-12-23T00:00:01.000Z' },
+    card: { sell: 1500, updatedAt: new Date().toISOString() },
+  }
+
+  function setup(options: { linked?: boolean; anthropicKey?: string | undefined; rates?: typeof fxRates | null } = {}) {
+    const calls = { rpc: [] as string[], tables: [] as string[], sent: [] as string[], rateFetches: 0 }
+    const admin = {
+      from(table: string) {
+        calls.tables.push(table)
+        if (table === 'whatsapp_links') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: options.linked === false ? null : { user_id: 'u1' }, error: null }),
+              }),
+            }),
+          }
+        }
+        throw new Error(`unexpected table ${table}`)
+      },
+      rpc: async (fn: string) => {
+        calls.rpc.push(fn)
+        return { data: true, error: null }
+      },
+    } as unknown as AdminClient
+    const env = {
+      admin,
+      anthropicKey: 'anthropicKey' in options ? options.anthropicKey : 'key',
+      fx: {
+        getRates: async () => {
+          calls.rateFetches += 1
+          if (options.rates === null) throw new Error('down')
+          return options.rates ?? fxRates
+        },
+      },
+      sendReply: async (_to: string, text: string) => {
+        calls.sent.push(text)
+      },
+      logLabel: 'test',
+    }
+    return { env, calls }
+  }
+
+  const send = (env: ReturnType<typeof setup>['env'], body: string) =>
+    processInboundMessage(env, { waId: CONVERT_WA, wamid: 'wamid.1', body })
+
+  it('answers a conversion with no quota, no Plus check and no expense log', async () => {
+    const { env, calls } = setup()
+    await send(env, 'cuánto son 20 dólares en pesos')
+    expect(calls.sent).toEqual([
+      '20 dólares ≈ $30.000 (al dólar tarjeta de hoy: $1.500). Es una estimación, no incluye impuestos.',
+    ])
+    expect(calls.rpc).toEqual([])
+    expect(calls.tables).toEqual(['whatsapp_links'])
+  })
+
+  it('answers even without an Anthropic key (it is deterministic)', async () => {
+    const { env, calls } = setup({ anthropicKey: undefined })
+    await send(env, 'voy a gastar 10 reales en una comida, cuántos pesos serían?')
+    expect(calls.sent).toHaveLength(1)
+    expect(calls.sent[0]).toContain('10 reales ≈ $3.000')
+  })
+
+  it('still asks unlinked senders to link first, without fetching rates', async () => {
+    const { env, calls } = setup({ linked: false })
+    await send(env, 'cuánto son 20 dólares en pesos')
+    expect(calls.sent).toEqual([REPLY_NOT_LINKED])
+    expect(calls.rateFetches).toBe(0)
+  })
+
+  it('answers honestly when the rates are down', async () => {
+    const { env, calls } = setup({ rates: null })
+    await send(env, 'cuánto son 20 dólares en pesos')
+    expect(calls.sent).toEqual([
+      'No pude traer la cotización ahora, probá de nuevo en un rato. No te quiero dar un número inventado.',
+    ])
+  })
+
+  it('ask-backs do not fetch rates', async () => {
+    const { env, calls } = setup()
+    await send(env, 'cuánto son dólares en pesos')
+    expect(calls.sent).toEqual(['¿De cuánto es? Mandame algo como «cuánto son 20 dólares en pesos».'])
+    expect(calls.rateFetches).toBe(0)
+  })
+
+  it('answers the reverse direction', async () => {
+    const { env, calls } = setup()
+    await send(env, 'cuántos reales son 10000 pesos')
+    expect(calls.sent).toEqual(['$10.000 ≈ 33,33 reales al dólar tarjeta. Es una estimación, no incluye impuestos.'])
+  })
+})

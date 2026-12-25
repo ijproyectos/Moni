@@ -7,6 +7,7 @@ import {
   installmentPlanToAmortizableDebt,
   simulateDebtPayoff,
 } from '../_shared/debtPayoff.ts'
+import { convertToArs } from '../_shared/currencyConvert.ts'
 import { finConfig, finValidationBounds } from '../_shared/finConfig.ts'
 import {
   assessPaydayRisk,
@@ -427,6 +428,10 @@ describe('prompt and request body', () => {
     expect(p).toMatch(/Do not call any tool for an out-of-scope request/)
     expect(p).toMatch(/answer only the in-scope part/)
     expect(p).toContain('Eso se me escapa, yo me ocupo de tu plata en Moni')
+    // Currency conversion is in scope and never invented.
+    expect(p).toContain('currency conversion and exchange rates (dólar tarjeta, reference rates) for amounts the person gives you')
+    expect(p).toContain('(currency conversion is allowed)')
+    expect(p).toMatch(/never invent a rate/)
     // The scope rules sit before the security rules and the answer style, so a long prompt cannot bury them.
     expect(p.indexOf('Scope (strict')).toBeLessThan(p.indexOf('Security rules'))
   })
@@ -434,7 +439,7 @@ describe('prompt and request body', () => {
     const base = { model: 'm', system: 's', messages: [user('x')] }
     expect(buildRequestBody({ ...base, final: false }).tool_choice).toEqual({ type: 'auto' })
     expect(buildRequestBody({ ...base, final: true }).tool_choice).toEqual({ type: 'none' })
-    expect(buildRequestBody({ ...base, final: false }).tools).toHaveLength(16)
+    expect(buildRequestBody({ ...base, final: false }).tools).toHaveLength(17)
   })
   it('sends a thinking-aware output budget and a low effort', () => {
     const body = buildRequestBody({ model: 'm', system: 's', messages: [user('x')], final: false })
@@ -447,7 +452,7 @@ describe('prompt and request body', () => {
   it('exposes read-only tools plus exactly the two memory writes', () => {
     const names = buildRequestBody({ model: 'm', system: 's', messages: [], final: false }).tools.map((t) => t.name)
     const calculators: readonly string[] = PLANNING_TOOL_NAMES
-    expect(names.filter((n) => !(n.startsWith('get_') || n.startsWith('list_') || calculators.includes(n)))).toEqual(['remember', 'forget_memory'])
+    expect(names.filter((n) => !(n.startsWith('get_') || n.startsWith('list_') || calculators.includes(n) || n === 'convert_currency'))).toEqual(['remember', 'forget_memory'])
   })
 })
 
@@ -1598,5 +1603,76 @@ describe('shapePeriodSummary savings', () => {
       savings_in: 5,
     })
     expect(shapePeriodSummary(base, '2026-11-01', '2026-11-30')).toMatchObject({ savings_out: 0, savings_in: 0 })
+  })
+})
+
+describe('convert_currency tool (assistant slice)', () => {
+  const parse = (input: unknown) => parseToolInput('convert_currency', input, TODAY)
+  const rates = {
+    reference: { rates: { USD: 0.001, BRL: 0.005 }, updatedAt: '2026-12-23T00:00:01.000Z' },
+    card: { sell: 1500, updatedAt: '2026-12-23T14:30:00.000Z' },
+  }
+  const run = async (input: unknown, fx: { getRates: () => Promise<typeof rates> }) => {
+    const { db, calls } = fakeDb({})
+    const r = await executeTool(db, 'convert_currency', input, { today: TODAY, userId: 'me', fx })
+    return { r, calls, json: r.isError ? null : JSON.parse(r.content) }
+  }
+
+  it('is declared with a strict schema and the ask-do-not-guess rule', () => {
+    const def = TOOL_DEFINITIONS.find((t) => t.name === 'convert_currency') as {
+      description: string
+      input_schema: { required?: readonly string[]; additionalProperties: boolean }
+    }
+    expect(def.input_schema.required).toEqual(['amount', 'currency'])
+    expect(def.input_schema.additionalProperties).toBe(false)
+    expect(def.description).toMatch(/ASK/)
+    expect(def.description).toMatch(/never invent a rate/)
+  })
+
+  it('validates its input', () => {
+    expect(parse({ amount: 20, currency: 'usd' })).toEqual({
+      ok: true,
+      args: { name: 'convert_currency', amount: 20, currency: 'USD', direction: 'to_ars' },
+    })
+    expect(parse({ amount: 10000, currency: 'BRL', direction: 'from_ars' })).toMatchObject({ ok: true })
+    expect(parse({ currency: 'USD' })).toMatchObject({ ok: false, error: expect.stringContaining('missing_amount') })
+    expect(parse({ amount: 5 })).toMatchObject({ ok: false, error: expect.stringContaining('missing_currency') })
+    expect(parse({ amount: -5, currency: 'USD' })).toMatchObject({ ok: false })
+    expect(parse({ amount: 0, currency: 'USD' })).toMatchObject({ ok: false })
+    expect(parse({ amount: '5', currency: 'USD' })).toMatchObject({ ok: false })
+    expect(parse({ amount: 5, currency: 'dolares' })).toMatchObject({ ok: false })
+    expect(parse({ amount: 5, currency: 'USD', direction: 'sideways' })).toMatchObject({ ok: false })
+  })
+
+  it('returns exactly what convertToArs computes', async () => {
+    const { json } = await run({ amount: 10, currency: 'BRL' }, { getRates: async () => rates })
+    const calc = convertToArs({ amount: 10, currency: 'BRL', referenceRates: rates.reference, dollarCardRate: rates.card })
+    expect(calc).toMatchObject({ kind: 'ok', amount: 3000 })
+    expect(json.result).toEqual({ pesos: 3000 })
+    expect(json.method).toBe('tarjeta')
+  })
+
+  it('converts pesos to a currency', async () => {
+    const { json } = await run({ amount: 15000, currency: 'BRL', direction: 'from_ars' }, { getRates: async () => rates })
+    expect(json.result).toEqual({ amount: 50, currency: 'BRL' })
+  })
+
+  it('flags the reference fallback when there is no dólar tarjeta', async () => {
+    const { json } = await run({ amount: 10, currency: 'BRL' }, { getRates: async () => ({ ...rates, card: null as never }) })
+    expect(json.method).toBe('reference')
+    expect(json.note).toMatch(/reference rate/)
+  })
+
+  it('reports unavailable rates as an error, never a number', async () => {
+    const down = { getRates: async () => ({ reference: null as never, card: null as never }) }
+    expect(await run({ amount: 10, currency: 'USD' }, down).then((x) => x.r)).toMatchObject({ isError: true, content: expect.stringContaining('rates_unavailable') })
+    const throwing = { getRates: async () => { throw new Error('x') } }
+    expect(await run({ amount: 10, currency: 'USD' }, throwing).then((x) => x.r)).toMatchObject({ isError: true })
+    expect(await run({ amount: 10, currency: 'XYZ' }, { getRates: async () => rates }).then((x) => x.r)).toMatchObject({ isError: true, content: expect.stringContaining('rate_not_available') })
+  })
+
+  it('never touches the database', async () => {
+    const { calls } = await run({ amount: 10, currency: 'USD' }, { getRates: async () => rates })
+    expect(calls).toEqual([])
   })
 })

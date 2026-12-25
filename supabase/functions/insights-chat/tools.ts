@@ -1,5 +1,5 @@
 // Executors of the tools of insights-chat: nine READ-ONLY data tools, five planning tools (read-only data gathering
-// plus deterministic calculators, see planning.ts) and `remember` / `forget_memory`, the ONLY writes the
+// plus deterministic calculators, see planning.ts), convert_currency (live rates, no Moni data) and `remember` / `forget_memory`, the ONLY writes the
 // function performs, limited to the caller's own assistant_memories through the RPCs save_assistant_memory and
 // delete_assistant_memory. They receive a Supabase client built from the CALLER's JWT and the anon key (so RLS
 // isolates the data); the service role is never used. No npm imports here: the client is typed structurally so
@@ -27,6 +27,7 @@ import {
   toNumber,
   cleanText,
   type MemoryRow,
+  type ToolArgs,
   type ToolRunResult,
   withCard,
 } from './lib.ts'
@@ -39,6 +40,8 @@ import {
   type DebtInputs,
   type SnapshotInput,
 } from './planning.ts'
+import { convertFromArs, convertToArs } from '../_shared/currencyConvert.ts'
+import { createFxProvider, type FxProvider } from '../_shared/whatsappConvert.ts'
 import type {
   AntExpensesPayload,
   CategoryAmount,
@@ -76,6 +79,8 @@ export interface Db {
 }
 
 export interface ToolContext {
+  /** Optional: rates for convert_currency (tests inject a fake; the default fetches live, see whatsappConvert.ts). */
+  fx?: FxProvider
   today: string
   /** `sub` of the caller's JWT; only used to mark "me" in group balances. */
   userId: string | null
@@ -378,6 +383,48 @@ export async function loadMemories(db: Db): Promise<MemoryRow[]> {
   }
 }
 
+// --- convert_currency (slice 2: the assistant answers conversions with the same policy as the app and WhatsApp) ---
+// The caller's client can not read fx_rates_daily (server only), so this tool uses the live rates and has no table
+// fallback: when they are down it says so. Never throws.
+async function runConvertCurrency(
+  args: Extract<ToolArgs, { name: 'convert_currency' }>,
+  fx: FxProvider,
+): Promise<ToolRunResult> {
+  let rates
+  try {
+    rates = await fx.getRates()
+  } catch {
+    rates = { reference: null, card: null }
+  }
+  const input = { currency: args.currency, referenceRates: rates.reference, dollarCardRate: rates.card }
+  const result =
+    args.direction === 'to_ars'
+      ? convertToArs({ ...input, amount: args.amount })
+      : convertFromArs({ ...input, arsAmount: args.amount })
+  if (result.kind === 'unavailable') {
+    return {
+      content:
+        result.reason === 'unknown-currency'
+          ? `rate_not_available: no rate for ${args.currency}; tell the person you do not have it`
+          : 'rates_unavailable: could not fetch the rates right now; tell the person to try again later and do not invent a number',
+      isError: true,
+    }
+  }
+  return serializeToolResult({
+    direction: args.direction,
+    input: { amount: args.amount, currency: args.currency },
+    result: args.direction === 'to_ars' ? { pesos: result.amount } : { amount: result.amount, currency: args.currency },
+    method: result.method,
+    ars_per_unit: result.arsPerUnit,
+    ...(result.usdPerUnit === undefined ? {} : { usd_per_unit: result.usdPerUnit }),
+    ...(result.cardUpdatedAt === undefined ? {} : { card_rate_updated_at: result.cardUpdatedAt }),
+    note:
+      result.method === 'reference'
+        ? 'Dólar tarjeta not available: this uses the plain reference rate, so it can differ from what the card charges. Estimate.'
+        : 'Estimate at the dólar tarjeta, taxes not included.',
+  })
+}
+
 /** Runs one tool call. Never throws and never returns raw database messages: the model gets short codes only. */
 export async function executeTool(
   db: Db,
@@ -552,6 +599,8 @@ export async function executeTool(
         return serializeToolResult(runSalaryDistribution(args))
       case 'simulate_debt_payoff':
         return serializeToolResult(runDebtPayoff(args, await loadDebtInputs(db, ctx.today)))
+      case 'convert_currency':
+        return await runConvertCurrency(args, ctx.fx ?? createFxProvider(undefined))
       case 'remember': {
         const res = await db.rpc('save_assistant_memory', { p_kind: args.kind, p_content: args.content })
         if (res.error) {

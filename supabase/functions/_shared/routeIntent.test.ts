@@ -145,3 +145,37 @@ describe('mentionsUnsupportedFrequency / mentionsAmount', () => {
     expect(mentionsAmount('suscripción netflix')).toBe(false)
   })
 })
+
+describe('routeIntent: currency conversion', () => {
+  const cases: Array<[string, Intent]> = [
+    ['voy a gastar 10 reales en una comida, cuántos pesos serían?', 'convert'],
+    ['cuánto son 20 dólares en pesos', 'convert'],
+    ['50 libras a pesos', 'convert'],
+    ['a cuánto equivalen 100 euros', 'convert'],
+    ['Moni, cuánto son 20 usd?', 'convert'],
+    ['cuántos reales son 10000 pesos', 'convert'],
+    ['convertime 30 euros', 'convert'],
+    ['5 reales cuánto es en pesos?', 'convert'],
+    // An amount in a foreign currency without a cue is still an expense.
+    ['gasté 10 reales en comida', 'expense'],
+    ['pagué 20 dólares', 'expense'],
+    ['netflix 10 dólares', 'expense'],
+    ['20 dólares uber', 'expense'],
+    ['compré 50 libras de papas', 'expense'],
+    // Questions about the person's own data or without a convertible amount stay with the assistant.
+    ['cuánto gasté en dólares este mes?', 'assistant'],
+    ['cuánto gasté este mes?', 'assistant'],
+    ['cuánto son 500 pesos?', 'assistant'],
+    ['dólar tarjeta hoy?', 'assistant'],
+  ]
+
+  it.each(cases)('%j -> %s', (text, expected) => {
+    expect(routeIntent(text)).toBe(expected)
+    // "pagué ..." is a recurring CANDIDATE with the opt-in (the core confirms it and otherwise loads the expense).
+    if (!text.startsWith('pagué')) expect(routeIntent(text, { recurring: true })).toBe(expected)
+  })
+
+  it('keeps recurring items recurring', () => {
+    expect(routeIntent('agregá gasto fijo Netflix 10 dólares todos los meses', { recurring: true })).toBe('recurring')
+  })
+})
