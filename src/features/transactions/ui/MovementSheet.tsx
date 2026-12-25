@@ -23,6 +23,7 @@ import { useCategories } from '@/features/categories/api/useCategories'
 import { useDailyAllowance } from '@/features/dashboard/api/useDailyAllowance'
 import { AhorroSheet } from '@/features/ahorros/ui/AhorroSheet'
 import { SharedMovementForm } from '@/features/groups/ui/SharedMovementForm'
+import { useDollarCardRate } from '@/features/subscriptions/api/useDollarCardRate'
 import { formatAmountInput } from '@/shared/lib/amountInput'
 import { formatRelativeDay } from '@/shared/lib/dates'
 import { todayIso } from '@/shared/lib/month'
@@ -42,12 +43,14 @@ import type {
   TransactionFormValues,
   TransferFormValues,
 } from '../domain/transaction'
+import { hasUsdOriginal } from '../domain/transaction'
 import type { MovementPrefill, SheetMode } from './movementSheetContext'
 import { ExpenseSaved, type SavedExpense } from './ExpenseSaved'
 import { ShareRow } from './FormRows'
 import { RenameMovementSheet } from './RenameMovementSheet'
 import { TransactionForm, type TransactionDraft } from './TransactionForm'
 import { TransferForm } from './TransferForm'
+import { UsdChoiceSheet } from './UsdChoiceSheet'
 
 interface MovementSheetProps {
   initialMode: SheetMode
@@ -73,6 +76,7 @@ const MODE_OPTIONS: readonly SegmentOption<SheetMode>[] = [
 ]
 
 type PendingOverdraft =
+  | { type: 'currency'; values: TransactionFormValues }
   | {
       type: 'limit'
       values: TransactionFormValues
@@ -144,6 +148,9 @@ export function MovementSheet({
   const updateTransaction = useUpdateTransaction()
   const createTransfer = useCreateTransfer()
   const freshSavings = useFreshSavings()
+  const dollarRate = useDollarCardRate()
+  // Undefined while loading; null when it failed with nothing cached (US$ is then disabled in the form).
+  const usdRate = dollarRate.data?.sell ?? (dollarRate.isPending ? 'loading' : null)
 
   const accounts = useMemo(
     () =>
@@ -200,9 +207,33 @@ export function MovementSheet({
     })
   }
 
+  /** First step of saving: a movement typed in dollars asks whether to keep the original (never when it already has one). */
   async function saveTransaction(values: TransactionFormValues) {
     if (saving.current) return
     setSubmitError(null)
+    const alreadyUsd = transaction ? hasUsdOriginal(transaction) : false
+    if (values.originalAmountCents && values.fxRate && !alreadyUsd) {
+      setPending({ type: 'currency', values })
+      return
+    }
+    await checkAndSave(values)
+  }
+
+  /** The person's answer: "En pesos" drops the original so the repository never sees a half state. */
+  async function chooseCurrency(values: TransactionFormValues, keepDollars: boolean) {
+    setPending(null)
+    if (keepDollars) {
+      await checkAndSave(values)
+      return
+    }
+    const { fxRate: _f, originalAmountCents: _o, ...rest } = values
+    void _f
+    void _o
+    await checkAndSave({ ...rest, currency: 'ARS' })
+  }
+
+  async function checkAndSave(values: TransactionFormValues) {
+    if (saving.current) return
     // Editing never asks about money: the balances are derived from recorded movements, so a correction
     // (name, category, date, amount) must only need "Guardar", whatever the account currently shows.
     if (values.kind === 'expense' && !transaction) {
@@ -482,6 +513,7 @@ export function MovementSheet({
             submitError={submitError}
             onSubmit={(values) => void saveTransaction(values)}
             dailyCents={dailyCents}
+            usdRate={usdRate}
             extraRow={shareRow}
             onCreateCategory={() => {
               onClose()
@@ -504,6 +536,16 @@ export function MovementSheet({
           />
         )}
       </div>
+      {pending?.type === 'currency' && (
+        <UsdChoiceSheet
+          usdCents={pending.values.originalAmountCents ?? 0}
+          pesosCents={pending.values.amount}
+          rate={pending.values.fxRate ?? 0}
+          onDollars={() => void chooseCurrency(pending.values, true)}
+          onPesos={() => void chooseCurrency(pending.values, false)}
+          onCancel={() => setPending(null)}
+        />
+      )}
       {pending?.type === 'limit' && (
         <CreditLimitSheet
           cardName={pending.accountName}
@@ -527,7 +569,7 @@ export function MovementSheet({
           }
         />
       )}
-      {pending && pending.type !== 'limit' && pending.type !== 'savings' && (
+      {pending && (pending.type === 'expense' || pending.type === 'transfer') && (
         <OverdraftSheet
           accountName={pending.accountName}
           warning={pending.warning}

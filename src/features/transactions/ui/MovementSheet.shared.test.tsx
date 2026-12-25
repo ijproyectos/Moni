@@ -6,6 +6,9 @@ import { makeTransaction } from '../domain/testing'
 import type { Transaction } from '../domain/transaction'
 import { MovementSheet } from './MovementSheet'
 
+vi.mock('@/features/subscriptions/api/useDollarCardRate', () => ({
+  useDollarCardRate: () => ({ data: { sell: 1350, updatedAt: '2026-12-01T12:00:00Z' }, isPending: false }),
+}))
 vi.mock('@/features/accounts/api/useCardCommitments', () => ({
   useCardCommitments: () => ({ byAccount: new Map(), isLoading: false }),
 }))

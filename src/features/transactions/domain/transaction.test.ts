@@ -151,3 +151,34 @@ describe('movementBrand', () => {
     expect(movementBrand('expense', null)).toBeNull()
   })
 })
+
+describe('transactionFormSchema: original in dollars', () => {
+  const base = {
+    kind: 'expense',
+    accountId: ID_A,
+    categoryId: ID_B,
+    amount: '20',
+    occurredOn: '2026-10-10',
+  }
+  const usd = { ...base, currency: 'USD', fxRate: 1350, originalAmountCents: 2000 }
+
+  it('accepts pesos with no original, and USD with all of it', () => {
+    expect(transactionFormSchema.safeParse(base).success).toBe(true)
+    expect(transactionFormSchema.safeParse(usd).success).toBe(true)
+  })
+
+  it('rejects partial combinations', () => {
+    expect(transactionFormSchema.safeParse({ ...base, currency: 'USD' }).success).toBe(false)
+    expect(transactionFormSchema.safeParse({ ...base, currency: 'USD', fxRate: 1350 }).success).toBe(false)
+    expect(transactionFormSchema.safeParse({ ...base, currency: 'USD', originalAmountCents: 2000 }).success).toBe(false)
+    expect(transactionFormSchema.safeParse({ ...base, fxRate: 1350, originalAmountCents: 2000 }).success).toBe(false)
+    expect(transactionFormSchema.safeParse({ ...base, currency: 'ARS', fxRate: 1350 }).success).toBe(false)
+  })
+
+  it('rejects a rate that is not positive and an original that is not a positive integer', () => {
+    expect(transactionFormSchema.safeParse({ ...usd, fxRate: 0 }).success).toBe(false)
+    expect(transactionFormSchema.safeParse({ ...usd, fxRate: -5 }).success).toBe(false)
+    expect(transactionFormSchema.safeParse({ ...usd, originalAmountCents: 0 }).success).toBe(false)
+    expect(transactionFormSchema.safeParse({ ...usd, originalAmountCents: 10.5 }).success).toBe(false)
+  })
+})

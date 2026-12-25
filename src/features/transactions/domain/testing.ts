@@ -16,6 +16,7 @@ export const makeTransaction = (overrides: Partial<Transaction> = {}): Transacti
   installmentPlanId: null,
   installmentNumber: null,
   installmentsTotal: null,
+  fxRate: null,
   createdAt: '2026-10-10T12:00:00Z',
   ...overrides,
 })

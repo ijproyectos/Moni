@@ -15,6 +15,34 @@ import type { TransactionQueryFilters } from './queryKeys'
 
 const toNumeric = (cents: number) => Number(fromCents(cents))
 
+type UsdFields = Pick<TransactionFormValues, 'currency' | 'fxRate' | 'originalAmountCents'>
+
+/** Same rule as the database check: the original (USD) is all-or-none, with positive amount and rate. */
+function isUsd(values: UsdFields): boolean {
+  return (
+    values.currency === 'USD' &&
+    typeof values.originalAmountCents === 'number' &&
+    values.originalAmountCents > 0 &&
+    typeof values.fxRate === 'number' &&
+    values.fxRate > 0
+  )
+}
+
+/** fx_rate is numeric(12,4): the form already converts with the rate rounded to 4 decimals. */
+const roundRate = (rate: number) => Math.round(rate * 10_000) / 10_000
+
+/** Columns of the original in dollars. With `clear`, a movement that is not USD sends nulls so an edit removes them. */
+function usdColumns(values: UsdFields, clear: boolean) {
+  if (isUsd(values)) {
+    return {
+      original_amount: toNumeric(values.originalAmountCents as number),
+      original_currency: 'USD',
+      fx_rate: roundRate(values.fxRate as number),
+    }
+  }
+  return clear ? { original_amount: null, original_currency: null, fx_rate: null } : {}
+}
+
 type GroupEmbed = { group_id: string } | null
 
 export function toTransaction(
@@ -44,6 +72,7 @@ export function toTransaction(
     funding: row.funding ?? null,
     originalAmountCents: row.original_amount == null ? null : toCents(row.original_amount),
     originalCurrency: row.original_currency ?? null,
+    fxRate: row.fx_rate == null ? null : Number(row.fx_rate),
     tripAmountCents: row.trip_amount == null ? null : toCents(row.trip_amount),
     tripFxRate: row.trip_fx_rate == null ? null : Number(row.trip_fx_rate),
     createdAt: row.created_at,
@@ -114,6 +143,7 @@ export async function createTransaction(values: NewTransaction): Promise<Created
       amount: toNumeric(values.amount),
       occurred_on: values.occurredOn,
       note: values.note,
+      ...usdColumns(values, false),
       // Only sent when set, so everything else keeps working on a database without trips.
       ...(values.tripId ? { trip_id: values.tripId } : {}),
     })
@@ -162,6 +192,9 @@ export async function updateTransaction(
       amount: toNumeric(values.amount),
       occurred_on: values.occurredOn,
       note: values.note,
+      // Always rewritten: an edit that is not in dollars clears the original (null x3). Edge case: a movement generated
+      // by a USD subscription carries its original from SQL; editing it and saving it in pesos drops that original.
+      ...usdColumns(values, true),
       // Only sent when it changes: linking is an UPDATE of the same movement (no copy, no new charge).
       ...(tripId !== undefined ? { trip_id: tripId } : {}),
     })

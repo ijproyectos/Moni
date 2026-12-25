@@ -42,6 +42,8 @@ export interface Transaction {
   /** Amount in USD when it was loaded in dollars (`amountCents` is its peso equivalent). */
   originalAmountCents?: Cents | null
   originalCurrency?: string | null
+  /** Dólar tarjeta (ARS per USD) used to convert `originalAmountCents`; stored with the movement, never recalculated. */
+  fxRate?: number | null
   /** Value in the trip's currency and the rate used, fixed when it was registered (never recalculated). */
   tripAmountCents?: Cents | null
   tripFxRate?: number | null
@@ -83,14 +85,55 @@ export function isSavingsFunded(tx: Pick<Transaction, 'funding'>): boolean {
   return tx.funding === 'savings'
 }
 
-export const transactionFormSchema = z.object({
-  kind: z.enum(['expense', 'income']),
-  accountId: z.string().uuid('Elegí una cuenta.'),
-  categoryId: z.string().uuid('Elegí una categoría.'),
-  amount: amountField,
-  occurredOn: dateField,
-  note: noteField,
-})
+/** A movement loaded in dollars keeps its original: USD cents, the currency and the rate. All three or none. */
+export function hasUsdOriginal(
+  tx: Pick<Transaction, 'originalAmountCents' | 'originalCurrency' | 'fxRate'>,
+): boolean {
+  return (
+    tx.originalCurrency === 'USD' &&
+    typeof tx.originalAmountCents === 'number' &&
+    tx.originalAmountCents > 0 &&
+    typeof tx.fxRate === 'number' &&
+    tx.fxRate > 0
+  )
+}
+
+export const transactionFormSchema = z
+  .object({
+    kind: z.enum(['expense', 'income']),
+    accountId: z.string().uuid('Elegí una cuenta.'),
+    categoryId: z.string().uuid('Elegí una categoría.'),
+    /** Pesos (the ledger currency). With USD it is the peso equivalent of `originalAmountCents` at `fxRate`. */
+    amount: amountField,
+    occurredOn: dateField,
+    note: noteField,
+    /** Absent = pesos. With 'USD' the original fields below are mandatory. */
+    currency: z.enum(['ARS', 'USD']).optional(),
+    fxRate: z.number().nullish(),
+    originalAmountCents: z.number().nullish(),
+  })
+  .superRefine((v, ctx) => {
+    const usd = v.currency === 'USD'
+    const hasRate = v.fxRate != null
+    const hasOriginal = v.originalAmountCents != null
+    if (!usd) {
+      if (hasRate || hasOriginal) {
+        ctx.addIssue({ code: 'custom', path: ['currency'], message: 'Faltan datos de la moneda.' })
+      }
+      return
+    }
+    const { fxRate, originalAmountCents } = v
+    if (fxRate == null || originalAmountCents == null) {
+      ctx.addIssue({ code: 'custom', path: ['currency'], message: 'Faltan datos de la moneda.' })
+      return
+    }
+    if (!(fxRate > 0)) {
+      ctx.addIssue({ code: 'custom', path: ['fxRate'], message: 'La cotización tiene que ser mayor a cero.' })
+    }
+    if (!Number.isInteger(originalAmountCents) || originalAmountCents <= 0) {
+      ctx.addIssue({ code: 'custom', path: ['originalAmountCents'], message: 'Ingresá un monto mayor a cero.' })
+    }
+  })
 
 export type TransactionFormInput = z.input<typeof transactionFormSchema>
 /** Parsed form: `amount` is integer cents and an empty note is `null`. */
