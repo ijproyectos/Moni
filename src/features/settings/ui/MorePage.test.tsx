@@ -52,6 +52,13 @@ vi.mock('@/features/plus/api/usePlus', () => ({
   usePlus: () => ({ ...plusState, isFree: !plusState.isPlus, expiresAt: null }),
 }))
 
+vi.mock('@/shared/lib/useExchangeRates', () => ({
+  useExchangeRates: () => ({ data: { rates: { ARS: 1, USD: 0.001 }, updatedAt: '2026-12-23T00:00:00.000Z' }, isLoading: false, isError: false }),
+}))
+vi.mock('@/features/subscriptions/api/useDollarCardRate', () => ({
+  useDollarCardRate: () => ({ data: { sell: 1500, updatedAt: '2026-12-23T14:30:00-03:00' }, isLoading: false, isError: false }),
+}))
+
 function renderPage() {
   render(
     <MemoryRouter>
@@ -90,6 +97,13 @@ describe('Explorar', () => {
     expect(screen.queryByRole('button', { name: 'Hablá con Moni' })).toBeNull()
   })
 
+  it('has the currency converter card, which converts with the dólar tarjeta', async () => {
+    renderPage()
+    expect(screen.getByRole('heading', { name: 'Conversor de divisas' })).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Monto en USD'), '10')
+    expect(screen.getByText('$15.000')).toBeInTheDocument()
+  })
+
   it('shows what was saved in the unified card, favoring USD when there is some, with an empty-state hint', () => {
     ahorrosData.current = [{ id: '1', currency: 'ARS', kind: 'opening', amountCents: 150_000_00, status: 'posted' }]
     renderPage()
@@ -118,7 +132,7 @@ describe('Explorar', () => {
 
   it('shows only the tools: no ¿Me conviene?, simulator or Avisos, and no empty "Más"', () => {
     renderPage()
-    expect(screen.getAllByRole('link')).toHaveLength(7)
+    expect(screen.getAllByRole('link')).toHaveLength(7) // the converter has no links
     for (const name of [/Simulador/, /Avisos de Moni/, /Tarjetas de crédito|^Medios de pago/]) {
       expect(screen.queryByRole('link', { name })).toBeNull()
     }

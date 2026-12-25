@@ -50,7 +50,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     path: '/mas',
     targets: ['main a[href="/metas"]', 'main h1'],
     title: 'Explorar',
-    text: 'Acá están Metas, Ahorros, Viajes, Informes y otras herramientas. Entrá a la que necesites cuando quieras.',
+    text: 'Acá están Metas, Ahorros, Viajes, Informes, un conversor de divisas y otras herramientas. Entrá a la que necesites cuando quieras.',
   },
   {
     id: 'perfil',
