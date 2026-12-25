@@ -2,13 +2,17 @@
 // expense/income to load. Conservative on purpose: anything with an amount that is not a question keeps going to the
 // expense path exactly as before ("almuerzo 2500", "uber 8000", "cobré 50000").
 //
+//   convert    <=  a deterministic currency conversion request (amount + foreign currency + explicit cue, see
+//                  currencyConvertParse.ts): answered with no model, no quota, before the '?' shortcut
 //   assistant  <=  the text is a question ('?', '¿', or it starts with an interrogative / assistant-style opener)
 //                  OR it carries nothing that could be an amount (no digit, no number word)
 //   expense    <=  everything else
 //
 // The voice-note transcript uses the same rule. "deshacer" and "vincular" are handled BEFORE this by the core.
 
-export type Intent = 'assistant' | 'expense' | 'recurring'
+import { isConversionRequest } from './currencyConvertParse.ts'
+
+export type Intent = 'assistant' | 'expense' | 'recurring' | 'convert'
 
 /** What a recurring-looking sentence asks for: create a fixed expense / subscription, or mark a known one as paid. */
 export type RecurringKind = 'create' | 'pay'
@@ -112,6 +116,7 @@ export interface RouteOptions {
 export function routeIntent(text: string, options: RouteOptions = {}): Intent {
   const trimmed = text.trim()
   if (trimmed === '') return 'expense' // nothing to ask: leave it to the expense path's own "no amount" reply
+  if (isConversionRequest(trimmed)) return 'convert'
   if (/[?¿]/.test(trimmed)) return 'assistant'
   if (ACCENT_ONLY_OPENER.test(trimmed)) return 'assistant'
   const folded = fold(trimmed)

@@ -28,6 +28,9 @@ import {
 } from '../parse-movements/lib.ts'
 import { escapeForPrompt } from '../parse-movements/lib.ts'
 import { classifyRecurring, routeIntent } from './routeIntent.ts'
+import { parseConversionRequest } from './currencyConvertParse.ts'
+import { formatConversionReply } from './currencyConvertReply.ts'
+import { createFxProvider, type FxProvider, type FxRateTable } from './whatsappConvert.ts'
 import { type UserScopedDeps } from './userScopedClient.ts'
 import {
   handleRecurringButton,
@@ -314,6 +317,11 @@ export interface ExpenseEnv {
   assistant?: AssistantBridge
   /** Optional (Kapso only): enables creating recurring items and marking fixed expenses as paid, behind buttons. */
   recurring?: RecurringBridge
+  /**
+   * Optional: where the currency conversion gets its rates. Default: live dolarapi + open.er-api.com, with the stored
+   * dólar tarjeta (service client) as fallback, so no transport needs to wire it. Tests inject a fake.
+   */
+  fx?: FxProvider
   anthropicKey: string | undefined
   /** Best-effort: a failed send never rolls back work already recorded in the database. */
   sendReply: (to: string, text: string) => Promise<void>
@@ -924,7 +932,9 @@ async function handleMediaMessage(
   const spoken = transcript.slice(0, MAX_TRANSCRIPT_CHARS)
   // Same routing rule as typed text; the transcript is never a command (link/undo). Plus was checked above. A
   // question charges the shared assistant quota (not the voice one): one use per message either way.
-  if (env.assistant && routeIntent(spoken) === 'assistant') {
+  const spokenIntent = routeIntent(spoken)
+  if (spokenIntent === 'convert') return handleConversion(env, message.waId, spoken)
+  if (env.assistant && spokenIntent === 'assistant') {
     return handleAssistantQuestion(env, env.assistant, userId, message.waId, spoken, true)
   }
   return handleExpenseMessage(env, anthropicKey, userId, message, {
@@ -932,6 +942,26 @@ async function handleMediaMessage(
     dailyLimit: WHATSAPP_VOICE_DAILY_LIMIT,
     text: spoken,
   })
+}
+
+/**
+ * Answers a currency conversion ("cuánto son 20 dólares en pesos"). Deterministic: no model, no AI quota, no Plus
+ * requirement, nothing recorded (not an expense, so no whatsapp_expense_log row). Ask-backs never fetch rates; a rates
+ * failure is answered honestly instead of guessing a number. Never throws.
+ */
+async function handleConversion(env: ExpenseEnv, waId: string, text: string): Promise<void> {
+  const parsed = parseConversionRequest(text)
+  if (!parsed) return
+  let rates = null
+  if (parsed.kind === 'to-ars' || parsed.kind === 'from-ars') {
+    try {
+      const provider = env.fx ?? createFxProvider(env.admin as unknown as FxRateTable)
+      rates = await provider.getRates()
+    } catch {
+      rates = null
+    }
+  }
+  await env.sendReply(waId, formatConversionReply(parsed, rates, Date.now()))
 }
 
 /** The one entry point both transports call: decides what a linked number's message means and acts on it. */
@@ -952,6 +982,11 @@ export async function processInboundMessage(env: ExpenseEnv, message: ExpenseMes
     }
     if (message.body === null && !message.media) {
       await env.sendReply(message.waId, REPLY_NO_TEXT)
+      return
+    }
+    // Currency conversion is deterministic: it runs before the model-key guard and charges nothing.
+    if (!message.media && routeIntent(message.body ?? '') === 'convert') {
+      await handleConversion(env, message.waId, message.body ?? '')
       return
     }
     if (!env.anthropicKey) {
