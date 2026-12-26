@@ -47,6 +47,7 @@ export function ActivityPage() {
   const [kind, setKind] = useState<'all' | EntryKind>('all')
   const [categoryId, setCategoryId] = useState<string | null>(null)
   const [tripId, setTripId] = useState<string | null>(null)
+  const [groupId, setGroupId] = useState<string | null>(null)
   const [selectedDay, setSelectedDay] = useState<IsoDate | null>(null)
   const [view, setView] = useState<ActivityView>(loadActivityView)
   const [confirming, setConfirming] = useState<InstallmentToConfirm | null>(null)
@@ -86,6 +87,18 @@ export function ActivityPage() {
       .sort((a, b) => (b.startsOn ?? '').localeCompare(a.startsOn ?? ''))
       .map((t) => ({ id: t.id, name: t.name }))
   }, [transactions.data, trips.data, tripId])
+  // One chip per group with at least one posted expense of mine in it (archived or hidden groups only while selected).
+  const groupFilterOptions = useMemo(() => {
+    const used = new Set<string>()
+    for (const tx of transactions.data ?? []) {
+      if (tx.groupId && tx.kind === 'expense' && tx.status === 'posted') used.add(tx.groupId)
+    }
+    return [...used]
+      .map((id) => ({ id, name: groupNamesById.get(id) ?? null }))
+      .filter((g): g is { id: string; name: string } => g.name !== null || g.id === groupId)
+      .map((g) => ({ id: g.id, name: g.name ?? 'Grupo' }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+  }, [transactions.data, groupNamesById, groupId])
   // The calendar always shows one month; the summary and the list only narrow to it with the "Por mes" filter.
   const monthScoped = view === 'calendar' || period === 'month'
   const listFrom = period === 'month' ? monthRange(month).from : null
@@ -104,7 +117,7 @@ export function ActivityPage() {
         transactions: listTransactions,
         transfers: listTransfers,
         // The day filter belongs to the calendar; it is kept (not applied) while in list view.
-        filters: { search, kind, categoryId, tripId, day: view === 'calendar' ? selectedDay : null },
+        filters: { search, kind, categoryId, tripId, groupId, day: view === 'calendar' ? selectedDay : null },
         categoriesById,
         accountNamesById,
       }),
@@ -115,6 +128,7 @@ export function ActivityPage() {
       kind,
       categoryId,
       tripId,
+      groupId,
       selectedDay,
       view,
       categoriesById,
@@ -130,17 +144,21 @@ export function ActivityPage() {
   const previousSummary = useMonthSummary(shiftMonth(comparisonMonth, -1))
   // With a trip filter the month summaries (not split by trip) do not apply: the calendar and the comparison are computed from
   // the personal movements of that trip alone, like a category filter, so they always agree with the list.
+  // A group filter works the same way: the summaries count my share of every group, so they are replaced by my expenses of that group.
   const scopedTransactions = useMemo(
-    () => (tripId === null ? (transactions.data ?? []) : (transactions.data ?? []).filter((tx) => tx.tripId === tripId)),
-    [transactions.data, tripId],
+    () =>
+      (transactions.data ?? []).filter(
+        (tx) => (tripId === null || tx.tripId === tripId) && (groupId === null || tx.groupId === groupId),
+      ),
+    [transactions.data, tripId, groupId],
   )
   const calendarDays = useMemo(() => {
     const personal = calendarDayTotals(scopedTransactions, month, categoryId)
-    return categoryId === null && tripId === null && summary.data ? withDailyExpense(personal, summary.data.daily) : personal
-  }, [scopedTransactions, month, categoryId, tripId, summary.data])
+    return categoryId === null && tripId === null && groupId === null && summary.data ? withDailyExpense(personal, summary.data.daily) : personal
+  }, [scopedTransactions, month, categoryId, tripId, groupId, summary.data])
   // Spending (or income, when that filter is on) of the month against the previous one up to the same day.
   const comparison = useMemo(() => {
-    if (kind !== 'income' && categoryId === null && tripId === null && comparisonSummary.data && previousSummary.data) {
+    if (kind !== 'income' && categoryId === null && tripId === null && groupId === null && comparisonSummary.data && previousSummary.data) {
       return compareMonthsFromDaily(
         comparisonSummary.data.daily,
         previousSummary.data.daily,
@@ -155,7 +173,7 @@ export function ActivityPage() {
       todayIso(),
       categoryId,
     )
-  }, [scopedTransactions, kind, comparisonMonth, categoryId, tripId, comparisonSummary.data, previousSummary.data])
+  }, [scopedTransactions, kind, comparisonMonth, categoryId, tripId, groupId, comparisonSummary.data, previousSummary.data])
 
   function changeView(next: ActivityView) {
     setView(next)
@@ -247,8 +265,11 @@ export function ActivityPage() {
         kind={kind}
         onKindChange={(next) => {
           setKind(next)
-          // A trip holds expenses only.
-          if (next === 'income') setTripId(null)
+          // A trip or a group holds expenses only.
+          if (next === 'income') {
+            setTripId(null)
+            setGroupId(null)
+          }
         }}
         categories={(categories.data ?? []).filter((c) => c.archivedAt === null)}
         categoriesById={categoriesById}
@@ -259,7 +280,10 @@ export function ActivityPage() {
         categoryId={categoryId}
         onCategoryChange={(id) => {
           setCategoryId(id)
-          if (id !== null) setTripId(null)
+          if (id !== null) {
+            setTripId(null)
+            setGroupId(null)
+          }
         }}
         tripId={tripId}
         tripOptions={tripFilterOptions}
@@ -267,6 +291,17 @@ export function ActivityPage() {
           setTripId(id)
           if (id !== null) {
             setCategoryId(null)
+            setGroupId(null)
+            if (kind === 'income') setKind('all')
+          }
+        }}
+        groupId={groupId}
+        groupOptions={groupFilterOptions}
+        onGroupChange={(id) => {
+          setGroupId(id)
+          if (id !== null) {
+            setCategoryId(null)
+            setTripId(null)
             if (kind === 'income') setKind('all')
           }
         }}

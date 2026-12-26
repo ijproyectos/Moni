@@ -8,6 +8,7 @@ import { ActivityPage } from './ActivityPage'
 const FOOD = '22222222-2222-4222-8222-222222222222'
 const SALARY = '33333333-3333-4333-8333-333333333333'
 const HEALTH = '44444444-4444-4444-8444-444444444444'
+const groupRows = vi.hoisted(() => ({ rows: [] as unknown[] }))
 const voidTx = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const voidPlan = vi.hoisted(() => vi.fn().mockResolvedValue(1))
 const today = todayIso()
@@ -43,6 +44,7 @@ vi.mock('../api/useTransactions', () => ({
         amountCents: 5_000_000,
         occurredOn: oldDay,
       }),
+      ...(groupRows.rows as never[]),
     ],
   }),
   useTransfers: () => ({ isLoading: false, isError: false, data: [] }),
@@ -89,7 +91,7 @@ vi.mock('@/features/dashboard/api/useMonthSummary', () => ({
     data: { daily: month.slice(0, 7) === today.slice(0, 7) ? [{ day: today, expenseCents: 2_500_000, incomeCents: 0 }] : [] },
   }),
 }))
-vi.mock('@/features/groups/api/useGroups', () => ({ useMyGroups: () => ({ data: [] }) }))
+vi.mock('@/features/groups/api/useGroups', () => ({ useMyGroups: () => ({ data: [{ id: 'grp1', name: 'Santander' }, { id: 'grp2', name: 'Sin gastos' }] }) }))
 vi.mock('@/features/trips/api/useTrips', () => ({ useTrips: () => ({ data: [{ id: 'trip1', name: 'Brasil' }] }) }))
 vi.mock('@/features/accounts/api/useAccounts', () => ({ useAccounts: () => ({ data: [] }) }))
 
@@ -111,6 +113,7 @@ vi.mock('@/features/mpImport/api/useMpImport', async (importOriginal) => ({
 describe('ActivityPage', () => {
   beforeEach(() => {
     voidTx.mockClear()
+    groupRows.rows = []
     window.localStorage.clear()
   })
 
@@ -142,6 +145,29 @@ describe('ActivityPage', () => {
     expect(screen.getByText('1 movimiento')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Comida' }))
     expect(within(trips).getByRole('button', { name: 'Brasil' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('filters by group (only groups with my expenses), is exclusive with category and trip, and Todas clears it', async () => {
+    groupRows.rows = [
+      makeTransaction({ id: 'g1', note: 'Nafta', categoryId: HEALTH, amountCents: 1_000_000, occurredOn: today, groupId: 'grp1', sharedExpenseId: 'se1' }),
+    ]
+    const user = setup()
+    expect(screen.getByText('4 movimientos')).toBeInTheDocument()
+    const groups = screen.getByRole('group', { name: 'Filtrar por grupo' })
+    expect(within(groups).getAllByRole('button')).toHaveLength(1)
+    await user.click(within(groups).getByRole('button', { name: 'Santander' }))
+    expect(within(groups).getByRole('button', { name: 'Santander' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('1 movimiento')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ver detalle de Nafta' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    expect(within(groups).getByRole('button', { name: 'Santander' })).toHaveAttribute('aria-pressed', 'false')
+    await user.click(within(groups).getByRole('button', { name: 'Santander' }))
+    await user.click(within(screen.getByRole('group', { name: 'Filtrar por viaje' })).getByRole('button', { name: 'Brasil' }))
+    expect(within(groups).getByRole('button', { name: 'Santander' })).toHaveAttribute('aria-pressed', 'false')
+    await user.click(within(groups).getByRole('button', { name: 'Santander' }))
+    await user.click(screen.getByRole('button', { name: 'Todas' }))
+    expect(within(groups).getByRole('button', { name: 'Santander' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('4 movimientos')).toBeInTheDocument()
   })
 
   it('a push about a registered payment opens that movement\'s detail (?mov=<id>)', () => {

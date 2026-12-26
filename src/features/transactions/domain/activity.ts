@@ -33,6 +33,8 @@ export interface ActivityFilters {
   categoryId: string | null
   /** Personal trip: keeps only the expenses linked to it (and hides transfers). */
   tripId: string | null
+  /** Group: keeps only my expenses of that group (and hides transfers). Absent or `null` means no group filter. */
+  groupId?: string | null
   day: IsoDate | null
 }
 
@@ -64,9 +66,10 @@ export function buildActivity(input: {
     categoriesById,
   ).filter((tx) => !filters.day || tx.occurredOn === filters.day)
     .filter((tx) => filters.tripId === null || tx.tripId === filters.tripId)
+    .filter((tx) => !filters.groupId || tx.groupId === filters.groupId)
 
   const search = normalize(filters.search)
-  const includeTransfers = filters.kind === 'all' && filters.categoryId === null && filters.tripId === null
+  const includeTransfers = filters.kind === 'all' && filters.categoryId === null && filters.tripId === null && !filters.groupId
   const matchingTransfers = includeTransfers
     ? transfers.filter((tr) => {
         if (filters.day && tr.occurredOn !== filters.day) return false

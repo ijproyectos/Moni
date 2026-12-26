@@ -88,6 +88,10 @@ interface ActivityScreenProps {
   tripId?: string | null
   tripOptions?: readonly { id: string; name: string }[]
   onTripChange?: (id: string | null) => void
+  /** Selected group filter and the groups that can be picked (the ones with expenses of mine). */
+  groupId?: string | null
+  groupOptions?: readonly { id: string; name: string }[]
+  onGroupChange?: (id: string | null) => void
   selectedDay: IsoDate | null
   onSelectDay: (day: IsoDate | null) => void
   calendarDays: readonly CalendarDayTotal[]
@@ -260,6 +264,7 @@ export function ActivityScreen(props: ActivityScreenProps) {
   const count = countEntries(days)
   const chipCategories = kind === 'all' ? categories : categories.filter((c) => c.kind === kind)
   const tripOptions = props.tripOptions ?? []
+  const groupOptions = props.groupOptions ?? []
   const calendarView = props.view === 'calendar'
   const groupedView = props.view === 'list'
   // The day grid belongs to the calendar view; it opens from "Ver el mes completo".
@@ -275,7 +280,10 @@ export function ActivityScreen(props: ActivityScreenProps) {
   function changeKind(next: KindFilter) {
     props.onKindChange(next)
     props.onCategoryChange(null)
-    if (next === 'income') props.onTripChange?.(null)
+    if (next === 'income') {
+      props.onTripChange?.(null)
+      props.onGroupChange?.(null)
+    }
   }
 
   async function confirmVoid() {
@@ -456,10 +464,11 @@ export function ActivityScreen(props: ActivityScreenProps) {
           className="no-scrollbar -mr-[18px] flex shrink-0 gap-2 overflow-x-auto pr-[18px]"
         >
           <FilterChip
-            selected={props.categoryId === null && !props.tripId}
+            selected={props.categoryId === null && !props.tripId && !props.groupId}
             onClick={() => {
               props.onCategoryChange(null)
               props.onTripChange?.(null)
+              props.onGroupChange?.(null)
             }}
           >
             Todas
@@ -482,6 +491,7 @@ export function ActivityScreen(props: ActivityScreenProps) {
           aria-label="Filtrar por viaje"
           className="no-scrollbar -mr-[18px] flex shrink-0 gap-2 overflow-x-auto pr-[18px]"
         >
+          <span className="shrink-0 self-center text-[12px] font-extrabold uppercase tracking-[0.08em] text-text-muted">Viajes</span>
           {tripOptions.map((t) => (
             <FilterChip
               key={t.id}
@@ -489,6 +499,25 @@ export function ActivityScreen(props: ActivityScreenProps) {
               onClick={() => props.onTripChange?.(props.tripId === t.id ? null : t.id)}
             >
               {t.name}
+            </FilterChip>
+          ))}
+        </div>
+      )}
+
+      {groupOptions.length > 0 && props.onGroupChange && (
+        <div
+          role="group"
+          aria-label="Filtrar por grupo"
+          className="no-scrollbar -mr-[18px] flex shrink-0 gap-2 overflow-x-auto pr-[18px]"
+        >
+          <span className="shrink-0 self-center text-[12px] font-extrabold uppercase tracking-[0.08em] text-text-muted">Grupos</span>
+          {groupOptions.map((g) => (
+            <FilterChip
+              key={g.id}
+              selected={props.groupId === g.id}
+              onClick={() => props.onGroupChange?.(props.groupId === g.id ? null : g.id)}
+            >
+              {g.name}
             </FilterChip>
           ))}
         </div>
