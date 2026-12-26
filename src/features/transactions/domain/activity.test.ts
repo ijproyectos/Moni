@@ -243,6 +243,31 @@ describe('savings movements in activity', () => {
   })
 })
 
+describe('buildActivity group filter', () => {
+  const rows = [
+    makeTransaction({ id: 'a', groupId: 'g1', occurredOn: '2026-10-10' }),
+    makeTransaction({ id: 'b', groupId: null, occurredOn: '2026-10-10' }),
+    makeTransaction({ id: 'c', groupId: 'g2', occurredOn: '2026-10-09' }),
+  ]
+  const runGroups = (groupId: string | null | undefined) =>
+    buildActivity({
+      transactions: rows,
+      transfers: [transfer],
+      filters: { ...base, groupId },
+      categoriesById: categories,
+      accountNamesById: new Map(),
+    })
+
+  it('keeps only the expenses of the group and hides transfers', () => {
+    expect(runGroups('g1').flatMap((d) => d.entries.map((e) => e.id))).toEqual(['a'])
+  })
+
+  it('without a group filter nothing changes (transfers included)', () => {
+    expect(countEntries(runGroups(null))).toBe(4)
+    expect(countEntries(runGroups(undefined))).toBe(4)
+  })
+})
+
 describe('buildActivity trip filter', () => {
   const trips = [
     makeTransaction({ id: 'a', tripId: 'trip1', occurredOn: '2026-10-10' }),
