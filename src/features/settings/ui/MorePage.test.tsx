@@ -97,11 +97,15 @@ describe('Explorar', () => {
     expect(screen.queryByRole('button', { name: 'Hablá con Moni' })).toBeNull()
   })
 
-  it('has the currency converter card, which converts with the dólar tarjeta', async () => {
+  it('has the currency converter card, which opens the converter only when tapped', async () => {
     renderPage()
-    expect(screen.getByRole('heading', { name: 'Conversor de divisas' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Monto en USD')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /Conversor de divisas/ }))
+    expect(screen.getByRole('dialog', { name: 'Conversor de divisas' })).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Monto en USD'), '10')
     expect(screen.getByText('$15.000')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('shows what was saved in the unified card, favoring USD when there is some, with an empty-state hint', () => {
