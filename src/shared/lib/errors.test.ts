@@ -58,6 +58,11 @@ describe('toUserMessage', () => {
     ).toMatch(/falta aplicar su migración/)
   })
 
+  it('explains the receipt currency errors', () => {
+    expect(toUserMessage({ message: 'unsupported_currency' })).toMatch(/no puede convertir esa moneda/)
+    expect(toUserMessage({ message: 'rate_unavailable' })).toMatch(/cotización para convertir el ticket/)
+  })
+
   it('falls back for unknown errors', () => {
     expect(toUserMessage(new Error('boom'))).toMatch(/Algo salió mal/)
     expect(toUserMessage(undefined)).toMatch(/Algo salió mal/)

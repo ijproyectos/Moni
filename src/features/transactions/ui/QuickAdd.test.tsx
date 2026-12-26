@@ -384,7 +384,7 @@ describe('QuickAdd receipt scan', () => {
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined)
     const { user } = renderQuickAdd()
     pickPhoto()
-    expect(await screen.findByText(/solo lee facturas en pesos argentinos/)).toBeInTheDocument()
+    expect(await screen.findByText(/todavía no puede convertir esa moneda/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Probar con otra foto' }))
     expect(click).toHaveBeenCalled()
   })

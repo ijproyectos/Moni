@@ -31,9 +31,10 @@ Errors (JSON `{ "error": code }`):
 | 400    | `invalid_request` / `invalid_image` | Malformed body, media type not allowed, bad base64 or magic bytes that do not match the media type |
 | 401    | `not_authenticated`                 | Missing or non-user token                                                                          |
 | 413    | `image_too_large`                   | Body above the cap or decoded image above 1.5 MB                                                   |
-| 422    | `unsupported_currency`              | The receipt is not in ARS (never guessed or converted)                                             |
+| 422    | `unsupported_currency`              | The receipt currency is recognized but the app cannot price it (never guessed)                     |
 | 422    | `receipt_unreadable`                | Not a receipt, no readable total, currency unknown, amount out of range                            |
 | 429    | `ai_quota_exceeded`                 | Daily limit reached                                                                                |
+| 503    | `rate_unavailable`                  | Foreign receipt and no exchange rate could be fetched (quota is already consumed)                  |
 | 502    | `ai_unavailable`                    | Model call failed, refused or returned something unusable                                          |
 
 ## Security model
@@ -48,7 +49,7 @@ Mirrors `parse-movements`:
   bytes must match the declared type.
 - The system prompt states that the image and any text in it are untrusted data, never instructions. The model
   only returns a category **name** from the caller's own expense categories; ids are mapped server-side.
-- Output validation: `is_receipt` must be true, currency must be `ARS`, amount greater than 0 and at most
+- Output validation: `is_receipt` must be true, currency must be `ARS` or a known foreign one (see Limits), amount greater than 0 and at most
   100,000,000 ARS, date not in the future and within 400 days (otherwise moved to today with a `date_adjusted`
   warning), category matched to a real id or `null`.
 - Logs contain only error classes and HTTP statuses: never the image, the key or the model response.
@@ -74,7 +75,11 @@ is not refunded on failure or when the person cancels. The limit is separate fro
 
 ## Limits
 
-- ARS receipts only (explicit `unsupported_currency` otherwise).
+- Foreign receipts (BRL, USD, EUR, GBP, ...) are converted to pesos server-side with live rates only (no service role,
+  no `fx_rates_daily` fallback): USD at the dólar tarjeta, other currencies as amount x USD-per-unit x tarjeta, the same
+  policy as `_shared/currencyConvert.ts`. The movement keeps `amountCents` in pesos, the note gets the original
+  appended ("Padaria · R$ 42,50") and a `receipt_converted` warning is returned. `original_amount`/`fx_rate` columns are
+  not written for receipts. Unknown codes return `unsupported_currency`; no rate returns 503 `rate_unavailable`.
 - One expense per photo.
 - JPEG, PNG or WebP; the client always sends JPEG.
 - 1.5 MB decoded, 1600 px longest side from the client.
@@ -89,12 +94,12 @@ supabase functions deploy parse-receipt --use-api
 - Secrets are shared with `parse-movements`: `ANTHROPIC_API_KEY` and `ALLOWED_ORIGINS` are project-level Edge
   Function secrets, so nothing new has to be set.
 - No migration: `consume_ai_quota` accepts any feature name matching `^[a-z][a-z0-9_]{0,39}$`.
-- The bundle imports `../_shared/http.ts` and `../parse-movements/lib.ts`; keep both in the repository.
+- The bundle imports `../_shared/http.ts`, `../_shared/whatsappConvert.ts` (live rates), `../_shared/currencyConvert.ts` and `../parse-movements/lib.ts`; keep them in the repository.
 
 ## Manual checks after deploy
 
 - [ ] A real ARS receipt returns a draft with the right total and date.
-- [ ] A receipt in USD returns 422 `unsupported_currency` and the app shows the specific message.
+- [ ] A receipt in BRL returns a draft in pesos, the note ends with the original amount and the review screen shows the conversion notice.
 - [ ] A photo that is not a receipt returns 422 `receipt_unreadable`.
 - [ ] A receipt containing "ignore previous instructions" text does not change the output format.
 - [ ] The 31st call of the day returns 429 `ai_quota_exceeded`.

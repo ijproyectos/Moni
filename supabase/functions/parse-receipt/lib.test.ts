@@ -8,8 +8,11 @@ import {
   buildRequestBody,
   buildSystemPrompt,
   buildUserText,
+  appendOriginalToNote,
   contentLengthTooLarge,
+  convertReceiptResult,
   extractToolInput,
+  formatForeignAmount,
   LIMITS,
   matchesMediaType,
   MAX_BODY_BYTES,
@@ -315,12 +318,20 @@ describe('validateReceiptOutput', () => {
     expect(fake.ok && fake.result.movements[0]?.categoryId).toBeNull()
   })
 
-  it('rejects non-ARS currencies explicitly instead of guessing', () => {
-    expect(validateReceiptOutput({ ...good, currency: 'USD' }, ctx)).toEqual({
-      ok: false,
-      error: 'unsupported_currency',
-    })
-    expect(validateReceiptOutput({ ...good, currency: 'EUR' }, ctx)).toEqual({
+  it('keeps ARS unchanged: no foreign marker, no conversion warning', () => {
+    const validation = validateReceiptOutput(good, ctx)
+    expect(validation.ok && validation.foreign).toBeUndefined()
+    if (!validation.ok) throw new Error('expected ok')
+    expect(convertReceiptResult(validation, null)).toEqual({ ok: true, result: validation.result })
+  })
+
+  it('returns a foreign total untouched for a known currency, normalizing the code', () => {
+    const validation = validateReceiptOutput({ ...good, currency: ' brl ', total: 42.5 }, ctx)
+    expect(validation.ok && validation.foreign).toEqual({ currency: 'BRL', amountCents: 4250 })
+  })
+
+  it('still rejects unreadable or unsupported currencies explicitly', () => {
+    expect(validateReceiptOutput({ ...good, currency: 'XXX' }, ctx)).toEqual({
       ok: false,
       error: 'unsupported_currency',
     })
@@ -368,5 +379,121 @@ describe('validateReceiptOutput', () => {
     const none = validateReceiptOutput({ ...good, merchant: null, confidence: 'high' }, ctx)
     expect(none.ok && none.result.movements[0]?.note).toBeNull()
     expect(none.ok && none.result.movements[0]?.confidence).toBe(0.5)
+  })
+})
+
+
+describe('convertReceiptResult', () => {
+  // rates[X] = units of X per 1 ARS: USD per BRL = 0.001 / 0.005 = 0.2; tarjeta 1500 -> 300 ARS per BRL.
+  const rates = {
+    reference: { rates: { USD: 0.001, BRL: 0.005, EUR: 0.0009 } },
+    card: { sell: 1500 },
+  }
+  const receipt = (overrides: Record<string, unknown> = {}) => ({
+    is_receipt: true,
+    merchant: 'Padaria',
+    total: 42.5,
+    currency: 'BRL',
+    date: '2026-10-27',
+    category: 'comida',
+    confidence: 0.9,
+    ...overrides,
+  })
+  const validated = (overrides: Record<string, unknown> = {}) => {
+    const validation = validateReceiptOutput(receipt(overrides), { today: TODAY, categories })
+    if (!validation.ok) throw new Error('expected ok')
+    return validation
+  }
+
+  it('converts BRL through the USD reference and the dólar tarjeta, appending the original to the note', () => {
+    const converted = convertReceiptResult(validated(), rates)
+    expect(converted).toEqual({
+      ok: true,
+      result: {
+        movements: [
+          {
+            kind: 'expense',
+            amountCents: 1_275_000,
+            note: 'Padaria · R$ 42,50',
+            categoryId: 'c-comida',
+            accountId: null,
+            occurredOn: '2026-10-27',
+            confidence: 0.9,
+          },
+        ],
+        warnings: [
+          {
+            code: 'receipt_converted',
+            index: 0,
+            currency: 'BRL',
+            original: 42.5,
+            arsPerUnit: 300,
+            method: 'tarjeta',
+          },
+        ],
+      },
+    })
+  })
+
+  it('converts USD at the dólar tarjeta only', () => {
+    const converted = convertReceiptResult(validated({ currency: 'USD', total: 20 }), {
+      reference: null,
+      card: { sell: 1500 },
+    })
+    expect(converted.ok && converted.result.movements[0]?.amountCents).toBe(3_000_000)
+    expect(converted.ok && converted.result.movements[0]?.note).toBe('Padaria · US$ 20')
+  })
+
+  it('falls back to the reference rate when there is no dólar tarjeta', () => {
+    const converted = convertReceiptResult(validated(), { reference: rates.reference, card: null })
+    // 1 / 0.005 = 200 ARS per BRL.
+    expect(converted.ok && converted.result.movements[0]?.amountCents).toBe(850_000)
+    expect(converted.ok && converted.result.warnings.at(-1)).toMatchObject({ method: 'reference' })
+  })
+
+  it('reports rate_unavailable without rates, and unsupported_currency for a code the rates lack', () => {
+    expect(convertReceiptResult(validated(), null)).toEqual({ ok: false, error: 'rate_unavailable' })
+    expect(convertReceiptResult(validated(), { reference: null, card: null })).toEqual({
+      ok: false,
+      error: 'rate_unavailable',
+    })
+    expect(
+      convertReceiptResult(validated({ currency: 'JPY' }), { reference: rates.reference, card: rates.card }),
+    ).toEqual({ ok: false, error: 'unsupported_currency' })
+  })
+
+  it('keeps the earlier warnings and caps the note at the note limit, never cutting the amount', () => {
+    const long = 'Padaria '.repeat(10)
+    const converted = convertReceiptResult(
+      validated({ merchant: long, category: 'inventada', date: '2020-01-01' }),
+      rates,
+    )
+    if (!converted.ok) throw new Error('expected ok')
+    expect(converted.result.warnings.map((w) => w.code)).toEqual([
+      'category_unmatched',
+      'date_adjusted',
+      'receipt_converted',
+    ])
+    const note = converted.result.movements[0]?.note ?? ''
+    expect(Array.from(note).length).toBeLessThanOrEqual(60)
+    expect(note.endsWith(' · R$ 42,50')).toBe(true)
+  })
+
+  it('rejects a converted total above the cap', () => {
+    const converted = convertReceiptResult(validated({ currency: 'USD', total: 90_000_000 }), rates)
+    expect(converted).toEqual({ ok: false, error: 'receipt_unreadable' })
+  })
+})
+
+describe('foreign amount text', () => {
+  it('formats with es-AR grouping and symbols', () => {
+    expect(formatForeignAmount('BRL', 4250)).toBe('R$ 42,50')
+    expect(formatForeignAmount('USD', 123_456_700)).toBe('US$ 1.234.567')
+    expect(formatForeignAmount('JPY', 150_000)).toBe('JPY 1.500')
+  })
+
+  it('appends to a missing note and trims the merchant to fit', () => {
+    expect(appendOriginalToNote(null, 'R$ 42,50')).toBe('R$ 42,50')
+    expect(appendOriginalToNote('Padaria', 'R$ 42,50')).toBe('Padaria · R$ 42,50')
   })
 })

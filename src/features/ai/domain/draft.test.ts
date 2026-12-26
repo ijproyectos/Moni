@@ -1,4 +1,4 @@
-import { needsReview, toDrafts, validateDraft, warningsNotice, type DraftMovement } from './draft'
+import { needsReview, parseResponseSchema, toDrafts, validateDraft, warningsNotice, type DraftMovement } from './draft'
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111'
 const CATEGORY = '22222222-2222-4222-8222-222222222222'
@@ -88,6 +88,17 @@ describe('warningsNotice', () => {
     expect(warningsNotice([{ code: 'category_unmatched' }])).toBeNull()
   })
 
+  it('explains a converted receipt with the original amount and the rate', () => {
+    expect(
+      warningsNotice([
+        { code: 'receipt_converted', index: 0, currency: 'BRL', original: 42.5, arsPerUnit: 380, method: 'tarjeta' },
+      ]),
+    ).toBe('Convertido de R$42,50 al dólar tarjeta (1 BRL = $380). Revisá el monto.')
+    expect(warningsNotice([{ code: 'receipt_converted' }])).toBe(
+      'Convertimos el ticket a pesos: revisá el monto.',
+    )
+  })
+
   it('joins the notes for truncated, adjusted and dropped items', () => {
     const notice = warningsNotice([
       { code: 'items_truncated' },
@@ -97,5 +108,29 @@ describe('warningsNotice', () => {
     expect(notice).toBe(
       'Tomamos solo los primeros 10 movimientos. Ajustamos alguna fecha: revisala. Dejamos afuera algo que no se entendió.',
     )
+  })
+})
+
+describe('parseResponseSchema', () => {
+  const movement = {
+    kind: 'expense',
+    amountCents: 1000,
+    note: null,
+    categoryId: null,
+    accountId: null,
+    occurredOn: '2026-12-01',
+    confidence: 0.9,
+  }
+
+  it('still parses the old warning shape and the new receipt_converted one', () => {
+    expect(
+      parseResponseSchema.safeParse({ movements: [movement], warnings: [{ code: 'date_adjusted', index: 0 }] })
+        .success,
+    ).toBe(true)
+    const parsed = parseResponseSchema.parse({
+      movements: [movement],
+      warnings: [{ code: 'receipt_converted', index: 0, currency: 'BRL', original: 42.5, arsPerUnit: 380, method: 'tarjeta' }],
+    })
+    expect(parsed.warnings[0]).toMatchObject({ currency: 'BRL', original: 42.5 })
   })
 })
