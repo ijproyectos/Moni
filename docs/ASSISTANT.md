@@ -1,7 +1,7 @@
 # Asistente de Informes (Moni)
 
 Chat con Moni en `Informes > Asistente` (`/informes/asistente`, accesible desde "Este mes" y "Tu año"). Es de **Moni Plus**.
-Moni responde con los datos reales de la persona. Lo único que escribe son sus propias notas de memoria explícita (ver más abajo); no toca movimientos, presupuestos ni nada más.
+Moni responde con los datos reales de la persona. Lo único que escribe son sus propias notas de memoria explícita (ver más abajo) y sus **encargos** (`create_watch` / `list_watches` / `cancel_watch`: Moni sigue un presupuesto de viaje, un límite de categoría o una meta y avisa por push; ver `docs/AGENTE_ENCARGOS.md`); no toca movimientos, presupuestos ni nada más.
 
 ## Qué responde
 Ingresos, gastos y movimientos, vencimientos (gastos fijos, suscripciones, cuotas), gastos hormiga, cuotas y saldos de grupos.

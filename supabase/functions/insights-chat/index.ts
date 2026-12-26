@@ -1,6 +1,7 @@
 // Supabase Edge Function (Deno): the "Asistente" of Informes. The person chats with Moni about their own money and
-// the model answers by calling tools (see tools.ts): nine READ-ONLY ones and two writes, `remember` / `forget_memory`,
-// which are the ONLY writes this function performs and only touch the caller's own assistant_memories. See docs/ASSISTANT.md.
+// the model answers by calling tools (see tools.ts): READ-ONLY ones plus the ONLY writes this function performs, RPCs on the
+// caller's own rows: `remember` / `forget_memory` (assistant_memories) and `create_watch` / `cancel_watch`
+// (assistant_watches, see docs/AGENTE_ENCARGOS.md). See docs/ASSISTANT.md.
 //
 // Security model (mirrors parse-movements / parse-receipt):
 //   * verify_jwt = true (supabase/config.toml): the gateway rejects calls without a valid user JWT.
@@ -30,7 +31,7 @@ import {
   runChat,
   serverToday,
 } from './lib.ts'
-import { executeTool, loadMemories, type Db } from './tools.ts'
+import { executeTool, loadDisplayName, loadMemories, type Db } from './tools.ts'
 
 const LOG = 'insights-chat'
 
@@ -94,7 +95,7 @@ async function handle(req: Request, origin: string | null): Promise<Response> {
   const db = supabase as unknown as Db
   const ctx = { today, userId: jwtSubject(token) }
   // The person's saved notes (RLS: only theirs). Fails soft: no memories, the turn still runs.
-  const memories = await loadMemories(db)
+  const [memories, displayName] = await Promise.all([loadMemories(db), loadDisplayName(db, ctx.userId)])
 
   const outcome = await runChat(
     {
@@ -105,7 +106,7 @@ async function handle(req: Request, origin: string | null): Promise<Response> {
     },
     {
       model: resolveModel(Deno.env.get('INSIGHTS_CHAT_MODEL')),
-      system: buildSystemPromptWithMemories(today, memories),
+      system: buildSystemPromptWithMemories(today, memories, displayName),
       messages: parsed.messages,
     },
   )

@@ -142,6 +142,14 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/generate-insight-push/index.ts"
 
+# verify_jwt is OFF on purpose, same reason as generate-insight-push (pg_cron / curl, never a Supabase user), with its
+# OWN secret: the `x-moni-watch-secret` header is checked against WATCH_EVAL_ADMIN_SECRET / WATCH_EVAL_CRON_SECRET.
+# See evaluate-watches/index.ts and docs/AGENTE_ENCARGOS.md.
+[functions.evaluate-watches]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/evaluate-watches/index.ts"
+
 # verify_jwt is ON, and the function checks identity again itself: the JWT user must have a confirmed email (or a
 # verified Google identity) AND appear in the ADMIN_EMAILS secret, otherwise 403 with no data. The service-role client
 # is only created after that check. See docs/ADMIN.md.
