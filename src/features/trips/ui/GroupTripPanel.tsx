@@ -106,7 +106,7 @@ export function GroupTripPanel({
 
   return (
     <>
-      <TripBudgetCard finance={finance} />
+      <TripBudgetCard finance={finance} spentHero />
       <section aria-label="Mi parte del viaje" className="rounded-[24px] border border-line bg-card p-4">
         <h2 className="text-[18px] font-extrabold">Mi parte</h2>
         <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-[14px]">

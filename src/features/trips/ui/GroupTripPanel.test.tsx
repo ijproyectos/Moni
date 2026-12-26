@@ -76,13 +76,22 @@ describe('GroupTripPanel', () => {
     data.paid = new Map([['s1', 100_000_00]])
     render(<GroupTripPanel {...props} />)
     const budget = screen.getByRole('region', { name: 'Presupuesto del viaje' })
-    expect(budget).toHaveTextContent('Presupuesto total$1.000.000')
-    expect(budget).toHaveTextContent('Gastos registrados (pagado)$400.000')
+    // The big figure is what the group spent (same total as «Gastos totales del viaje»); the budget is the secondary line.
+    expect(budget).toHaveTextContent('Total gastado$400.000')
+    expect(budget).toHaveTextContent('de $1.000.000 de presupuesto')
+    expect(budget).not.toHaveTextContent('Presupuesto total')
     // Only the shared booking's pending part (300.000 - 100.000) is committed: 1.000.000 - 400.000 - 200.000.
     expect(budget).toHaveTextContent('Reservas pendientes de pago$200.000')
     expect(budget).toHaveTextContent('Disponible del presupuesto$400.000')
     expect(screen.getByRole('region', { name: 'Mi parte del viaje' })).toHaveTextContent('Mi parte de reservas pendientes$100.000')
     expect(screen.getByRole('region', { name: 'Mi parte del viaje' })).toHaveTextContent('Mis reservas personales pendientes$90.000')
+  })
+
+  it('without a budget the card still leads with the total spent', () => {
+    render(<GroupTripPanel {...props} trip={{ ...props.trip, budgetCents: 0 }} />)
+    const card = screen.getByRole('region', { name: 'Presupuesto del viaje' })
+    expect(card).toHaveTextContent('Total gastado$400.000')
+    expect(card).not.toHaveTextContent('de presupuesto')
   })
 
   it('paying a shared booking hands it to the shared-expense form (division, debts and settlements stay as always)', async () => {
