@@ -84,6 +84,10 @@
     "supabase/functions/_shared/pushUser.ts",
     "supabase/functions/_shared/pushUser.test.ts",
     "supabase/functions/wallet-ingest/lib.ts",
-    "supabase/functions/wallet-ingest/lib.test.ts"
+    "supabase/functions/wallet-ingest/lib.test.ts",
+    "supabase/functions/_shared/assistantWatches.ts",
+    "supabase/functions/_shared/firstName.ts",
+    "supabase/functions/evaluate-watches/lib.ts",
+    "supabase/functions/evaluate-watches/lib.test.ts"
   ]
 }

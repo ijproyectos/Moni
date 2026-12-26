@@ -1,8 +1,9 @@
 // Executors of the tools of insights-chat: nine READ-ONLY data tools, five planning tools (read-only data gathering
-// plus deterministic calculators, see planning.ts), convert_currency (live rates, no Moni data) and `remember` / `forget_memory`, the ONLY writes the
-// function performs, limited to the caller's own assistant_memories through the RPCs save_assistant_memory and
-// delete_assistant_memory. They receive a Supabase client built from the CALLER's JWT and the anon key (so RLS
-// isolates the data); the service role is never used. No npm imports here: the client is typed structurally so
+// plus deterministic calculators, see planning.ts), convert_currency (live rates, no Moni data), `remember` /
+// `forget_memory` and the encargo tools `create_watch` / `list_watches` / `cancel_watch`. The ONLY writes the function
+// performs are those RPCs, limited to the caller's own rows: save_assistant_memory / delete_assistant_memory and
+// create_assistant_watch / cancel_assistant_watch. They receive a Supabase client built from the CALLER's JWT and the anon
+// key (so RLS isolates the data); the service role is never used. No npm imports here: the client is typed structurally so
 // Vitest can drive these with a fake.
 
 import {
@@ -42,6 +43,7 @@ import {
 } from './planning.ts'
 import { convertFromArs, convertToArs } from '../_shared/currencyConvert.ts'
 import { createFxProvider, type FxProvider } from '../_shared/whatsappConvert.ts'
+import { WATCH_LIMIT } from '../_shared/assistantWatches.ts'
 import type {
   AntExpensesPayload,
   CategoryAmount,
@@ -383,6 +385,75 @@ export async function loadMemories(db: Db): Promise<MemoryRow[]> {
   }
 }
 
+/**
+ * The caller's profile display name (RLS: only their own row), for the "Person" block of the prompt. Never throws: on any
+ * failure the turn runs without a name.
+ */
+export async function loadDisplayName(db: Db, userId: string | null): Promise<string | null> {
+  if (userId === null) return null
+  try {
+    const result = await db.from('profiles').select('display_name').eq('id', userId).limit(1)
+    if (result.error || !Array.isArray(result.data)) return null
+    const name = (result.data[0] as { display_name?: unknown } | undefined)?.display_name
+    return typeof name === 'string' ? name : null
+  } catch {
+    return null
+  }
+}
+
+const WATCH_STATUSES = [
+  'created',
+  'already_watching',
+  'ambiguous',
+  'not_found',
+  'no_budget',
+  'unsupported_currency',
+  'already_reached',
+  'missing',
+] as const
+
+/** What create_assistant_watch returned, without ids (the model never needs the id of a new watch). */
+export function shapeWatchResult(raw: unknown): Record<string, unknown> {
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+  const status = (WATCH_STATUSES as readonly string[]).includes(String(r.status)) ? String(r.status) : 'not_found'
+  const facts = (typeof r.facts === 'object' && r.facts !== null ? r.facts : null) as Record<string, unknown> | null
+  const options = Array.isArray(r.options) ? r.options.map((o) => cleanText(o)).filter((o) => o !== '').slice(0, 8) : null
+  return {
+    status: status === 'missing' ? 'not_found' : status,
+    ...(typeof r.target_name === 'string' ? { target_name: cleanText(r.target_name) } : {}),
+    ...(options ? { options } : {}),
+    ...(facts
+      ? {
+          facts: {
+            name: cleanText(facts.name),
+            currency: facts.currency === 'USD' ? 'USD' : 'ARS',
+            spent: money(facts.spent),
+            amount: money(facts.amount),
+            ...(typeof facts.period === 'string' ? { period: facts.period } : {}),
+          },
+        }
+      : {}),
+    ...(typeof r.level === 'number' ? { level: r.level } : {}),
+    ...(typeof r.push_enabled === 'boolean' ? { push_enabled: r.push_enabled } : {}),
+  }
+}
+
+/** list_assistant_watches(): ids stay (cancel_watch needs them), names are cleaned. */
+export function shapeWatchList(raw: unknown): Record<string, unknown> {
+  const rows = Array.isArray(raw) ? raw : []
+  const watches = rows.map((row) => {
+    const r = (typeof row === 'object' && row !== null ? row : {}) as Record<string, unknown>
+    return {
+      id: String(r.id ?? ''),
+      kind: String(r.kind ?? ''),
+      target_name: cleanText(r.target_name) || 'sin nombre',
+      level: toNumber(r.level),
+      created_on: typeof r.created_on === 'string' ? r.created_on.slice(0, 10) : null,
+    }
+  })
+  return { count: watches.length, limit: WATCH_LIMIT, watches }
+}
+
 // --- convert_currency (slice 2: the assistant answers conversions with the same policy as the app and WhatsApp) ---
 // The caller's client can not read fx_rates_daily (server only), so this tool uses the live rates and has no table
 // fallback: when they are down it says so. Never throws.
@@ -625,6 +696,26 @@ export async function executeTool(
         if (deleted !== true) return { content: 'memory_not_found: no saved memory has that id', isError: true }
         return { content: 'forgotten', isError: false, memoryEffect: 'forgotten' }
       }
+      case 'create_watch': {
+        const res = await db.rpc('create_assistant_watch', { p_kind: args.kind, p_target: args.targetName })
+        if (res.error) {
+          if (res.error.message?.includes('watch_limit_reached')) {
+            return {
+              content: `watch_limit_reached: ${WATCH_LIMIT} active encargos; tell the person to cancel one first (you can list them with list_watches)`,
+              isError: true,
+            }
+          }
+          throw new ToolDbError(res.error.code ?? 'db_error')
+        }
+        return serializeToolResult(shapeWatchResult(res.data))
+      }
+      case 'list_watches':
+        return serializeToolResult(shapeWatchList(check(await db.rpc('list_assistant_watches'))))
+      case 'cancel_watch': {
+        const cancelled = check(await db.rpc('cancel_assistant_watch', { p_id: args.id }))
+        if (cancelled !== true) return { content: 'watch_not_found: no active encargo has that id', isError: true }
+        return { content: 'cancelled', isError: false }
+      }
       case 'get_goals_and_savings': {
         const [overview, ahorros] = await Promise.all([
           db.rpc('get_savings_overview'),
@@ -639,6 +730,9 @@ export async function executeTool(
     console.error('insights-chat: tool failed', name, error instanceof ToolDbError ? error.code : 'unknown')
     if (name === 'remember' || name === 'forget_memory') {
       return { content: 'write_failed: the change was NOT made; do not tell the person it was saved or forgotten', isError: true }
+    }
+    if (name === 'create_watch' || name === 'cancel_watch') {
+      return { content: 'write_failed: the encargo was NOT changed; do not tell the person it was created or cancelled', isError: true }
     }
     return { content: 'tool_failed: could not read that data right now', isError: true }
   }

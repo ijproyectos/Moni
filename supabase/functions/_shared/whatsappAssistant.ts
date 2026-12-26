@@ -20,7 +20,7 @@ import {
   serverToday,
   stripMarkdown,
 } from '../insights-chat/lib.ts'
-import { executeTool, loadMemories, type Db } from '../insights-chat/tools.ts'
+import { executeTool, loadDisplayName, loadMemories, type Db } from '../insights-chat/tools.ts'
 import { withUserScopedClient, type UserScopedDeps } from './userScopedClient.ts'
 
 /** Same feature and daily cap as the app's assistant, so the quota is shared between app and WhatsApp. */
@@ -56,7 +56,7 @@ export async function askAssistant(config: AssistantConfig, userId: string, text
   try {
     const outcome = await withUserScopedClient(config.scoped, userId, async (db) => {
       const today = (config.today ?? serverToday)()
-      const memories = await loadMemories(db)
+      const [memories, displayName] = await Promise.all([loadMemories(db), loadDisplayName(db, userId)])
       return runChat(
         {
           callModel:
@@ -68,7 +68,7 @@ export async function askAssistant(config: AssistantConfig, userId: string, text
         },
         {
           model: resolveModel(config.modelEnv),
-          system: buildSystemPromptWithMemories(today, memories),
+          system: buildSystemPromptWithMemories(today, memories, displayName),
           messages,
         },
       )

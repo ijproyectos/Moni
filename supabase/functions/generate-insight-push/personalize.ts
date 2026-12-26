@@ -12,6 +12,7 @@ import {
   type PersonalizationConfig,
 } from './config.ts'
 import { formatPesosShort, type InsightCandidate, type InsightMessage } from './lib.ts'
+import { firstNameFrom as sharedFirstNameFrom } from '../_shared/firstName.ts'
 
 export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 export const ANTHROPIC_VERSION = '2023-06-01'
@@ -163,24 +164,15 @@ const ONBOARDING_GOAL_LABELS: Readonly<Record<string, string>> = {
   plan_trips: 'plan trips',
 }
 
-const NOT_NAMES = new Set(['usuario', 'user', 'admin', 'moni', 'anonimo', 'anónimo', 'invitado', 'guest'])
-
 /**
- * First name from profiles.display_name, or null when it does not look like one: first whitespace-separated token,
- * letters (plus ' ’ -) only, 2 to `maxChars` characters, not a placeholder. "JONATAN" / "jonatan" become "Jonatan".
+ * First name from profiles.display_name, or null when it does not look like one (rules in _shared/firstName.ts, shared with
+ * the assistant and the standing-task notifications).
  */
 export function firstNameFrom(
   displayName: string | null | undefined,
   maxChars: number = personalizationConfig.maxFirstNameChars,
 ): string | null {
-  if (typeof displayName !== 'string') return null
-  const token = displayName.trim().split(/\s+/)[0] ?? ''
-  if (!/^\p{L}[\p{L}'’-]*$/u.test(token)) return null
-  const chars = Array.from(token)
-  if (chars.length < 2 || chars.length > maxChars) return null
-  if (NOT_NAMES.has(token.toLowerCase())) return null
-  const isMixed = token !== token.toLowerCase() && token !== token.toUpperCase()
-  return isMixed ? token : `${(chars[0] ?? '').toUpperCase()}${chars.slice(1).join('').toLowerCase()}`
+  return sharedFirstNameFrom(displayName, maxChars)
 }
 
 const MEMORY_PRIORITY = ['goal', 'preference', 'concern', 'context']
