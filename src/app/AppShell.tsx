@@ -28,9 +28,9 @@ export function ShellBottomBar() {
   const [plansOpen, setPlansOpen] = useState(false)
   if (!TAB_PATHS.includes(path) || keyboardOpen) return null
   return (
-    // In the flow after <main> but zero tall: `sticky bottom-0` pins it to the screen, and the bar itself floats above its
+    // Zero tall and `fixed` to the bottom of the screen (centered at the app width; `sticky` jittered while scrolling on iOS), and the bar itself floats above its
     // bottom edge (lifted by the safe area), so the page scrolls visibly behind the glass. <main> reserves the room.
-    <div data-bottom-action className="pointer-events-none sticky bottom-0 z-30 h-0">
+    <div data-bottom-action className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto h-0 w-full max-w-[430px]">
       <div className="absolute inset-x-0 bottom-0 pb-[var(--nav-bottom)]">
       <BottomNav isPlus={plus.isPlus} onCrownClick={() => setPlansOpen(true)} />
       </div>
