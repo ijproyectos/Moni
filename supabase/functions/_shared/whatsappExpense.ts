@@ -44,6 +44,14 @@ import {
   type RecurringDeps,
   type RecurringStore,
 } from './whatsappRecurring.ts'
+import {
+  handleAssignButton,
+  handleAssignText,
+  isAssignButton,
+  REPLY_ASSIGN_PLUS_REQUIRED,
+  type AssignDb,
+  type AssignDeps,
+} from './whatsappAssign.ts'
 import { buildMovementsPush, type ExpensePushContent } from './pushUser.ts'
 import {
   buildRequestBody as buildReceiptRequestBody,
@@ -316,9 +324,32 @@ export function mayBeRecurringRequest(body: string | null): boolean {
   return routeIntent(body, { recurring: true }) === 'recurring'
 }
 
+/**
+ * True when a text message would be read as "put an existing expense into a trip / group" (deterministic, no model).
+ * It needs a user session, so the transport reserves the message and answers in the background.
+ */
+export function mayBeAssignRequest(body: string | null): boolean {
+  if (body === null) return false
+  if (parseLinkCommand(body) || isUndoCommand(body)) return false
+  return routeIntent(body, { assign: true }) === 'assign'
+}
+
+/** True for a tap on a button of the assign-expense flow (a write under the person's session: background too). */
+export function isAssignButtonId(id: string): boolean {
+  return isAssignButton(id)
+}
+
 /** True for a tap on a Confirmar/Cancelar button of the recurring-items flow (executes an RPC: background too). */
 export function isRecurringButtonId(id: string): boolean {
   return isRecurringButton(id)
+}
+
+/** What a transport must provide to run the assign-expense flow (Kapso only; others keep reading the text as before). */
+export interface AssignBridge {
+  /** Ephemeral sessions of the linked user (see userScopedClient.ts): reads and the one update run as the person. */
+  scoped: UserScopedDeps<AssignDb>
+  /** Interactive reply-button message. False when it could not be delivered. */
+  sendButtons: (to: string, body: string, buttons: readonly ConfirmButton[]) => Promise<boolean>
 }
 
 /** What a transport must provide to run the recurring-items flow. Meta and Twilio do not, and keep reading text as before. */
@@ -335,6 +366,8 @@ export interface ExpenseEnv {
   assistant?: AssistantBridge
   /** Optional (Kapso only): enables creating recurring items and marking fixed expenses as paid, behind buttons. */
   recurring?: RecurringBridge
+  /** Optional (Kapso only): enables re-classifying an existing expense into a personal trip (groups: honest pointer to the app). */
+  assign?: AssignBridge
   /**
    * Optional: where the currency conversion gets its rates. Default: live dolarapi + open.er-api.com, with the stored
    * dólar tarjeta (service client) as fallback, so no transport needs to wire it. Tests inject a fake.
@@ -461,6 +494,11 @@ async function deleteLoggedTransaction(env: ExpenseEnv, waId: string, transactio
  * transaction must be in THIS user's whatsapp_expense_log and inside the undo window. No AI, no quota.
  */
 async function handleButton(env: ExpenseEnv, userId: string, waId: string, action: ExpenseAction): Promise<void> {
+  if (isAssignButton(action.id)) {
+    if (!env.assign) return env.sendReply(waId, REPLY_BUTTON_UNKNOWN)
+    if (!(await isPlusOrReply(env, userId, waId, REPLY_ASSIGN_PLUS_REQUIRED))) return
+    return handleAssignButton(makeAssignDeps(env, env.assign, waId), userId, action.id)
+  }
   if (isRecurringButton(action.id)) {
     if (!env.recurring) return env.sendReply(waId, REPLY_BUTTON_UNKNOWN)
     return handleRecurringButton(makeRecurringDeps(env, env.recurring, userId, waId, ''), userId, action.id)
@@ -735,6 +773,33 @@ function makeRecurringDeps(
     sendButtons: (body, buttons) => bridge.sendButtons(waId, body, buttons),
     logLabel: env.logLabel,
   }
+}
+
+function makeAssignDeps(env: ExpenseEnv, bridge: AssignBridge, waId: string): AssignDeps {
+  return {
+    scoped: bridge.scoped,
+    sendReply: (text) => env.sendReply(waId, text),
+    sendButtons: (body, buttons) => bridge.sendButtons(waId, body, buttons),
+    logLabel: env.logLabel,
+  }
+}
+
+/**
+ * Plus gate for the assign flow. Deterministic and model-free, so it charges NO AI quota (like the conversion); but it
+ * is a WRITE to the person's data, so it is Plus-only like every other WhatsApp write. is_plus_user only reads.
+ */
+async function isPlusOrReply(env: ExpenseEnv, userId: string, waId: string, freeReply: string): Promise<boolean> {
+  const plus = await env.admin.rpc('is_plus_user', { p_user: userId })
+  if (plus.error) {
+    console.error(`${env.logLabel}: plus check failed`, plus.error.code)
+    await env.sendReply(waId, REPLY_MODEL_UNAVAILABLE)
+    return false
+  }
+  if (plus.data !== true) {
+    await env.sendReply(waId, freeReply)
+    return false
+  }
+  return true
 }
 
 /**
@@ -1039,7 +1104,15 @@ export async function processInboundMessage(env: ExpenseEnv, message: ExpenseMes
       await handleMediaMessage(env, env.anthropicKey, userId, message, message.media)
       return
     }
-    const intent = routeIntent(message.body ?? '', { recurring: env.recurring !== undefined })
+    const intent = routeIntent(message.body ?? '', {
+      recurring: env.recurring !== undefined,
+      assign: env.assign !== undefined,
+    })
+    if (intent === 'assign' && env.assign) {
+      if (!(await isPlusOrReply(env, userId, message.waId, REPLY_ASSIGN_PLUS_REQUIRED))) return
+      await handleAssignText(makeAssignDeps(env, env.assign, message.waId), userId, message.body ?? '')
+      return
+    }
     if (intent === 'recurring' && env.recurring) {
       await handleRecurringMessage(env, env.recurring, env.anthropicKey, userId, message)
       return

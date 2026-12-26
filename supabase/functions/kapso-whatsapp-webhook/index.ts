@@ -21,15 +21,19 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import { createExpensePushNotifier } from '../_shared/pushUserRuntime.ts'
 import {
+  isAssignButtonId,
   isRecurringButtonId,
+  mayBeAssignRequest,
   mayBeAssistantQuestion,
   mayBeRecurringRequest,
   processInboundMessage,
   type ExpenseCard,
+  type AssignBridge,
   type ExpenseMessage,
   type RecurringBridge,
 } from '../_shared/whatsappExpense.ts'
 import type { RecurringDb } from '../_shared/whatsappRecurring.ts'
+import type { AssignDb } from '../_shared/whatsappAssign.ts'
 import { askAssistant } from '../_shared/whatsappAssistant.ts'
 import { buildUserScopedDeps } from '../_shared/userScopedClient.ts'
 import type { Db } from '../insights-chat/tools.ts'
@@ -179,6 +183,16 @@ async function handle(req: Request): Promise<Response> {
         })
       : undefined
 
+  // Assigning an existing expense to a trip is deterministic (no model key needed) but runs as the person: anon key only.
+  const assignScoped = anonKey
+    ? buildUserScopedDeps<AssignDb>({
+        admin: admin as unknown as Parameters<typeof buildUserScopedDeps>[0]['admin'],
+        supabaseUrl,
+        anonKey,
+        createClient: createClient as never,
+      })
+    : undefined
+
   let handled = 0
   const background: Promise<void>[] = []
   let noPhone = 0
@@ -197,10 +211,19 @@ async function handle(req: Request): Promise<Response> {
       isMedia ||
       (assistant !== undefined && kind === 'text' && mayBeAssistantQuestion(body, recurringEnabled)) ||
       (recurringEnabled && kind === 'text' && mayBeRecurringRequest(body)) ||
-      (recurringEnabled && kind === 'button' && action !== undefined && isRecurringButtonId(action.id))
+      (recurringEnabled && kind === 'button' && action !== undefined && isRecurringButtonId(action.id)) ||
+      (assignScoped !== undefined && kind === 'text' && mayBeAssignRequest(body)) ||
+      (assignScoped !== undefined && kind === 'button' && action !== undefined && isAssignButtonId(action.id))
     const recurring: RecurringBridge | undefined = recurringScoped
       ? {
           scoped: recurringScoped,
+          sendButtons: (to, text, buttons) =>
+            sendKapsoButtons({ apiKey: kapsoApiKey, phoneNumberId, to, body: text, buttons }),
+        }
+      : undefined
+    const assign: AssignBridge | undefined = assignScoped
+      ? {
+          scoped: assignScoped,
           sendButtons: (to, text, buttons) =>
             sendKapsoButtons({ apiKey: kapsoApiKey, phoneNumberId, to, body: text, buttons }),
         }
@@ -242,6 +265,7 @@ async function handle(req: Request): Promise<Response> {
         anthropicKey,
         assistant,
         recurring,
+        assign,
         notifyPush,
         sendReply: makeSendReply(kapsoApiKey, phoneNumberId),
         ...makeRichSenders(kapsoApiKey, phoneNumberId),

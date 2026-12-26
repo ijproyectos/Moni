@@ -179,3 +179,11 @@ Un usuario Plus vinculado puede **crear** un gasto fijo o una suscripción y **m
 
 - Los webhooks guardan el cuerpo de cada mensaje en `whatsapp_inbound_messages` antes de procesarlo, así que `VINCULAR <código>` queda ahí. El código es de un solo uso y vence a los 10 minutos, pero conviene purgar esa tabla o redactar los mensajes `VINCULAR` si se quiere endurecer.
 - El consentimiento se guarda solo en el dispositivo; el servidor no lo exige (vincular el número ya es el acto explícito).
+
+## Reclasificar un gasto ya cargado en un viaje (Kapso, Plus)
+
+"categorizá el gasto de Starbucks como viaje Brasil" mueve un gasto **existente** a un viaje personal: no crea ni duplica nada y solo cambia `transactions.trip_id` de esa fila (el mismo UPDATE de la app). Es determinista (sin modelo, sin cuota de IA) pero solo Plus, porque escribe. Corre con la sesión efímera del usuario vinculado (RLS) y cada consulta filtra además por `owner_id`.
+
+- Parser puro: `_shared/assignExpenseParse.ts`; ruteo: `routeIntent(texto, { assign: true })` (después de recurrentes, antes de gasto/asistente). Lógica: `_shared/whatsappAssign.ts`.
+- Busca el gasto por nota (sin acentos/mayúsculas, parcial, últimos 90 días) y el destino entre viajes activos y grupos. Un solo viaje: lo vincula y responde. Viaje y grupo con el mismo nombre: pregunta con botones (el id lleva gasto + destino y se revalida al tocar). Varios gastos del mismo día: botones con comercio, monto y fecha; si hay uno claramente más reciente, usa ese. Sin coincidencias: lista viajes y grupos.
+- **Grupos**: no se escribe desde WhatsApp. Pasar un gasto a un grupo anula el original y crea uno compartido (`create_shared_expense` con `p_replaces_kind = 'transaction'`) y reparte plata; confirmarlo exigiría un `kind` nuevo en `whatsapp_pending_actions` (CHECK en la tabla = migración). Mientras tanto responde "hacelo desde la app: abrí el gasto > Editar".

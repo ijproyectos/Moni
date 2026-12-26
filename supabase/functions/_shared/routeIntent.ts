@@ -4,15 +4,18 @@
 //
 //   convert    <=  a deterministic currency conversion request (amount + foreign currency + explicit cue, see
 //                  currencyConvertParse.ts): answered with no model, no quota, before the '?' shortcut
+//   assign     <=  (transport opt-in) "categorizá el gasto de Starbucks como viaje Brasil": re-classify an EXISTING
+//                  expense into a trip / group (see assignExpenseParse.ts); never creates a movement
 //   assistant  <=  the text is a question ('?', '¿', or it starts with an interrogative / assistant-style opener)
 //                  OR it carries nothing that could be an amount (no digit, no number word)
 //   expense    <=  everything else
 //
 // The voice-note transcript uses the same rule. "deshacer" and "vincular" are handled BEFORE this by the core.
 
+import { parseAssignRequest } from './assignExpenseParse.ts'
 import { isConversionRequest } from './currencyConvertParse.ts'
 
-export type Intent = 'assistant' | 'expense' | 'recurring' | 'convert'
+export type Intent = 'assistant' | 'expense' | 'recurring' | 'convert' | 'assign'
 
 /** What a recurring-looking sentence asks for: create a fixed expense / subscription, or mark a known one as paid. */
 export type RecurringKind = 'create' | 'pay'
@@ -111,6 +114,8 @@ export function mentionsAmount(text: string): boolean {
 export interface RouteOptions {
   /** The transport can run the recurring-items flow (Kapso only). Off by default: Meta and Twilio route as before. */
   recurring?: boolean
+  /** The transport can run the assign-expense-to-trip/group flow (Kapso only). Off by default. */
+  assign?: boolean
 }
 
 export function routeIntent(text: string, options: RouteOptions = {}): Intent {
@@ -122,6 +127,7 @@ export function routeIntent(text: string, options: RouteOptions = {}): Intent {
   const folded = fold(trimmed)
   if (OPENER.test(folded)) return 'assistant'
   if (options.recurring && classifyRecurring(trimmed)) return 'recurring'
+  if (options.assign && parseAssignRequest(trimmed)) return 'assign'
   if (HAS_DIGIT.test(folded) || AMOUNT_WORD.test(folded)) return 'expense'
   return 'assistant'
 }

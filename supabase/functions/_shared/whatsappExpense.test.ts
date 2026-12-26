@@ -337,3 +337,51 @@ describe('processInboundMessage: currency conversion', () => {
     expect(calls.sent).toEqual(['$10.000 ≈ 33,33 reales al dólar tarjeta. Es una estimación, no incluye impuestos.'])
   })
 })
+
+describe('processInboundMessage: assign an existing expense to a trip', () => {
+  const WA = '5491155557777'
+  function setup(plus: boolean) {
+    const calls = { rpc: [] as string[], sent: [] as string[], assign: 0 }
+    const admin = {
+      from(table: string) {
+        if (table !== 'whatsapp_links') throw new Error(`unexpected table ${table}`)
+        return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { user_id: 'u1' }, error: null }) }) }) }
+      },
+      rpc: async (fn: string) => {
+        calls.rpc.push(fn)
+        return { data: plus, error: null }
+      },
+    } as unknown as AdminClient
+    const env = {
+      admin,
+      anthropicKey: 'key',
+      assign: {
+        scoped: {
+          admin: { auth: { admin: { getUserById: async () => (calls.assign++, { data: null, error: { code: 'x' } }) } } },
+        } as never,
+        sendButtons: async () => true,
+      },
+      sendReply: async (_to: string, text: string) => {
+        calls.sent.push(text)
+      },
+      logLabel: 'test',
+    }
+    return { env, calls }
+  }
+  const text = 'categorizá el gasto de Starbucks como viaje Brasil'
+
+  it('free users are turned away before any user session is opened, with no AI quota', async () => {
+    const { env, calls } = setup(false)
+    await processInboundMessage(env, { waId: WA, wamid: 'wamid.1', body: text })
+    expect(calls.sent).toEqual(['Reclasificar gastos por WhatsApp es una función de Moni Plus.'])
+    expect(calls.rpc).toEqual(['is_plus_user'])
+    expect(calls.assign).toBe(0)
+  })
+
+  it('Plus users reach the flow (a session is requested) and never consume AI quota', async () => {
+    const { env, calls } = setup(true)
+    await processInboundMessage(env, { waId: WA, wamid: 'wamid.1', body: text })
+    expect(calls.rpc).toEqual(['is_plus_user'])
+    expect(calls.assign).toBe(1)
+  })
+})

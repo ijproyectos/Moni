@@ -179,3 +179,20 @@ describe('routeIntent: currency conversion', () => {
     expect(routeIntent('agregá gasto fijo Netflix 10 dólares todos los meses', { recurring: true })).toBe('recurring')
   })
 })
+
+describe('routeIntent assign', () => {
+  const sentence = 'categorizá el gasto de Starbucks como viaje Brasil'
+  it('is opt-in: without the option the sentence keeps its old route', () => {
+    expect(routeIntent(sentence)).toBe('assistant')
+    expect(routeIntent('pasá el gasto de starbucks de 12000 al grupo Brasil')).toBe('expense')
+  })
+  it('routes an assign request when the transport enables it', () => {
+    expect(routeIntent(sentence, { assign: true })).toBe('assign')
+    expect(routeIntent('pasá el gasto de starbucks de 12000 al grupo Brasil', { assign: true })).toBe('assign')
+  })
+  it('questions, expenses and recurring items are unaffected', () => {
+    expect(routeIntent('¿categorizo el gasto de starbucks como viaje Brasil?', { assign: true })).toBe('assistant')
+    expect(routeIntent('starbucks 12000', { assign: true })).toBe('expense')
+    expect(routeIntent('agregá gasto fijo edesur 25000 todos los 10', { assign: true, recurring: true })).toBe('recurring')
+  })
+})
