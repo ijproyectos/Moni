@@ -48,13 +48,45 @@ describe('CurrencyConverter', () => {
     expect(screen.getByText(/R\$1 BRL = \$300,00 ARS/)).toBeInTheDocument()
   })
 
-  it('swaps direction: pesos to the currency', async () => {
+  it('swaps from/to and keeps the typed amount', async () => {
     render(<CurrencyConverter />)
-    await userEvent.click(screen.getByRole('button', { name: /Invertir/ }))
-    await userEvent.type(screen.getByLabelText('Monto en pesos'), '150000')
-    expect(screen.getByText('US$100')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'USD' })).toBeInTheDocument()
-    expect(screen.getByText('ARS')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Monto en USD'), '100')
+    await userEvent.click(screen.getByRole('button', { name: 'Invertir monedas' }))
+    expect(screen.getByLabelText('Monto en ARS')).toHaveValue('100')
+    expect(screen.getByRole('button', { name: /Moneda de origen: ARS/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Moneda de destino: USD/ })).toBeInTheDocument()
+    expect(screen.getByText('US$0,07')).toBeInTheDocument()
+  })
+
+  it('pesos as the source: ARS to USD at the dólar tarjeta', async () => {
+    render(<CurrencyConverter />)
+    await userEvent.click(screen.getByRole('radio', { name: 'ARS' }))
+    expect(screen.getByText('Es la misma moneda.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Moneda de destino/ }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('radio', { name: /BRL/ }))
+    await userEvent.type(screen.getByLabelText('Monto en ARS'), '15000')
+    expect(screen.getByText('R$50')).toBeInTheDocument()
+  })
+
+  it('USD to BRL uses only the reference rates (no dólar tarjeta line)', async () => {
+    render(<CurrencyConverter />)
+    await userEvent.click(screen.getByRole('button', { name: /Moneda de destino/ }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('radio', { name: /BRL/ }))
+    await userEvent.type(screen.getByLabelText('Monto en USD'), '100')
+    expect(screen.getByText('R$500')).toBeInTheDocument()
+    expect(screen.getByText(/US\$1 USD = R\$5,00 BRL/)).toBeInTheDocument()
+    expect(screen.getByText(/Cotización de referencia del/)).toHaveTextContent('Es una estimación')
+    expect(screen.queryByText(/Dólar tarjeta/)).toBeNull()
+  })
+
+  it('the destination picker offers ARS first and allows the same currency on both sides', async () => {
+    render(<CurrencyConverter />)
+    await userEvent.click(screen.getByRole('button', { name: /Moneda de destino/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getAllByRole('radio')[0]).toHaveAccessibleName(/ARS/)
+    await userEvent.click(within(dialog).getByRole('radio', { name: /USD/ }))
+    expect(screen.getByText('Es la misma moneda.')).toBeInTheDocument()
   })
 
   it('falls back to the reference rate with a visible note when there is no dólar tarjeta', async () => {
@@ -87,11 +119,11 @@ describe('CurrencyConverter', () => {
 
   it('the currency selector opens the full list and picks a currency', async () => {
     render(<CurrencyConverter />)
-    await userEvent.click(screen.getByRole('button', { name: 'USD' }))
+    await userEvent.click(screen.getByRole('button', { name: /Moneda de origen/ }))
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('radio', { name: /CHF/ }))
     expect(screen.getByLabelText('Monto en CHF')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'CHF' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Moneda de origen: CHF/ })).toBeInTheDocument()
   })
 })
 

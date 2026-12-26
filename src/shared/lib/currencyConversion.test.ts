@@ -1,4 +1,4 @@
-import { convertFromArs, convertToArs, quoteArsPerUnit, toAmountCents } from './currencyConversion'
+import { convertBetween, convertFromArs, convertToArs, quoteArsPerUnit, quoteBetween, toAmountCents } from './currencyConversion'
 
 // Reference rates are units per 1 ARS: 1 USD = 1000 ARS, 1 BRL = 200 ARS (0.2 USD), 1 GBP = 1250 ARS (1.25 USD).
 const referenceRates = {
@@ -179,5 +179,72 @@ describe('convertFromArs', () => {
 describe('quoteArsPerUnit', () => {
   it('exposes the rate without an amount', () => {
     expect(quoteArsPerUnit({ currency: 'USD', dollarCardRate })).toMatchObject({ arsPerUnit: 1500, method: 'tarjeta' })
+  })
+})
+
+describe('convertBetween', () => {
+  // USD 0.001, BRL 0.005 per ARS -> 1 USD = 5 BRL; GBP 0.0008 -> 1 GBP = 1.25 USD = 6.25 BRL.
+  const rates = { referenceRates, dollarCardRate }
+
+  it('USD -> BRL uses only the reference rates (no dólar tarjeta)', () => {
+    expect(convertBetween({ amount: 100, from: 'USD', to: 'BRL', ...rates })).toMatchObject({
+      kind: 'ok',
+      method: 'reference',
+      unitRate: 5,
+      cents: 50_000,
+      amount: 500,
+      referenceUpdatedAt: referenceRates.updatedAt,
+    })
+  })
+
+  it('BRL -> USD and BRL -> GBP', () => {
+    expect(convertBetween({ amount: 500, from: 'BRL', to: 'USD', ...rates })).toMatchObject({ cents: 10_000, unitRate: 0.2 })
+    expect(convertBetween({ amount: 50, from: 'BRL', to: 'GBP', ...rates })).toMatchObject({ method: 'reference', cents: 800 })
+  })
+
+  it('works without a dólar tarjeta for pairs without ARS', () => {
+    expect(convertBetween({ amount: 10, from: 'USD', to: 'BRL', referenceRates })).toMatchObject({ cents: 5_000 })
+  })
+
+  it('ARS -> BRL goes through the dólar tarjeta (division)', () => {
+    // 1 BRL = 0.2 USD x 1500 = 300 ARS -> 15000 ARS = 50 BRL
+    expect(convertBetween({ amount: 15_000, from: 'ARS', to: 'BRL', ...rates })).toMatchObject({
+      method: 'tarjeta',
+      cents: 5_000,
+    })
+    expect(convertBetween({ amount: 15_000, from: 'ARS', to: 'BRL', referenceRates })).toMatchObject({
+      method: 'reference',
+      cents: 7_500,
+    })
+  })
+
+  it('X -> ARS is unchanged from convertToArs', () => {
+    expect(convertBetween({ amount: 100, from: 'USD', to: 'ARS', ...rates })).toMatchObject({
+      method: 'tarjeta',
+      unitRate: 1500,
+      cents: 15_000_000,
+    })
+    expect(convertBetween({ amount: 50, from: 'BRL', to: 'ARS', ...rates })).toMatchObject({ cents: 1_500_000 })
+  })
+
+  it('same currency is the identity', () => {
+    expect(convertBetween({ amount: 12.5, from: 'BRL', to: 'BRL' })).toMatchObject({ method: 'identity', cents: 1250, unitRate: 1 })
+  })
+
+  it('reports unknown currencies, missing rates and invalid amounts', () => {
+    expect(convertBetween({ amount: 1, from: 'USD', to: 'XXX', ...rates })).toEqual({ kind: 'unavailable', reason: 'unknown-currency' })
+    expect(convertBetween({ amount: 1, from: 'XXX', to: 'BRL', ...rates })).toEqual({ kind: 'unavailable', reason: 'unknown-currency' })
+    expect(convertBetween({ amount: 1, from: 'USD', to: 'BRL' })).toEqual({ kind: 'unavailable', reason: 'no-rates' })
+    expect(convertBetween({ amount: -1, from: 'USD', to: 'BRL', ...rates })).toEqual({ kind: 'unavailable', reason: 'invalid-amount' })
+  })
+})
+
+describe('quoteBetween', () => {
+  it('exposes the unit rate without an amount', () => {
+    expect(quoteBetween({ from: 'BRL', to: 'EUR', referenceRates: { rates: { BRL: 0.005, EUR: 0.0009 } } })).toMatchObject({
+      method: 'reference',
+      unitRate: 0.18,
+    })
+    expect(quoteBetween({ from: 'ARS', to: 'USD', dollarCardRate })).toMatchObject({ method: 'tarjeta' })
   })
 })
