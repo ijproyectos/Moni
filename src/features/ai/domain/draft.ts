@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { formatAmountInput } from '@/shared/lib/amountInput'
+import { formatMoney, formatRate } from '@/shared/lib/money'
 import {
   transactionFormSchema,
   type EntryKind,
@@ -22,7 +23,19 @@ export const parseResponseSchema = z.object({
       confidence: z.number().min(0).max(1),
     }),
   ),
-  warnings: z.array(z.object({ code: z.string(), index: z.number().optional() })).default([]),
+  warnings: z
+    .array(
+      z.object({
+        code: z.string(),
+        index: z.number().optional(),
+        // Only `receipt_converted` carries these (a foreign-currency receipt priced in pesos by the server).
+        currency: z.string().optional(),
+        original: z.number().optional(),
+        arsPerUnit: z.number().optional(),
+        method: z.enum(['tarjeta', 'reference']).optional(),
+      }),
+    )
+    .default([]),
 })
 
 export type ParseResponse = z.output<typeof parseResponseSchema>
@@ -89,5 +102,18 @@ export function warningsNotice(warnings: ParseResponse['warnings']): string | nu
   if (codes.has('items_truncated')) notes.push('Tomamos solo los primeros 10 movimientos.')
   if (codes.has('date_adjusted')) notes.push('Ajustamos alguna fecha: revisala.')
   if (codes.has('item_dropped')) notes.push('Dejamos afuera algo que no se entendió.')
+  const converted = warnings.find((w) => w.code === 'receipt_converted')
+  if (converted) notes.push(receiptConvertedNotice(converted))
   return notes.length > 0 ? notes.join(' ') : null
+}
+
+/** "Convertido de R$42,50 al dólar tarjeta (1 BRL = $381,20). Revisá el monto." */
+function receiptConvertedNotice(warning: ParseResponse['warnings'][number]): string {
+  const { currency, original, arsPerUnit, method } = warning
+  if (!currency || original === undefined || arsPerUnit === undefined) {
+    return 'Convertimos el ticket a pesos: revisá el monto.'
+  }
+  const basis = method === 'reference' ? 'a la cotización de referencia' : 'al dólar tarjeta'
+  const from = formatMoney(Math.round(original * 100), currency)
+  return `Convertido de ${from} ${basis} (1 ${currency} = ${formatRate(arsPerUnit)}). Revisá el monto.`
 }

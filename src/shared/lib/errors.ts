@@ -229,7 +229,9 @@ const MESSAGES: Record<string, string> = {
     'Llegaste al límite de cargas con Moni por hoy. Probá mañana o cargalo a mano.',
   ai_unavailable: 'Moni no pudo entender eso ahora. Probá de nuevo en un ratito o cargalo a mano.',
   invalid_request: 'No pudimos entender ese texto. Probá con algo más corto (hasta 500 letras).',
-  unsupported_currency: 'Por ahora Moni solo lee facturas en pesos argentinos. Cargalo a mano.',
+  unsupported_currency: 'Moni todavía no puede convertir esa moneda. Cargalo a mano.',
+  rate_unavailable:
+    'No pudimos traer la cotización para convertir el ticket. Probá de nuevo o cargalo a mano.',
   receipt_unreadable:
     'No pudimos leer el total de la factura. Probá con otra foto, de cerca y con buena luz, o cargalo a mano.',
   invalid_image: 'Esa imagen no se puede usar. Probá con una foto en JPG, PNG o WEBP.',

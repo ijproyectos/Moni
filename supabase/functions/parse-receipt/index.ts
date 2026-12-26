@@ -1,5 +1,5 @@
 // Supabase Edge Function (Deno): reads ONE photographed receipt and returns a draft expense (merchant, total in
-// ARS, date, suggested category). It NEVER writes transactions and NEVER stores the image: the client shows the
+// pesos, date, suggested category; a foreign-currency receipt is converted to pesos with live rates). It NEVER writes transactions and NEVER stores the image: the client shows the
 // same confirmation list used by voice/text and saves only after the person confirms.
 //
 // PDF invoices are accepted too (Moni Plus only). Plus is enforced for EVERY use here by consume_ai_quota ->
@@ -16,12 +16,14 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import { callAnthropic, jsonResponse, readBodyCapped, corsHeaders } from '../_shared/http.ts'
+import { getConversionRates } from '../_shared/whatsappConvert.ts'
 import {
   ANTHROPIC_URL,
   ANTHROPIC_VERSION,
   buildRequestBody,
   classifyQuotaError,
   contentLengthTooLarge,
+  convertReceiptResult,
   extractToolInput,
   isAuthenticatedUserJwt,
   isPdfMediaType,
@@ -137,7 +139,15 @@ async function handle(req: Request, origin: string | null): Promise<Response> {
 
   const validation = validateReceiptOutput(extracted.input, { today, categories })
   if (!validation.ok) return jsonResponse(422, { error: validation.error }, origin)
-  return jsonResponse(200, validation.result, origin)
+
+  // Foreign receipt: price it in pesos with LIVE rates only (no service role here, so no fx_rates_daily fallback).
+  // Never throws; a failed fetch just leaves a rate null and the conversion reports `rate_unavailable`.
+  const rates = validation.foreign ? await getConversionRates({ cacheReference: true }) : null
+  const converted = convertReceiptResult(validation, rates)
+  if (!converted.ok) {
+    return jsonResponse(converted.error === 'rate_unavailable' ? 503 : 422, { error: converted.error }, origin)
+  }
+  return jsonResponse(200, converted.result, origin)
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {

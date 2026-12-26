@@ -48,10 +48,13 @@ import { buildMovementsPush, type ExpensePushContent } from './pushUser.ts'
 import {
   buildRequestBody as buildReceiptRequestBody,
   extractToolInput as extractReceiptToolInput,
+  convertReceiptResult,
+  formatForeignAmount,
   LIMITS as RECEIPT_LIMITS,
   matchesMediaType,
   validateReceiptOutput,
   type MediaType,
+  type ReceiptConvertedWarning,
 } from '../parse-receipt/lib.ts'
 
 export type AdminClient = ReturnType<typeof createClient>
@@ -102,17 +105,28 @@ export function pickFallbackCategoryId(categories: readonly CategoryRef[], kind:
 export interface ConfirmedMovement {
   movement: ParsedMovement
   categoryName: string
+  /** Set for a foreign-currency receipt: "Ticket en R$ 42,50 → $16.200 (dólar tarjeta)". */
+  conversionLine?: string
+}
+
+/** One line telling a foreign receipt was converted, in the same style as the rest of the replies. */
+export function formatReceiptConversionLine(warning: ReceiptConvertedWarning, amountCents: number): string {
+  const original = formatForeignAmount(warning.currency, Math.round(warning.original * 100))
+  const basis = warning.method === 'tarjeta' ? 'dólar tarjeta' : 'cotización de referencia'
+  return `Ticket en ${original} → ${formatPesos(amountCents)} (${basis})`
 }
 
 const UNDO_HINT = 'Si me equivoqué, respondé "deshacer".'
 
 export function formatConfirmationReply(items: readonly ConfirmedMovement[]): string {
-  const lines = items.map(({ movement, categoryName }) => {
+  const lines = items.flatMap(({ movement, categoryName, conversionLine }) => {
     const amount = formatPesos(movement.amountCents)
     const noteSuffix = movement.note ? ` (${movement.note})` : ''
-    return movement.kind === 'expense'
-      ? `Cargué ${amount} en ${categoryName}${noteSuffix} 🐱.`
-      : `Cargué un ingreso de ${amount}${noteSuffix} 🐱.`
+    const line =
+      movement.kind === 'expense'
+        ? `Cargué ${amount} en ${categoryName}${noteSuffix} 🐱.`
+        : `Cargué un ingreso de ${amount}${noteSuffix} 🐱.`
+    return conversionLine ? [line, conversionLine] : [line]
   })
   return [...lines, UNDO_HINT].join('\n')
 }
@@ -133,13 +147,15 @@ export function buildExpenseCard(
   lastTransactionId: string,
   today: string = serverToday(),
 ): ExpenseCard {
-  const lines = items.map(({ movement, categoryName }) => {
+  const lines = items.flatMap(({ movement, categoryName, conversionLine }) => {
     const amount = formatPesos(movement.amountCents)
     const noteSuffix = movement.note ? ` (${movement.note})` : ''
     const dateSuffix = movement.occurredOn && movement.occurredOn !== today ? ` · ${shortDate(movement.occurredOn)}` : ''
-    return movement.kind === 'expense'
-      ? `*${amount}* · ${categoryName}${noteSuffix}${dateSuffix}`
-      : `*+${amount}* · Ingreso${noteSuffix}${dateSuffix}`
+    const line =
+      movement.kind === 'expense'
+        ? `*${amount}* · ${categoryName}${noteSuffix}${dateSuffix}`
+        : `*+${amount}* · Ingreso${noteSuffix}${dateSuffix}`
+    return conversionLine ? [line, conversionLine] : [line]
   })
   return {
     body: lines.join('\n'),
@@ -187,7 +203,9 @@ export const REPLY_AUDIO_TOO_LARGE = 'Ese audio es muy largo. Mandá uno más co
 export const REPLY_IMAGE_TOO_LARGE = 'La foto es muy pesada. Mandala más liviana o escribí el gasto.'
 export const REPLY_MEDIA_DOWNLOAD_FAILED = 'No pude bajar el archivo, probá de nuevo en un rato.'
 export const REPLY_NOT_A_RECEIPT = 'No pude leer un ticket en esa foto. Probá con una más nítida o escribí el gasto.'
-export const REPLY_RECEIPT_CURRENCY = 'Ese ticket no está en pesos argentinos y por ahora solo cargo gastos en pesos.'
+export const REPLY_RECEIPT_CURRENCY = 'Ese ticket está en una moneda que todavía no sé convertir. Escribí el gasto en pesos.'
+export const REPLY_RECEIPT_RATE_UNAVAILABLE =
+  'No pude traer la cotización para convertir el ticket. Probá de nuevo en un rato o escribí el gasto en pesos.'
 export const REPLY_NO_DESTINATION =
   'No tengo dónde cargar esto todavía (te falta una categoría o una cuenta en Moni).'
 
@@ -550,6 +568,7 @@ async function persistAndReply(
   movements: readonly ParsedMovement[],
   categories: readonly CategoryRef[],
   accounts: readonly AccountRef[],
+  conversionLine?: string,
 ): Promise<void> {
   const categoryNameById = new Map(categories.map((c) => [c.id, c.name] as const))
   const confirmed: ConfirmedMovement[] = []
@@ -584,7 +603,7 @@ async function persistAndReply(
     })
     if (logError) console.error(`${env.logLabel}: expense log insert failed`, logError.code)
     lastTransactionId = (inserted as { id: string }).id
-    confirmed.push({ movement, categoryName: categoryNameById.get(categoryId) ?? 'Otros' })
+    confirmed.push({ movement, categoryName: categoryNameById.get(categoryId) ?? 'Otros', conversionLine })
   }
 
   if (confirmed.length === 0) {
@@ -902,7 +921,29 @@ async function handleReceiptPhoto(
       validation.error === 'unsupported_currency' ? REPLY_RECEIPT_CURRENCY : REPLY_NOT_A_RECEIPT,
     )
   }
-  return persistAndReply(env, userId, message, validation.result.movements, categories, accounts)
+  // A foreign receipt is converted with the same rates as "cuánto son 20 dólares" (live tarjeta, stored fallback).
+  const rates = validation.foreign
+    ? await (env.fx ?? createFxProvider(env.admin as unknown as FxRateTable)).getRates().catch(() => null)
+    : null
+  const converted = convertReceiptResult(validation, rates)
+  if (!converted.ok) {
+    return env.sendReply(
+      message.waId,
+      converted.error === 'rate_unavailable'
+        ? REPLY_RECEIPT_RATE_UNAVAILABLE
+        : converted.error === 'unsupported_currency'
+          ? REPLY_RECEIPT_CURRENCY
+          : REPLY_NOT_A_RECEIPT,
+    )
+  }
+  const [movement] = converted.result.movements
+  const conversionWarning = converted.result.warnings.find(
+    (w): w is ReceiptConvertedWarning => w.code === 'receipt_converted',
+  )
+  const conversionLine = conversionWarning
+    ? formatReceiptConversionLine(conversionWarning, movement.amountCents)
+    : undefined
+  return persistAndReply(env, userId, message, converted.result.movements, categories, accounts, conversionLine)
 }
 
 async function handleMediaMessage(

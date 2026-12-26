@@ -114,7 +114,7 @@ describe('parseReceipt', () => {
     })
     const currency = await parseReceipt(IMAGE, '2026-10-28').catch((e: unknown) => e)
     expect(currency).toMatchObject({ code: 'unsupported_currency' })
-    expect(toUserMessage(currency)).toMatch(/pesos argentinos/)
+    expect(toUserMessage(currency)).toMatch(/no puede convertir esa moneda/)
 
     invoke.mockResolvedValue({ data: null, error: httpError(422, { error: 'receipt_unreadable' }) })
     const unreadable = await parseReceipt(IMAGE, '2026-10-28').catch((e: unknown) => e)

@@ -12,6 +12,7 @@ import {
   REPLY_PLUS_REQUIRED,
   REPLY_QUOTA_EXCEEDED,
   REPLY_RECEIPT_CURRENCY,
+  REPLY_RECEIPT_RATE_UNAVAILABLE,
   type AdminClient,
   type ExpenseMedia,
   type MediaFetchResult,
@@ -24,6 +25,8 @@ interface Options {
   plus?: boolean
   alreadyLogged?: boolean
   quotaError?: string
+  /** Injected rates for foreign receipts; `null` makes the provider fail. */
+  rates?: { reference: { rates: Record<string, number> } | null; card: { sell: number } | null } | null
 }
 
 function setup(options: Options = {}) {
@@ -80,6 +83,15 @@ function setup(options: Options = {}) {
       calls.sent.push(text)
     },
     logLabel: 'test',
+    fx:
+      options.rates === undefined
+        ? undefined
+        : {
+            getRates: async () => {
+              if (options.rates === null) throw new Error('down')
+              return options.rates
+            },
+          },
   }
   return { env, calls }
 }
@@ -193,13 +205,34 @@ describe('receipt photos', () => {
     expect(JSON.stringify(body.messages[0].content)).toContain('es del &lt;super&gt;')
   })
 
-  it('answers when the photo is not a receipt, or not in pesos', async () => {
+  it('answers when the photo is not a receipt, or in a currency it cannot price', async () => {
     const { env, calls } = setup()
     stubAnthropic('record_receipt', receiptInput({ is_receipt: false }))
     await send(env, image(okBytes()))
-    stubAnthropic('record_receipt', receiptInput({ currency: 'USD' }))
+    stubAnthropic('record_receipt', receiptInput({ currency: 'XXX' }))
     await send(env, image(okBytes()), 'wamid.2')
     expect(calls.sent).toEqual([REPLY_NOT_A_RECEIPT, REPLY_RECEIPT_CURRENCY])
+    expect(calls.transactions).toHaveLength(0)
+  })
+
+  it('converts a BRL receipt to pesos and mentions the conversion in the reply', async () => {
+    const { env, calls } = setup({
+      rates: { reference: { rates: { USD: 0.001, BRL: 0.005 } }, card: { sell: 1500 } },
+    })
+    stubAnthropic('record_receipt', receiptInput({ currency: 'BRL', total: 42.5, merchant: 'Padaria' }))
+    await send(env, image(okBytes()))
+    expect(calls.transactions).toEqual([
+      expect.objectContaining({ amount: 12750, note: 'Padaria · R$ 42,50' }),
+    ])
+    expect(calls.sent[0]).toContain('Cargué $12.750 en Comida')
+    expect(calls.sent[0]).toContain('Ticket en R$ 42,50 → $12.750 (dólar tarjeta)')
+  })
+
+  it('tells the person when the rates are unavailable and saves nothing', async () => {
+    const { env, calls } = setup({ rates: null })
+    stubAnthropic('record_receipt', receiptInput({ currency: 'BRL' }))
+    await send(env, image(okBytes()))
+    expect(calls.sent).toEqual([REPLY_RECEIPT_RATE_UNAVAILABLE])
     expect(calls.transactions).toHaveLength(0)
   })
 
