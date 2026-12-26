@@ -121,3 +121,92 @@ export function convertFromArs(input: RateInput & { arsAmount: number }): Conver
   const result = Math.round(cents / quote.arsPerUnit)
   return { kind: 'ok', ...quote, cents: result, amount: result / 100 }
 }
+
+/** Rate between any two currencies: `unitRate` is units of the TO currency per 1 unit of the FROM currency. */
+export interface PairQuote {
+  unitRate: number
+  /**
+   * 'tarjeta' / 'reference' for pairs involving ARS (see `quoteArsPerUnit`); 'reference' for pairs without ARS
+   * (reference rates only, the dólar tarjeta is a peso concept); 'identity' when FROM and TO are the same.
+   */
+  method: ConversionMethod
+  cardUpdatedAt?: string
+  referenceUpdatedAt?: string
+}
+
+export interface PairConverted extends PairQuote {
+  kind: 'ok'
+  /** Result in the TO currency, in integer cents (rounded once, at the end). */
+  cents: number
+  /** Same value in major units with 2 decimals. */
+  amount: number
+}
+
+export type PairConversion = PairConverted | Unavailable
+
+interface PairInput {
+  from: string
+  to: string
+  referenceRates?: ReferenceRates | null
+  dollarCardRate?: CardRate | null
+}
+
+type PairPlan = (PairQuote & { divideBy?: number }) | Unavailable
+
+// `divideBy` is set when the result must be a division (ARS -> X) so it matches `convertFromArs` to the cent.
+function planPair({ from, to, referenceRates, dollarCardRate }: PairInput): PairPlan {
+  const a = from.trim().toUpperCase()
+  const b = to.trim().toUpperCase()
+  if (a === b) return { unitRate: 1, method: 'identity' }
+
+  if (b === 'ARS') {
+    const q = quoteArsPerUnit({ currency: a, referenceRates, dollarCardRate })
+    if ('kind' in q) return q
+    return { unitRate: q.arsPerUnit, method: q.method, cardUpdatedAt: q.cardUpdatedAt, referenceUpdatedAt: q.referenceUpdatedAt }
+  }
+  if (a === 'ARS') {
+    const q = quoteArsPerUnit({ currency: b, referenceRates, dollarCardRate })
+    if ('kind' in q) return q
+    return {
+      unitRate: 1 / q.arsPerUnit,
+      divideBy: q.arsPerUnit,
+      method: q.method,
+      cardUpdatedAt: q.cardUpdatedAt,
+      referenceUpdatedAt: q.referenceUpdatedAt,
+    }
+  }
+
+  // No pesos involved: reference rates only. rates[X] is X per 1 ARS, so TO per FROM = rates[TO] / rates[FROM].
+  const rates = referenceRates?.rates
+  if (!rates) return { kind: 'unavailable', reason: 'no-rates' }
+  const rateFrom = rates[a]
+  const rateTo = rates[b]
+  if (!validRate(rateFrom) || !validRate(rateTo)) return { kind: 'unavailable', reason: 'unknown-currency' }
+  return { unitRate: rateTo / rateFrom, method: 'reference', referenceUpdatedAt: referenceRates?.updatedAt }
+}
+
+/** Unit rate (1 FROM = X TO) without an amount, for headers. */
+export function quoteBetween(input: PairInput): PairQuote | Unavailable {
+  const plan = planPair(input)
+  if ('kind' in plan) return plan
+  return {
+    unitRate: plan.unitRate,
+    method: plan.method,
+    cardUpdatedAt: plan.cardUpdatedAt,
+    referenceUpdatedAt: plan.referenceUpdatedAt,
+  }
+}
+
+/**
+ * `amount` (major units of `from`) -> `to`. Pairs involving ARS keep the dólar tarjeta policy (same maths as
+ * `convertToArs` / `convertFromArs`); pairs without ARS use only the reference rates.
+ */
+export function convertBetween(input: PairInput & { amount: number }): PairConversion {
+  const cents = toAmountCents(input.amount)
+  if (cents === null) return { kind: 'unavailable', reason: 'invalid-amount' }
+  const plan = planPair(input)
+  if ('kind' in plan) return plan
+  const { divideBy, ...quote } = plan
+  const result = Math.round(divideBy ? cents / divideBy : cents * quote.unitRate)
+  return { kind: 'ok', ...quote, cents: result, amount: result / 100 }
+}
