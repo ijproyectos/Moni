@@ -1,4 +1,4 @@
-import { ArrowDownUp } from 'lucide-react'
+import { ArrowDownUp, ChevronDown } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { useDollarCardRate } from '@/features/subscriptions/api/useDollarCardRate'
 import { parseAmountInput } from '@/shared/lib/amountInput'
@@ -33,7 +33,7 @@ function formatRate(arsPerUnit: number): string {
 }
 
 /** Calculator of Explorar: foreign currency <-> pesos, always through the dólar tarjeta (see `currencyConversion`). */
-export function CurrencyConverterCard() {
+export function CurrencyConverter() {
   const ids = useId()
   const [currency, setCurrency] = useState<string>('USD')
   const [direction, setDirection] = useState<Direction>('toArs')
@@ -67,59 +67,103 @@ export function CurrencyConverterCard() {
   const inputPrefix = toArs ? currencySymbol(currency) : '$'
   const inputLabel = toArs ? `Monto en ${currency}` : 'Monto en pesos'
   const loading = (reference.isLoading || card.isLoading) && !referenceRates && !dollarCardRate
-  const quickSelected = (QUICK as readonly string[]).includes(currency)
   const staleRates = (reference.isError && !!referenceRates) || (card.isError && !!dollarCardRate)
+  const okQuote = 'kind' in quote ? null : quote
+
+  const picker = (
+    <button
+      type="button"
+      onClick={() => setPicking(true)}
+      aria-haspopup="dialog"
+      className={cn(
+        'flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-sand px-3 text-[15px] font-bold text-ink',
+        FOCUS,
+      )}
+    >
+      {currency}
+      <ChevronDown aria-hidden="true" className="size-4 text-text-muted" strokeWidth={2.4} />
+    </button>
+  )
+  const arsTag = (
+    <span className="flex min-h-11 shrink-0 items-center rounded-full bg-sand px-3 text-[15px] font-bold text-ink">
+      ARS
+    </span>
+  )
 
   return (
-    <section
-      aria-labelledby={`${ids}-title`}
-      className="relative flex min-w-0 w-full flex-col gap-3 rounded-[26px] bg-card p-4 shadow-[0_8px_22px_-16px_rgba(12,36,24,0.35)] dark:border dark:border-white/[0.06] dark:shadow-none"
-    >
-      <header className="flex min-w-0 items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id={`${ids}-title`} className="text-[17px] font-extrabold leading-5">
-            Conversor de divisas
-          </h2>
-          <p className="mt-0.5 text-[13px] leading-[18px] text-text-muted">
-            {toArs ? `De ${currency} a pesos` : `De pesos a ${currency}`} · cotización estimada
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setDirection(toArs ? 'fromArs' : 'toArs')}
-          aria-label={toArs ? 'Invertir: de pesos a otra moneda' : 'Invertir: de otra moneda a pesos'}
-          className={cn(
-            'flex size-11 shrink-0 items-center justify-center rounded-full bg-sand text-forest dark:text-lime',
-            FOCUS,
+    <section aria-label="Conversor de divisas" className="flex min-w-0 w-full flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4 rounded-[26px] bg-card p-4 shadow-[0_8px_22px_-16px_rgba(12,36,24,0.35)] dark:border dark:border-white/[0.06] dark:shadow-none">
+        <div className="text-center">
+          <p className="text-[13px] font-semibold text-text-muted">Valor {currency} hoy</p>
+          {okQuote && (
+            <p className="mt-0.5 font-display text-[20px] font-extrabold leading-6 text-ink">
+              {currencySymbol(currency)}1 {currency} = {formatRate(okQuote.arsPerUnit)} ARS
+            </p>
           )}
-        >
-          <ArrowDownUp aria-hidden="true" className="size-5" strokeWidth={2.4} />
-        </button>
-      </header>
+        </div>
 
-      <div role="radiogroup" aria-label="Moneda" className="flex min-w-0 flex-wrap gap-2">
-        {QUICK.map((code) => (
-          <Chip key={code} selected={currency === code} onClick={() => setCurrency(code)}>
-            {code}
-          </Chip>
-        ))}
-        <Chip selected={!quickSelected} onClick={() => setPicking(true)} popup>
-          {quickSelected ? 'Otra' : currency}
-        </Chip>
-      </div>
+        <div role="radiogroup" aria-label="Moneda" className="flex min-w-0 flex-wrap justify-center gap-2">
+          {QUICK.map((code) => (
+            <Chip key={code} selected={currency === code} onClick={() => setCurrency(code)}>
+              {code}
+            </Chip>
+          ))}
+        </div>
 
-      <div className="min-w-0">
-        <label htmlFor={`${ids}-amount`} className="text-[13px] font-semibold text-text-muted">
-          {inputLabel}
-        </label>
-        <AmountInput
-          id={`${ids}-amount`}
-          scale="md"
-          prefix={inputPrefix}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          invalid={text !== '' && amount === null}
-        />
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor={`${ids}-amount`} className="text-[13px] font-semibold text-text-muted">
+            Cantidad a convertir
+          </label>
+          <div
+            className={cn(
+              'flex min-w-0 items-center gap-2 rounded-[20px] bg-sand px-4 py-2',
+              text !== '' && amount === null && 'ring-2 ring-expense',
+            )}
+          >
+            <AmountInput
+              id={`${ids}-amount`}
+              aria-label={inputLabel}
+              scale="md"
+              prefix={inputPrefix}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              invalid={text !== '' && amount === null}
+              className="min-w-0 flex-1 border-b-0! pb-0!"
+            />
+            {toArs ? picker : arsTag}
+          </div>
+        </div>
+
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => setDirection(toArs ? 'fromArs' : 'toArs')}
+            aria-label={toArs ? 'Invertir: de pesos a otra moneda' : 'Invertir: de otra moneda a pesos'}
+            className={cn(
+              'flex size-11 shrink-0 items-center justify-center rounded-full bg-mint-soft text-forest dark:bg-white/[0.08] dark:text-lime',
+              FOCUS,
+            )}
+          >
+            <ArrowDownUp aria-hidden="true" className="size-5" strokeWidth={2.4} />
+          </button>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-[13px] font-semibold text-text-muted">Convertido a</span>
+          <div className="flex min-w-0 items-center gap-2 rounded-[20px] bg-sand px-4 py-3">
+            <p
+              aria-live="polite"
+              className="min-w-0 flex-1 break-words font-display text-[clamp(24px,8vw,32px)] font-extrabold leading-[1.05] tracking-[-0.02em] text-ink"
+            >
+              {conversion?.kind === 'ok' ? (
+                toArs ? formatArs(conversion.cents) : formatMoney(conversion.cents, currency)
+              ) : (
+                <span className="text-text-muted/40">0</span>
+              )}
+            </p>
+            {toArs ? arsTag : picker}
+          </div>
+        </div>
       </div>
 
       <div aria-live="polite" className="min-w-0 rounded-[18px] bg-mint-soft p-3 dark:bg-white/[0.06]">
@@ -133,16 +177,7 @@ export function CurrencyConverterCard() {
           </p>
         ) : (
           <>
-            {conversion?.kind === 'ok' ? (
-              <>
-                <p className="break-words font-display text-[clamp(24px,8vw,32px)] font-extrabold leading-[1.05] tracking-[-0.02em] text-ink">
-                  {toArs ? formatArs(conversion.cents) : formatMoney(conversion.cents, currency)}
-                </p>
-                <p className="mt-1 text-[13px] leading-[18px] text-text-muted">
-                  1 {currency} = {formatRate(quote.arsPerUnit)}
-                </p>
-              </>
-            ) : (
+            {conversion?.kind !== 'ok' && (
               <p className="text-[14px] text-text-muted">
                 {text !== '' && amount === null ? 'Escribí un monto válido.' : 'Escribí un monto para ver cuánto es.'}
               </p>
@@ -182,23 +217,12 @@ export function CurrencyConverterCard() {
   )
 }
 
-function Chip({
-  selected,
-  onClick,
-  popup = false,
-  children,
-}: {
-  selected: boolean
-  onClick: () => void
-  popup?: boolean
-  children: string
-}) {
+function Chip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: string }) {
   return (
     <button
       type="button"
-      role={popup ? undefined : 'radio'}
-      aria-checked={popup ? undefined : selected}
-      aria-haspopup={popup ? 'dialog' : undefined}
+      role="radio"
+      aria-checked={selected}
       onClick={onClick}
       className={cn(
         'min-h-11 min-w-[56px] truncate rounded-full px-4 text-[14px] font-bold',

@@ -14,7 +14,7 @@ import { usePlanAccess } from '@/features/plus/api/usePlanAccess'
 import type { PlusFeature } from '@/features/plus/domain/entitlements'
 import { PlusPromoDialog } from '@/features/plus/ui/PlusPromoDialog'
 import { PlusTagMark } from '@/features/plus/ui/PlusTag'
-import { CurrencyConverterCard } from './CurrencyConverterCard'
+import { CurrencyConverterEntry } from './CurrencyConverterEntry'
 import { useSecondaryCurrency } from '@/features/settings/api/useSecondaryCurrency'
 import { useTrips } from '@/features/trips/api/useTrips'
 import { daysBetween } from '@/features/trips/domain/dates'
@@ -284,7 +284,7 @@ export function MorePage() {
         <Go onDark />
       </HealthCard>
 
-      <CurrencyConverterCard />
+      <CurrencyConverterEntry />
 
       <TileGrid
         tiles={[
