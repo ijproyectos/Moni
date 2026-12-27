@@ -6,11 +6,14 @@
 //     the `x-moni-wallet-token` header; only its sha256 hex reaches public.ingest_wallet_transaction() (service_role only).
 //   * The token is never logged or returned. Logs carry outcome labels only (no amounts, merchants, cards or user ids).
 //   * No CORS: the caller is the Shortcuts app, not a browser.
+//   * Foreign charges (USD/EUR/GBP/BRL): rates come from the shared converter provider (live dólar tarjeta with the stored
+//     fx_rates_daily fallback, read with this service client) and go to public.ingest_wallet_foreign_transaction().
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import { handleWalletIngest, formatArs, MESSAGES } from './lib.ts'
-import { buildApplePayPush } from '../_shared/pushUser.ts'
+import { buildApplePayForeignPush, buildApplePayPush } from '../_shared/pushUser.ts'
 import { createExpensePushNotifier } from '../_shared/pushUserRuntime.ts'
+import { createFxProvider, type FxRateTable } from '../_shared/whatsappConvert.ts'
 
 function serverError(): Response {
   return new Response(JSON.stringify({ ok: false, status: 'error', message: MESSAGES.server_error }), {
@@ -32,21 +35,34 @@ Deno.serve(async (req: Request): Promise<Response> => {
       auth: { persistSession: false, autoRefreshToken: false },
     })
     const notifyPush = createExpensePushNotifier(admin, 'wallet-ingest')
+    const fx = createFxProvider(admin as unknown as FxRateTable)
     return await handleWalletIngest(req, {
       ingest: async (args) => {
         const { data, error } = await admin.rpc('ingest_wallet_transaction', args)
         return { data, error: error ? { code: error.code } : null }
       },
+      foreign: {
+        getRates: () => fx.getRates().catch(() => null),
+        ingest: async (args) => {
+          const { data, error } = await admin.rpc('ingest_wallet_foreign_transaction', args)
+          return { data, error: error ? { code: error.code } : null }
+        },
+      },
       now: () => new Date(),
       log: (label) => console.log(label),
       // Best-effort push for a newly created movement. The RPC does not return the owner, so it is read from the transaction.
       onCreated: notifyPush
-        ? async ({ transactionId, amount, merchant }) => {
+        ? async ({ transactionId, amount, merchant, foreign }) => {
             if (!transactionId) return
             const { data } = await admin.from('transactions').select('owner_id').eq('id', transactionId).maybeSingle()
             const ownerId = (data as { owner_id?: string } | null)?.owner_id
             if (!ownerId) return
-            await notifyPush(ownerId, buildApplePayPush(formatArs(amount), merchant))
+            await notifyPush(
+              ownerId,
+              foreign
+                ? buildApplePayForeignPush(foreign.label, merchant, formatArs(amount))
+                : buildApplePayPush(formatArs(amount), merchant),
+            )
           }
         : undefined,
     })

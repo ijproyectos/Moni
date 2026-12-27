@@ -103,6 +103,7 @@ vi.mock('@/features/transactions/ui/QuickAdd', () => ({
   QuickAdd: () => <section aria-label="Cargar un movimiento" />,
 }))
 vi.mock('./TodayHighlights', () => ({ TodayHighlights: () => null }))
+vi.mock('@/features/walletImport/ui/WalletFxPrompt', () => ({ WalletFxPrompts: () => null }))
 
 describe('Hoy: estructura del diseño', () => {
   beforeEach(() => {

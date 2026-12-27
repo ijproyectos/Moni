@@ -13,6 +13,7 @@ import { useTransactions, useVoidTransaction } from '@/features/transactions/api
 import { groupKindLabel, isSavingsMove } from '@/features/transactions/domain/transaction'
 import { MovementSummarySheet } from '@/features/transactions/ui/MovementSummarySheet'
 import { useMovementSheet } from '@/features/transactions/ui/movementSheetContext'
+import { WalletFxPrompts } from '@/features/walletImport/ui/WalletFxPrompt'
 import { toUserMessage } from '@/shared/lib/errors'
 import { useToast } from '@/shared/ui/toastContext'
 import { monthStart, shiftMonth, todayIso } from '@/shared/lib/month'
@@ -204,6 +205,7 @@ export function HomePage() {
         groupDebts={groupDebts}
         changes={transactions.data}
         userId={user?.id ?? null}
+        walletFxPrompt={<WalletFxPrompts />}
       />
     </>
   )
