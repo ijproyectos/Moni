@@ -273,6 +273,7 @@ export const MESSAGES = {
   missing_token: 'Falta el código de Moni en el atajo: copialo desde Moni.',
   plus_required: 'Importar Apple Pay es parte de Moni Plus.',
   missing_data: 'El pago llegó sin monto o comercio; no lo registré.',
+  // Only reached against a database that still discards the payment (migration 20270114000000 not applied yet).
   no_account: 'Elegí la cuenta para Apple Pay en Moni.',
   no_category: 'Creá una categoría de gastos en Moni para registrar este pago.',
   rate_limited: 'Llegaron demasiados pagos seguidos; probá de nuevo en un rato.',
@@ -292,6 +293,11 @@ export function createdMessage(amount: number, merchant: string, accountName: st
 /** "Moni registró $16.200 (R$ 42,50 al dólar tarjeta). Podés pasarlo a dólares desde la app." */
 export function foreignCreatedMessage(arsAmount: number, label: string): string {
   return `Moni registró ${formatArs(arsAmount)} (${label} al dólar tarjeta). Podés pasarlo a dólares desde la app.`
+}
+
+/** The payment has no account yet: it is kept as pending and the person picks one in the app. */
+export function pendingAccountMessage(merchant: string): string {
+  return `Guardé el pago de ${merchant}, falta elegir la cuenta: abrí Moni.`
 }
 
 /** No usable rate: the payment is NOT recorded, and the person is told to load it by hand (never silently lost). */
@@ -338,6 +344,8 @@ export interface IngestDeps {
    * It must not throw, but the handler swallows any failure anyway: the movement is already saved.
    */
   onCreated?(info: CreatedInfo): Promise<void>
+  /** Same contract as onCreated, called only when a NEW pending payment was kept (never for duplicates). */
+  onPendingAccount?(info: PendingAccountInfo): Promise<void>
 }
 
 export interface CreatedInfo {
@@ -348,7 +356,15 @@ export interface CreatedInfo {
   foreign?: { label: string }
 }
 
-type IngestStatus = 'created' | 'duplicate' | 'skipped_mp' | 'rejected'
+/** A payment kept as pending because no account could be chosen (see migration 20270114000000). */
+export interface PendingAccountInfo {
+  pendingId: string | null
+  amount: number
+  merchant: string
+  card: string | null
+}
+
+type IngestStatus = 'created' | 'duplicate' | 'skipped_mp' | 'pending_account' | 'rejected'
 
 function reply(status: number, ok: boolean, message: string, outcome: string): Response {
   return new Response(JSON.stringify({ ok, status: outcome, message }), {
@@ -359,6 +375,30 @@ function reply(status: number, ok: boolean, message: string, outcome: string): R
 
 function rejectedMessage(reason: string): string {
   return reason in MESSAGES ? MESSAGES[reason as keyof typeof MESSAGES] : MESSAGES.server_error
+}
+
+/** 'pending_account' branch shared by the pesos and the foreign flows. */
+async function handlePendingAccount(
+  data: Record<string, unknown>,
+  amount: number,
+  merchant: string,
+  deps: IngestDeps,
+): Promise<Response> {
+  const savedAmount = typeof data.amount === 'number' ? data.amount : Number(data.amount ?? amount)
+  const savedMerchant = typeof data.merchant === 'string' && data.merchant !== '' ? data.merchant : merchant
+  if (deps.onPendingAccount) {
+    try {
+      await deps.onPendingAccount({
+        pendingId: typeof data.pending_id === 'string' ? data.pending_id : null,
+        amount: Number.isFinite(savedAmount) ? savedAmount : amount,
+        merchant: savedMerchant,
+        card: typeof data.card === 'string' && data.card !== '' ? data.card : null,
+      })
+    } catch {
+      deps.log('wallet-ingest: push hook failed')
+    }
+  }
+  return reply(200, true, pendingAccountMessage(savedMerchant), 'pending_account')
 }
 
 /**
@@ -450,6 +490,8 @@ export async function handleWalletIngest(req: Request, deps: IngestDeps): Promis
       return reply(200, true, MESSAGES.duplicate, status)
     case 'skipped_mp':
       return reply(200, true, MESSAGES.skipped_mp, status)
+    case 'pending_account':
+      return handlePendingAccount(data, amount.amount, merchant, deps)
     case 'rejected': {
       const reason = typeof data.reason === 'string' ? data.reason : 'server_error'
       if (reason === 'invalid_token') return reply(401, false, MESSAGES.invalid_token, status)
@@ -533,6 +575,8 @@ async function handleForeign(
       return reply(200, true, MESSAGES.duplicate, status)
     case 'skipped_mp':
       return reply(200, true, MESSAGES.skipped_mp, status)
+    case 'pending_account':
+      return handlePendingAccount(data, fx.arsAmount, merchant, deps)
     case 'rejected': {
       const reason = typeof data.reason === 'string' ? data.reason : 'server_error'
       if (reason === 'invalid_token') return reply(401, false, MESSAGES.invalid_token, status)

@@ -14,6 +14,7 @@ import { groupKindLabel, isSavingsMove } from '@/features/transactions/domain/tr
 import { MovementSummarySheet } from '@/features/transactions/ui/MovementSummarySheet'
 import { useMovementSheet } from '@/features/transactions/ui/movementSheetContext'
 import { WalletFxPrompts } from '@/features/walletImport/ui/WalletFxPrompt'
+import { WalletPendingPrompts } from '@/features/walletImport/ui/WalletPendingPrompt'
 import { toUserMessage } from '@/shared/lib/errors'
 import { useToast } from '@/shared/ui/toastContext'
 import { monthStart, shiftMonth, todayIso } from '@/shared/lib/month'
@@ -206,6 +207,7 @@ export function HomePage() {
         changes={transactions.data}
         userId={user?.id ?? null}
         walletFxPrompt={<WalletFxPrompts />}
+        walletPendingPrompt={<WalletPendingPrompts />}
       />
     </>
   )

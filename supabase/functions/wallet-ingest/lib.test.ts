@@ -7,6 +7,7 @@ import {
   MAX_BODY_BYTES,
   MESSAGES,
   parseAmount,
+  pendingAccountMessage,
   sanitizeText,
   sha256Hex,
 } from './lib.ts'
@@ -230,7 +231,14 @@ describe('handleWalletIngest', () => {
     [{ status: 'rejected', reason: 'invalid_token' }, 401, false, MESSAGES.invalid_token],
     [{ status: 'rejected', reason: 'plus_required' }, 200, false, MESSAGES.plus_required],
     [{ status: 'rejected', reason: 'missing_data' }, 200, false, MESSAGES.missing_data],
+    // Databases without migration 20270114000000 still discard the payment with this reason.
     [{ status: 'rejected', reason: 'no_account' }, 200, false, MESSAGES.no_account],
+    [
+      { status: 'pending_account', pending_id: 'p-1', amount: 1200, merchant: 'Netflix', card: 'Cocos' },
+      200,
+      true,
+      'Guardé el pago de Netflix, falta elegir la cuenta: abrí Moni.',
+    ],
     [{ status: 'rejected', reason: 'no_category' }, 200, false, MESSAGES.no_category],
     [{ status: 'rejected', reason: 'rate_limited' }, 200, false, MESSAGES.rate_limited],
     [{ status: 'rejected', reason: 'something_new' }, 200, false, MESSAGES.server_error],
@@ -323,5 +331,61 @@ describe('handleWalletIngest: push hook', () => {
     const res = await read(await handleWalletIngest(request(BODY), { ...deps, onCreated }))
     expect(res.status).toBe(200)
     expect(res.json).toMatchObject({ ok: true, status: 'created' })
+  })
+})
+
+describe('handleWalletIngest: pending account', () => {
+  const pending = { status: 'pending_account', pending_id: 'p-1', amount: 1200, merchant: 'Netflix', card: 'Cocos' }
+  const body = { amount: '$ 1.200', merchant: 'Netflix', card: 'Cocos' }
+
+  it('keeps the payment as pending: HTTP 200, ok, status pending_account and a message that asks to open Moni', async () => {
+    const { deps } = setup({ data: pending, error: null })
+    const res = await read(await handleWalletIngest(request(body), deps))
+    expect(res.status).toBe(200)
+    expect(res.json).toEqual({
+      ok: true,
+      status: 'pending_account',
+      message: 'Guardé el pago de Netflix, falta elegir la cuenta: abrí Moni.',
+    })
+    expect(res.json.message).toBe(pendingAccountMessage('Netflix'))
+  })
+
+  it('calls onPendingAccount once with the stored data, and never onCreated', async () => {
+    const { deps } = setup({ data: pending, error: null })
+    const onPendingAccount = vi.fn(async () => {})
+    const onCreated = vi.fn(async () => {})
+    await handleWalletIngest(request(body), { ...deps, onPendingAccount, onCreated })
+    expect(onPendingAccount).toHaveBeenCalledTimes(1)
+    expect(onPendingAccount).toHaveBeenCalledWith({ pendingId: 'p-1', amount: 1200, merchant: 'Netflix', card: 'Cocos' })
+    expect(onCreated).not.toHaveBeenCalled()
+  })
+
+  it('has no card in the hook when the database returns none', async () => {
+    const { deps } = setup({ data: { ...pending, card: null }, error: null })
+    const onPendingAccount = vi.fn(async () => {})
+    await handleWalletIngest(request(body), { ...deps, onPendingAccount })
+    expect(onPendingAccount).toHaveBeenCalledWith(expect.objectContaining({ card: null }))
+  })
+
+  it.each([
+    [{ status: 'duplicate', amount: 1200, merchant: 'Netflix' }],
+    [{ status: 'rejected', reason: 'no_category' }],
+    [{ status: 'created', transaction_id: 'tx-1', amount: 1200, merchant: 'Netflix' }],
+  ])('does not call onPendingAccount for %j', async (data) => {
+    const { deps } = setup({ data, error: null })
+    const onPendingAccount = vi.fn(async () => {})
+    await handleWalletIngest(request(body), { ...deps, onPendingAccount })
+    expect(onPendingAccount).not.toHaveBeenCalled()
+  })
+
+  it('still answers pending_account when the push hook throws', async () => {
+    const { deps, logs } = setup({ data: pending, error: null })
+    const onPendingAccount = vi.fn(async () => {
+      throw new Error('push down')
+    })
+    const res = await read(await handleWalletIngest(request(body), { ...deps, onPendingAccount }))
+    expect(res.status).toBe(200)
+    expect(res.json).toMatchObject({ ok: true, status: 'pending_account' })
+    expect(logs).toContain('wallet-ingest: push hook failed')
   })
 })

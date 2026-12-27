@@ -104,6 +104,7 @@ vi.mock('@/features/transactions/ui/QuickAdd', () => ({
 }))
 vi.mock('./TodayHighlights', () => ({ TodayHighlights: () => null }))
 vi.mock('@/features/walletImport/ui/WalletFxPrompt', () => ({ WalletFxPrompts: () => null }))
+vi.mock('@/features/walletImport/ui/WalletPendingPrompt', () => ({ WalletPendingPrompts: () => null }))
 
 describe('Hoy: estructura del diseño', () => {
   beforeEach(() => {

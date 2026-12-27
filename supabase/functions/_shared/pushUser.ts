@@ -108,6 +108,9 @@ export function buildApplePayPush(amountText: string, merchant: string): Expense
 /** Where the app shows the pending "¿Lo pasás a dólares?" prompt (Inicio). */
 export const APPLE_PAY_FOREIGN_PUSH_URL = '/'
 
+/** Where the app shows the pending "¿Lo cargamos en una cuenta?" prompt (Inicio). */
+export const APPLE_PAY_PENDING_PUSH_URL = '/'
+
 /**
  * Apple Pay charged in another currency, already recorded in pesos: "Pagaste R$ 42,50 en Padaria. Ya lo cargué en pesos
  * ($16.200). ¿Lo pasás a dólares?". With hide_details only a generic line (no amount, merchant or currency).
@@ -118,6 +121,21 @@ export function buildApplePayForeignPush(originalText: string, merchant: string,
     body: `Pagaste ${originalText} en ${merchant}. Ya lo cargué en pesos (${arsText}). ¿Lo pasás a dólares?`,
     genericBody: 'Anoté un gasto nuevo. Abrí Moni para revisarlo.',
     url: APPLE_PAY_FOREIGN_PUSH_URL,
+  }
+}
+
+/**
+ * Apple Pay with no account to post it on: "Pago de $1.200 con Cocos: ¿lo cargamos en una cuenta?". Opens Inicio, where the
+ * pending prompt lives. With hide_details only a generic line (no amount, card or merchant).
+ */
+export function buildApplePayPendingAccountPush(amountText: string, card: string | null): ExpensePushContent {
+  return {
+    title: TITLE_APPLE_PAY,
+    body: card
+      ? `Pago de ${amountText} con ${card}: ¿lo cargamos en una cuenta?`
+      : `Pago de ${amountText}: ¿lo cargamos en una cuenta?`,
+    genericBody: 'Guardé un pago pendiente. Abrí Moni para elegir la cuenta.',
+    url: APPLE_PAY_PENDING_PUSH_URL,
   }
 }
 

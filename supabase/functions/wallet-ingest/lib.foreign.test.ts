@@ -222,6 +222,22 @@ describe('handleWalletIngest: foreign currency', () => {
     })
   })
 
+  it('keeps a foreign charge with no account as pending and tells the person to open Moni', async () => {
+    const { deps, onCreated } = setup({
+      data: { status: 'pending_account', pending_id: 'p-2', amount: 12750, merchant: 'Padaria', card: 'Visa' },
+      error: null,
+    })
+    const onPendingAccount = vi.fn(async () => {})
+    const res = await read(await handleWalletIngest(request(BRL_BODY), { ...deps, onPendingAccount }))
+    expect(res.json).toEqual({
+      ok: true,
+      status: 'pending_account',
+      message: 'Guardé el pago de Padaria, falta elegir la cuenta: abrí Moni.',
+    })
+    expect(onPendingAccount).toHaveBeenCalledWith({ pendingId: 'p-2', amount: 12_750, merchant: 'Padaria', card: 'Visa' })
+    expect(onCreated).not.toHaveBeenCalled()
+  })
+
   it('answers a duplicate of the same Apple Pay event without a second push', async () => {
     const { deps, onCreated } = setup({ data: { status: 'duplicate', amount: 12750, merchant: 'Padaria' }, error: null })
     const res = await read(await handleWalletIngest(request(BRL_BODY), deps))

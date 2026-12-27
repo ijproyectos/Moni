@@ -876,6 +876,29 @@ export interface Database {
         Update: Record<never, never>
         Relationships: []
       }
+      /**
+       * Migration 20270114000000: Apple Pay payment with no account to post it on, kept until the person creates an account,
+       * picks one or dismisses it. Owner can read; rows are written only by the ingest and resolve_wallet_pending_payment().
+       */
+      wallet_pending_payments: {
+        Row: {
+          id: string
+          owner_id: string
+          amount: number
+          merchant: string
+          note: string | null
+          card: string | null
+          dedupe_key: string
+          received_at: string
+          status: 'pending' | 'resolved' | 'dismissed'
+          transaction_id: string | null
+          created_at: string
+          resolved_at: string | null
+        }
+        Insert: Record<never, never>
+        Update: Record<never, never>
+        Relationships: []
+      }
     }
     Views: {
       account_balances: {
@@ -1359,6 +1382,16 @@ export interface Database {
       /** Migration 20270112000000. Idempotent: an already resolved choice is returned unchanged. */
       resolve_wallet_fx_choice: {
         Args: { p_choice_id: string; p_choice: 'pesos' | 'usd' }
+        Returns: Json
+      }
+      /** Migration 20270114000000: the caller's pending Apple Pay payments (no account yet), newest first, max 20. */
+      list_wallet_pending_payments: {
+        Args: Record<never, never>
+        Returns: { id: string; amount: number; merchant: string; card: string | null; received_at: string }[]
+      }
+      /** Migration 20270114000000. Idempotent: an already resolved or dismissed payment is returned unchanged. */
+      resolve_wallet_pending_payment: {
+        Args: { p_id: string; p_action: 'create_account' | 'use_account' | 'dismiss'; p_account_id?: string }
         Returns: Json
       }
       keep_subscription_increase: {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PushSubscriptionRow } from '../push-send/lib.ts'
 import {
+  buildApplePayPendingAccountPush,
   buildApplePayPush,
   buildMovementsPush,
   EXPENSE_PUSH_KIND,
@@ -67,6 +68,15 @@ describe('push content builders', () => {
       genericBody: 'Anoté un gasto nuevo',
       url: '/actividad',
     })
+  })
+  it('Apple Pay pending-account question opens Inicio and hides details when asked', () => {
+    expect(buildApplePayPendingAccountPush('$1.200', 'Cocos')).toMatchObject({
+      title: 'Apple Pay',
+      body: 'Pago de $1.200 con Cocos: ¿lo cargamos en una cuenta?',
+      genericBody: 'Guardé un pago pendiente. Abrí Moni para elegir la cuenta.',
+      url: '/',
+    })
+    expect(buildApplePayPendingAccountPush('$1.200', null).body).toBe('Pago de $1.200: ¿lo cargamos en una cuenta?')
   })
 })
 

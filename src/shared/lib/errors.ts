@@ -58,6 +58,9 @@ const MESSAGES: Record<string, string> = {
   promo_already_used: 'Ya usaste ese código y su período terminó.',
   account_not_found: 'La cuenta elegida no existe.',
   fx_choice_not_found: 'Ese pago ya no está pendiente. Actualizá la pantalla.',
+  pending_payment_not_found: 'Ese pago ya no está pendiente. Actualizá la pantalla.',
+  card_required: 'Este pago no trae el nombre de la tarjeta: cargalo en una cuenta que elijas.',
+  no_category: 'Creá una categoría de gastos para poder cargar este pago.',
   fx_movement_changed:
     'Ese movimiento cambió desde que lo registré, así que no lo pasé a dólares. Si querés, editalo desde Actividad.',
   category_not_found: 'La categoría elegida no existe.',
