@@ -9,7 +9,9 @@ afterEach(() => {
 
 // The AI features ask for consent before first use. Most tests exercise those flows, so they start with the consent
 // given (the usual test user and the no-auth case); consent tests clear it with `localStorage.clear()`.
+// Files that opt into `@vitest-environment node` have no `localStorage` (Node 25+ ships one, CI's Node 24 does not).
 beforeEach(() => {
+  if (typeof localStorage === 'undefined') return
   writeAiConsent('u1')
   writeAiConsent(null)
 })
