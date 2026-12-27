@@ -85,6 +85,15 @@ import {
   type DbResult,
 } from './tools.ts'
 import { WATCH_LIMIT } from '../_shared/assistantWatches.ts'
+import {
+  groupTripSpent,
+  normalizeTripName,
+  personalTripSpent,
+  selectTrips,
+  shapeTripStatus,
+  toTripCandidates,
+  type TripCandidate,
+} from './trips.ts'
 
 const TODAY = '2026-10-28'
 const addDaysLocal = addDays
@@ -449,7 +458,7 @@ describe('prompt and request body', () => {
     const base = { model: 'm', system: 's', messages: [user('x')] }
     expect(buildRequestBody({ ...base, final: false }).tool_choice).toEqual({ type: 'auto' })
     expect(buildRequestBody({ ...base, final: true }).tool_choice).toEqual({ type: 'none' })
-    expect(buildRequestBody({ ...base, final: false }).tools).toHaveLength(20)
+    expect(buildRequestBody({ ...base, final: false }).tools).toHaveLength(21)
   })
   it('sends a thinking-aware output budget and a low effort', () => {
     const body = buildRequestBody({ model: 'm', system: 's', messages: [user('x')], final: false })
@@ -1855,5 +1864,172 @@ describe('encargos (standing tasks) tools', () => {
     const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20270111000000_assistant_watches.sql'), 'utf8')
     const match = /function public\.assistant_watch_limit\(\)[\s\S]*?as \$\$\s*select\s+(\d+)\s*\$\$/i.exec(sql)
     expect(Number(match?.[1])).toBe(WATCH_LIMIT)
+  })
+})
+
+describe('get_trip_status', () => {
+  const ctx = { today: '2026-12-27', userId: 'u1' }
+  const T1 = '11111111-1111-4111-8111-111111111111'
+  const G1 = '22222222-2222-4222-8222-222222222222'
+  const personalRow = { id: T1, name: 'Brasil', destination: 'Río', starts_on: '2026-12-20', ends_on: '2027-01-04', budget: 1_200_000, currency: 'ARS', archived_at: null }
+  const groupTripRow = { group_id: G1, starts_on: '2026-12-22', ends_on: '2027-01-02', budget: 2_000_000, currency: 'ARS', destination: null }
+  const groupRow = { id: G1, name: 'Brasil', archived_at: null }
+  const result = async (db: Db, input: unknown = {}) => {
+    const r = await executeTool(db, 'get_trip_status', input, ctx)
+    return { ...r, json: r.isError ? null : JSON.parse(r.content) }
+  }
+
+  it('is a strict, read-only tool whose name is optional', () => {
+    const def = TOOL_DEFINITIONS.find((t) => t.name === 'get_trip_status')
+    expect(def?.input_schema.additionalProperties).toBe(false)
+    expect(def && 'required' in def.input_schema).toBe(false)
+    expect(parseToolInput('get_trip_status', {}, TODAY)).toEqual({ ok: true, args: { name: 'get_trip_status', tripName: null } })
+    expect(parseToolInput('get_trip_status', { name: '  Brasil \n 2026 ' }, TODAY)).toEqual({ ok: true, args: { name: 'get_trip_status', tripName: 'Brasil 2026' } })
+    expect(parseToolInput('get_trip_status', { name: '   ' }, TODAY)).toEqual({ ok: true, args: { name: 'get_trip_status', tripName: null } })
+    expect(parseToolInput('get_trip_status', { name: 5 }, TODAY)).toMatchObject({ ok: false, error: expect.stringContaining('invalid_name') })
+    expect(parseToolInput('get_trip_status', { name: 'a'.repeat(61) }, TODAY)).toMatchObject({ ok: false, error: expect.stringContaining('name_too_long') })
+  })
+
+  it('personal trip: spent from the trip expenses and side expenses, with days left and the daily figures', async () => {
+    const { db, calls } = fakeDb({
+      trips: { data: [personalRow], error: null },
+      group_trips: { data: [], error: null },
+      transactions: { data: [{ amount: 300_000, trip_amount: null, original_amount: null, original_currency: null }, { amount: 100_000, trip_amount: null }], error: null },
+      trip_side_expenses: { data: [{ amount: 50_000, currency: 'ARS', fx_rate: null, trip_amount: null }], error: null },
+    })
+    const r = await result(db, { name: 'brasil' })
+    expect(r.json.status).toBe('ok')
+    expect(r.json.trips).toHaveLength(1)
+    expect(r.json.trips[0]).toMatchObject({
+      name: 'Brasil',
+      kind: 'personal',
+      currency: 'ARS',
+      state: 'ongoing',
+      budget: 1_200_000,
+      spent: 450_000,
+      remaining: 750_000,
+      percent_used: 37.5,
+      over_budget: false,
+      days_total: 16,
+      days_elapsed: 8,
+      days_left: 9,
+      daily_average_spent: 56_250,
+      daily_allowance_left: 83_333,
+    })
+    expect(calls).toContain('transactions.eq("trip_id","' + T1 + '")')
+    expect(calls.some((c) => /\.(insert|update|upsert|delete)\(/.test(c))).toBe(false)
+  })
+
+  it('group trip: sums the posted shared expenses of the group (whole group)', async () => {
+    const { db, calls } = fakeDb({
+      trips: { data: [], error: null },
+      group_trips: { data: [groupTripRow], error: null },
+      groups: { data: [groupRow], error: null },
+      shared_expenses: { data: [{ amount: 500_000 }, { amount: 250_000.5 }], error: null },
+    })
+    const r = await result(db)
+    expect(r.json.trips[0]).toMatchObject({ kind: 'group', spent: 750_000.5, budget: 2_000_000, remaining: 1_249_999.5, days_left: 7 })
+    expect(calls).toContain('shared_expenses.eq("group_id","' + G1 + '")')
+    expect(calls).toContain('shared_expenses.eq("status","posted")')
+  })
+
+  it('the same name as a personal trip and a group returns both', async () => {
+    const { db } = fakeDb({
+      trips: { data: [personalRow], error: null },
+      group_trips: { data: [groupTripRow], error: null },
+      groups: { data: [groupRow], error: null },
+      transactions: { data: [], error: null },
+      shared_expenses: { data: [{ amount: 10 }], error: null },
+    })
+    const r = await result(db, { name: 'Brasil' })
+    expect(r.json.trips.map((t: { kind: string }) => t.kind)).toEqual(['personal', 'group'])
+  })
+
+  it('several open trips and no name: asks (ambiguous) without reading any expense', async () => {
+    const { db, calls } = fakeDb({
+      trips: { data: [personalRow], error: null },
+      group_trips: { data: [groupTripRow], error: null },
+      groups: { data: [{ id: G1, name: 'Playa', archived_at: null }], error: null },
+    })
+    const r = await result(db)
+    expect(r.json.status).toBe('ambiguous')
+    expect(r.json.options.map((o: { name: string }) => o.name)).toEqual(['Brasil', 'Playa'])
+    expect(JSON.stringify(r.json)).not.toContain(T1)
+    expect(calls.some((c) => c.startsWith('transactions.') || c.startsWith('shared_expenses.'))).toBe(false)
+  })
+
+  it('unknown name lists what exists; nothing at all gives an empty list', async () => {
+    const withTrip = fakeDb({ trips: { data: [personalRow], error: null }, group_trips: { data: [], error: null } })
+    expect(await result(withTrip.db, { name: 'Japón' })).toMatchObject({ json: { status: 'not_found', options: [{ name: 'Brasil' }] } })
+    const none = fakeDb({ trips: { data: [], error: null }, group_trips: { data: [], error: null } })
+    expect(await result(none.db)).toMatchObject({ json: { status: 'not_found', options: [] } })
+  })
+
+  it('a group trip in dollars gives no spent figure', async () => {
+    const { db } = fakeDb({
+      trips: { data: [], error: null },
+      group_trips: { data: [{ ...groupTripRow, currency: 'USD' }], error: null },
+      groups: { data: [groupRow], error: null },
+    })
+    const trip = (await result(db)).json.trips[0]
+    expect(trip).toMatchObject({ spent: null, spent_unavailable: 'group_trip_in_usd', remaining: null, percent_used: null, currency: 'USD' })
+    expect(trip).not.toHaveProperty('daily_allowance_left')
+  })
+
+  it('never leaks the database message', async () => {
+    const { db } = fakeDb({ trips: { data: null, error: { code: 'XX000', message: 'secret detail' } } })
+    const r = await executeTool(db, 'get_trip_status', {}, ctx)
+    expect(r).toEqual({ content: 'tool_failed: could not read that data right now', isError: true })
+  })
+
+  it('the prompt tells the model to use it for trip budgets, in plain voseo text', () => {
+    const p = buildSystemPrompt(TODAY)
+    expect(p).toContain('get_trip_status')
+    expect(p).toMatch(/Trips:\n- For any question about the budget of a trip/)
+    expect(p).toMatch(/Reply in plain text, short, voseo/)
+  })
+
+  describe('pure logic', () => {
+    const cands = toTripCandidates([personalRow], [groupTripRow], [groupRow])
+    it('matches ignoring case and accents, by name or destination, exact before partial', () => {
+      expect(normalizeTripName('  BRASIL, 2026! ')).toBe('brasil 2026')
+      const rio = toTripCandidates([{ ...personalRow, name: 'Verano', destination: 'Río de Janeiro' }], [], [])
+      expect(selectTrips(rio, 'rio de janeiro', '2026-12-27')).toMatchObject({ status: 'ok' })
+      expect(selectTrips(rio, 'viaje a verano 2027', '2026-12-27')).toMatchObject({ status: 'ok' })
+      expect(selectTrips(cands, 'br', '2026-12-27')).toMatchObject({ status: 'not_found' })
+    })
+    it('drops archived trips and archived groups', () => {
+      expect(toTripCandidates([{ ...personalRow, archived_at: '2026-12-01' }], [groupTripRow], [{ ...groupRow, archived_at: 'x' }])).toEqual([])
+    })
+    it('an ended trip alone is answered without a name; days_left is 0', () => {
+      const ended = toTripCandidates([{ ...personalRow, ends_on: '2026-12-25' }], [], [])
+      const sel = selectTrips(ended, null, '2026-12-27')
+      expect(sel.status).toBe('ok')
+      const picked = sel.status === 'ok' ? sel.picked : []
+      const shaped = shapeTripStatus(picked[0] as TripCandidate, { spent: 100, reason: null, notValued: 0, truncated: false }, '2026-12-27')
+      expect(shaped).toMatchObject({ state: 'ended', days_left: 0, days_elapsed: 6 })
+      expect(shaped).not.toHaveProperty('daily_allowance_left')
+    })
+    it('upcoming: days until start, no allowance; over budget: negative remaining, no allowance; no budget flagged', () => {
+      const [c] = toTripCandidates([{ ...personalRow, starts_on: '2027-01-10', ends_on: '2027-01-12' }], [], [])
+      expect(shapeTripStatus(c as TripCandidate, { spent: 0, reason: null, notValued: 0, truncated: false }, '2026-12-27')).toMatchObject({ state: 'upcoming', days_until_start: 14, days_left: 3, days_elapsed: 0 })
+      const [o] = toTripCandidates([personalRow], [], [])
+      const over = shapeTripStatus(o as TripCandidate, { spent: 1_500_000, reason: null, notValued: 0, truncated: false }, '2026-12-27')
+      expect(over).toMatchObject({ remaining: -300_000, over_budget: true, percent_used: 125 })
+      expect(over).not.toHaveProperty('daily_allowance_left')
+      const [nb] = toTripCandidates([{ ...personalRow, budget: null }], [], [])
+      expect(shapeTripStatus(nb as TripCandidate, { spent: 10, reason: null, notValued: 0, truncated: false }, '2026-12-27')).toMatchObject({ budget: null, no_budget: true, remaining: null, percent_used: null })
+    })
+    it('values expenses in the trip currency like the app (USD trip skips what has no value)', () => {
+      expect(
+        personalTripSpent(
+          'USD',
+          [{ amount: 100_000, trip_amount: 80 }, { amount: 5, original_currency: 'USD', original_amount: 5 }, { amount: 9_000, original_currency: null }],
+          [{ amount: 20, currency: 'USD' }, { amount: 7_000, currency: 'ARS' }],
+        ),
+      ).toEqual({ spent: 105, notValued: 2 })
+      expect(personalTripSpent('ARS', [{ amount: 10 }], [{ amount: 100, currency: 'USD', fx_rate: 1_000 }, { amount: 100, currency: 'USD' }])).toEqual({ spent: 100_010, notValued: 1 })
+      expect(groupTripSpent([{ amount: '10.5' }, { amount: 2 }, null])).toEqual({ spent: 12.5, notValued: 0 })
+    })
   })
 })

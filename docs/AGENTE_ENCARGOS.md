@@ -28,6 +28,7 @@ Máximo **10 encargos activos** por persona. El asistente busca el viaje, grupo,
 - Cada umbral se avisa **una sola vez**. Lo que ya era cierto cuando se creó el encargo no se avisa (el asistente ya lo dijo en el chat). Si se saltan dos umbrales juntos, llega un solo aviso, por el más alto.
 - **Horario silencioso** de 22:00 a 08:00: no se manda nada; lo que cruzó de noche se avisa a las 8.
 - **Máximo 3 avisos por persona por día**; lo que sobra queda para el día siguiente.
+- **Días que faltan en los avisos de viaje**: si el viaje tiene fechas y está en curso, el aviso suma los días que faltan (hoy cuenta; «hoy es el último día») y, mientras no se haya pasado, cuánto queda por día. Los datos salen de la migración `20270113000000_watch_facts_trip_dates.sql` (envuelve `private.assistant_watch_facts` y agrega `starts_on`/`ends_on`; sin aplicarla el aviso sale como antes, sin días). Un encargo de viaje no se crea solo: lo pide la persona.
 - Solo para personas con **Moni Plus**, al menos un dispositivo con notificaciones y la cuenta sin suspender.
 - Con «ocultar detalles» activado, el aviso no dice montos, nombres ni a quién va: «Hay novedades en algo que me pediste seguir. Abrí Moni para verlo.»
 - No se duplica con el aviso diario de presupuesto (`moni-budget-reminders`): cada uno anota lo que ya avisó en el registro del otro.

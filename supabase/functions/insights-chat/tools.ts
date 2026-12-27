@@ -41,6 +41,17 @@ import {
   type DebtInputs,
   type SnapshotInput,
 } from './planning.ts'
+import {
+  groupTripSpent,
+  personalTripSpent,
+  selectTrips,
+  shapeTripOptions,
+  shapeTripStatus,
+  toTripCandidates,
+  type SpentResult,
+  type TripCandidate,
+  type TripSpentInput,
+} from './trips.ts'
 import { convertFromArs, convertToArs } from '../_shared/currencyConvert.ts'
 import { createFxProvider, type FxProvider } from '../_shared/whatsappConvert.ts'
 import { WATCH_LIMIT } from '../_shared/assistantWatches.ts'
@@ -496,6 +507,71 @@ async function runConvertCurrency(
   })
 }
 
+const TRIP_PAGE_SIZE = 1000
+const TRIP_MAX_PAGES = 5
+
+/** Rows of one trip's expenses, paged under PostgREST's max_rows; reaching the ceiling with a full page reports `truncated`. */
+async function fetchTripRows(build: () => DbQuery): Promise<{ rows: unknown[]; truncated: boolean }> {
+  const rows: unknown[] = []
+  for (let page = 0; page < TRIP_MAX_PAGES; page++) {
+    const data = check(await build().order('id').range(page * TRIP_PAGE_SIZE, page * TRIP_PAGE_SIZE + TRIP_PAGE_SIZE - 1))
+    const batch = Array.isArray(data) ? data : []
+    rows.push(...batch)
+    if (batch.length < TRIP_PAGE_SIZE) return { rows, truncated: false }
+  }
+  return { rows, truncated: true }
+}
+
+/** What one trip has spent, with the same definitions as the app and the encargos evaluator (see trips.ts). */
+async function loadTripSpent(db: Db, c: TripCandidate): Promise<TripSpentInput> {
+  if (c.kind === 'group') {
+    // Shared expenses are in pesos: a budget in dollars has nothing to be compared with.
+    if (c.currency !== 'ARS') return { spent: null, reason: 'group_trip_in_usd', notValued: 0, truncated: false }
+    const { rows, truncated } = await fetchTripRows(() =>
+      db.from('shared_expenses').select('amount').eq('group_id', c.id).eq('status', 'posted'),
+    )
+    const r: SpentResult = groupTripSpent(rows)
+    return { spent: r.spent, reason: null, notValued: 0, truncated }
+  }
+  const [tx, side] = await Promise.all([
+    fetchTripRows(() =>
+      db
+        .from('transactions')
+        .select('amount, trip_amount, original_amount, original_currency')
+        .eq('trip_id', c.id)
+        .eq('kind', 'expense')
+        .eq('status', 'posted'),
+    ),
+    fetchTripRows(() =>
+      db.from('trip_side_expenses').select('amount, currency, fx_rate, trip_amount').eq('trip_id', c.id).eq('status', 'posted'),
+    ),
+  ])
+  const r = personalTripSpent(c.currency, tx.rows, side.rows)
+  return { spent: r.spent, reason: null, notValued: r.notValued, truncated: tx.truncated || side.truncated }
+}
+
+/** get_trip_status: the caller's personal trips and the group trips of their groups (RLS), one answer per matching trip. */
+async function runGetTripStatus(db: Db, tripName: string | null, today: string): Promise<ToolRunResult> {
+  const [personal, groupTrips] = await Promise.all([
+    db.from('trips').select('id, name, destination, starts_on, ends_on, budget, currency, archived_at').order('starts_on').limit(100),
+    db.from('group_trips').select('group_id, starts_on, ends_on, budget, currency, destination').limit(100),
+  ])
+  const personalRows = check(personal)
+  const groupTripRows = check(groupTrips)
+  const ids = (Array.isArray(groupTripRows) ? groupTripRows : [])
+    .map((r) => (r as { group_id?: unknown }).group_id)
+    .filter((id): id is string => typeof id === 'string')
+  const groupRows = ids.length === 0 ? [] : check(await db.from('groups').select('id, name, archived_at').in('id', ids))
+  const selection = selectTrips(toTripCandidates(personalRows, groupTripRows, groupRows), tripName, today)
+  if (selection.status !== 'ok') {
+    return serializeToolResult({ status: selection.status, options: shapeTripOptions(selection.options) })
+  }
+  const trips = await Promise.all(
+    selection.picked.map(async (c) => shapeTripStatus(c, await loadTripSpent(db, c), today)),
+  )
+  return serializeToolResult({ status: 'ok', trips })
+}
+
 /** Runs one tool call. Never throws and never returns raw database messages: the model gets short codes only. */
 export async function executeTool(
   db: Db,
@@ -716,6 +792,8 @@ export async function executeTool(
         if (cancelled !== true) return { content: 'watch_not_found: no active encargo has that id', isError: true }
         return { content: 'cancelled', isError: false }
       }
+      case 'get_trip_status':
+        return await runGetTripStatus(db, args.tripName, ctx.today)
       case 'get_goals_and_savings': {
         const [overview, ahorros] = await Promise.all([
           db.rpc('get_savings_overview'),
