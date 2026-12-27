@@ -852,6 +852,30 @@ export interface Database {
         Update: Record<never, never>
         Relationships: []
       }
+      /**
+       * Migration 20270112000000: Apple Pay purchase charged in a foreign currency and recorded in pesos, with the pending
+       * choice to annotate it in USD. Owner can read; rows are written only by the ingest and resolve_wallet_fx_choice().
+       */
+      wallet_fx_choices: {
+        Row: {
+          id: string
+          user_id: string
+          transaction_id: string
+          merchant: string
+          original_currency: 'USD' | 'EUR' | 'GBP' | 'BRL'
+          original_amount: number
+          usd_amount: number
+          fx_rate_ars_per_usd: number
+          ars_amount: number
+          status: 'pending' | 'resolved'
+          choice: 'pesos' | 'usd' | null
+          created_at: string
+          resolved_at: string | null
+        }
+        Insert: Record<never, never>
+        Update: Record<never, never>
+        Relationships: []
+      }
     }
     Views: {
       account_balances: {
@@ -1331,6 +1355,11 @@ export interface Database {
       open_my_notice: {
         Args: { p_id: string }
         Returns: string
+      }
+      /** Migration 20270112000000. Idempotent: an already resolved choice is returned unchanged. */
+      resolve_wallet_fx_choice: {
+        Args: { p_choice_id: string; p_choice: 'pesos' | 'usd' }
+        Returns: Json
       }
       keep_subscription_increase: {
         Args: { p_subscription_id: string; p_before_charge_id: string; p_last_charge_id: string }

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { MonthSummary, RecentMovement } from '../domain/monthSummary'
 import { HomeHeader } from './HomeHeader'
 import { MoniAgent } from '@/features/assistant/ui/MoniAgent'
@@ -29,6 +30,8 @@ interface HomeScreenProps {
   changes?: readonly ChangeCandidate[]
   /** Whose "last reviewed" moment is kept. */
   userId?: string | null
+  /** Pending "¿Lo pasás a dólares?" prompts of Apple Pay purchases charged abroad (renders nothing without them). */
+  walletFxPrompt?: ReactNode
 }
 
 export function HomeScreen({
@@ -40,6 +43,7 @@ export function HomeScreen({
   groupDebts = [],
   changes,
   userId = null,
+  walletFxPrompt = null,
 }: HomeScreenProps) {
   const recent = movements ?? summary.recent
 
@@ -52,6 +56,7 @@ export function HomeScreen({
         <TodayHighlights placement="top" />
         <HomeHero balance={balance} monthExpenseCents={summary.expenseCents} />
         <QuickAdd />
+        {walletFxPrompt}
         <GroupDebtBanner debts={groupDebts} />
         <TodayHighlights placement="below" />
         <WhatChangedRow transactions={changes} userId={userId} />

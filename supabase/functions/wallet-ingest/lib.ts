@@ -5,10 +5,14 @@
 //   x-moni-wallet-token: <token shown once by create_wallet_token()>
 //   Content-Type: application/json
 //   { "amount": "$ 1.234,56", "merchant": "Café Martínez", "card": "Visa Galicia", "name": "..." }
-// and shows the returned `message` as a notification. The token is hashed (sha256 hex) here and only the hash reaches
+// and shows the returned `message` as a notification. Amounts in USD / EUR / GBP / BRL are recorded in pesos at the dólar
+// tarjeta (see "Foreign currency" below); any other currency is rejected. The token is hashed (sha256 hex) here and only the hash reaches
 // the database; the token is never logged or echoed.
 
+import { convertToArs, quoteArsPerUnit, toAmountCents } from '../_shared/currencyConvert.ts'
+import type { FxRates } from '../_shared/currencyConvertReply.ts'
 import { readBodyCapped } from '../_shared/http.ts'
+import { formatForeignAmount } from '../parse-receipt/lib.ts'
 
 export const MAX_BODY_BYTES = 4 * 1024
 export const TOKEN_HEADER = 'x-moni-wallet-token'
@@ -60,6 +64,11 @@ export function parseAmount(raw: unknown): AmountResult {
   text = text.replace(/^(ARS|AR\$|AR|\$)/i, '').replace(/(ARS|\$)$/i, '').replace(/^(ARS|AR\$|AR|\$)/i, '')
   // Fail closed: any other letter or currency symbol left is an unknown currency marker.
   if (/[\p{L}\p{Sc}]/u.test(text)) return { ok: false, reason: 'unsupported_currency' }
+  return parseDigits(text)
+}
+
+/** The number part of an amount, with the separator rules documented on parseAmount (no currency marker left). */
+function parseDigits(text: string): AmountResult {
   if (!/^[\d.,]+$/.test(text)) return { ok: false, reason: 'missing_data' }
 
   const lastDot = text.lastIndexOf('.')
@@ -96,6 +105,124 @@ export function parseAmount(raw: unknown): AmountResult {
 
   if (!/^\d{0,2}$/.test(decimals) || !/^\d+$/.test(integer)) return { ok: false, reason: 'missing_data' }
   return finish(Number(`${integer}.${decimals || '0'}`))
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Foreign currency
+//
+// A purchase charged abroad (e.g. Apple Pay in Brazil) reaches Moni as "R$ 42,50". It is recorded right away in pesos with
+// the owner's card policy (see _shared/currencyConvert.ts): USD x dólar tarjeta; EUR / GBP / BRL x (USD per unit, reference
+// rates) x dólar tarjeta. The database keeps a pending choice so the person can annotate it in dollars later from the app.
+
+/** Same codes the receipt scanner and the WhatsApp converter price; any other currency is still rejected (fail closed). */
+export const WALLET_FOREIGN_CURRENCIES = ['USD', 'EUR', 'GBP', 'BRL'] as const
+export type WalletForeignCurrency = (typeof WALLET_FOREIGN_CURRENCIES)[number]
+
+/** A stored dólar tarjeta older than this (fx_rates_daily fallback) is not used: the payment is left to load by hand. */
+export const MAX_CARD_RATE_AGE_DAYS = 7
+
+const MARKER_CODES: ReadonlyArray<{ re: RegExp; code: WalletForeignCurrency }> = [
+  { re: /^(U\$S|U\$D|US\$|USD)/i, code: 'USD' },
+  { re: /^(EUR|€)/i, code: 'EUR' },
+  { re: /^(GBP|£)/i, code: 'GBP' },
+  { re: /^(BRL|R\$)/i, code: 'BRL' },
+]
+const MARKER_SUFFIXES: ReadonlyArray<{ re: RegExp; code: WalletForeignCurrency }> = [
+  { re: /(U\$S|U\$D|US\$|USD)$/i, code: 'USD' },
+  { re: /(EUR|€)$/i, code: 'EUR' },
+  { re: /(GBP|£)$/i, code: 'GBP' },
+  { re: /(BRL|R\$)$/i, code: 'BRL' },
+]
+
+export type ForeignAmountResult =
+  | { ok: true; currency: WalletForeignCurrency; amount: number }
+  | { ok: false; reason: 'missing_data' | 'unsupported_currency' }
+
+/**
+ * Reads a foreign amount: exactly one supported marker (USD, US$, U$S, EUR, €, GBP, £, BRL, R$) before or after the number
+ * (the same one on both sides is accepted), then the number with the same separator rules as parseAmount ("R$ 1.234,56",
+ * "US$ 1,234.56", "US$ 7.50", "USD 7,50"). Anything else left (another currency, a second marker, a sign) is rejected.
+ * Only meant for text that parseAmount already rejected as unsupported_currency: pesos never get here.
+ */
+export function parseForeignAmount(raw: unknown): ForeignAmountResult {
+  if (typeof raw !== 'string') return { ok: false, reason: 'missing_data' }
+  let text = raw.replace(SPACES, '')
+  if (text === '') return { ok: false, reason: 'missing_data' }
+
+  let currency: WalletForeignCurrency | null = null
+  const prefix = MARKER_CODES.find((m) => m.re.test(text))
+  if (prefix) {
+    currency = prefix.code
+    text = text.replace(prefix.re, '')
+  }
+  const suffix = MARKER_SUFFIXES.find((m) => m.re.test(text))
+  if (suffix) {
+    if (currency !== null && currency !== suffix.code) return { ok: false, reason: 'unsupported_currency' }
+    currency = suffix.code
+    text = text.replace(suffix.re, '')
+  }
+  if (currency === null || /[\p{L}\p{Sc}]/u.test(text)) return { ok: false, reason: 'unsupported_currency' }
+  const parsed = parseDigits(text)
+  return parsed.ok ? { ok: true, currency, amount: parsed.amount } : parsed
+}
+
+/** Everything the database needs for a foreign charge, already rounded the way it stores it. */
+export interface WalletFx {
+  currency: WalletForeignCurrency
+  /** Charged amount in `currency`, major units, 2 decimals. */
+  originalAmount: number
+  /** "R$ 42,50": what the note, the replies and the push show (formatForeignAmount of the receipt scanner). */
+  label: string
+  /** Pesos recorded: integer cents and major units. */
+  arsCents: number
+  arsAmount: number
+  /** USD equivalent: the charged amount for USD, amount x USD per unit (reference rates) otherwise. 2 decimals. */
+  usdAmount: number
+  /** ARS per USD used (dólar tarjeta venta), 4 decimals. */
+  fxRate: number
+}
+
+function cardIsTooOld(asOfDay: string | undefined, nowMs: number): boolean {
+  if (!asOfDay) return false
+  const day = Date.parse(`${asOfDay}T00:00:00Z`)
+  return !Number.isFinite(day) || nowMs - day > (MAX_CARD_RATE_AGE_DAYS + 1) * 24 * 60 * 60 * 1000
+}
+
+/**
+ * Prices a foreign charge with the owner's policy. Null when it cannot be done honestly: no dólar tarjeta (the reference-only
+ * fallback of the converter is NOT used for a movement), a stale stored tarjeta, no reference rate for EUR / GBP / BRL, or a
+ * result out of range. Never invents a number.
+ */
+export function priceForeignCharge(
+  currency: WalletForeignCurrency,
+  amount: number,
+  rates: FxRates | null,
+  nowMs: number,
+): WalletFx | null {
+  const card = rates?.card ?? null
+  if (!card || cardIsTooOld(card.asOfDay, nowMs)) return null
+  const cents = toAmountCents(amount)
+  if (cents === null || cents <= 0) return null
+  const input = { currency, referenceRates: rates?.reference ?? null, dollarCardRate: card }
+  const quote = quoteArsPerUnit(input)
+  if ('kind' in quote || quote.method !== 'tarjeta') return null
+  const ars = convertToArs({ ...input, amount: cents / 100 })
+  if (ars.kind !== 'ok' || ars.cents <= 0 || ars.cents >= MAX_AMOUNT * 100) return null
+  const usdPerUnit = currency === 'USD' ? 1 : quote.usdPerUnit
+  if (typeof usdPerUnit !== 'number' || !Number.isFinite(usdPerUnit) || usdPerUnit <= 0) return null
+  const usdCents = currency === 'USD' ? cents : Math.round(cents * usdPerUnit)
+  if (usdCents <= 0 || usdCents >= MAX_AMOUNT * 100) return null
+  const fxRate = Math.round(card.sell * 10_000) / 10_000
+  if (!(fxRate > 0) || fxRate >= 100_000_000) return null
+  return {
+    currency,
+    originalAmount: cents / 100,
+    label: formatForeignAmount(currency, cents),
+    arsCents: ars.cents,
+    arsAmount: ars.cents / 100,
+    usdAmount: usdCents / 100,
+    fxRate,
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -149,7 +276,8 @@ export const MESSAGES = {
   no_account: 'Elegí la cuenta para Apple Pay en Moni.',
   no_category: 'Creá una categoría de gastos en Moni para registrar este pago.',
   rate_limited: 'Llegaron demasiados pagos seguidos; probá de nuevo en un rato.',
-  unsupported_currency: 'Moni registra solo pagos en pesos; este no lo registré.',
+  unsupported_currency: 'Moni registra pagos en pesos, dólares, euros, reales o libras; este no lo registré.',
+  invalid_fx: 'No pude pasar este pago a pesos; no lo registré. Cargalo a mano en Moni.',
   bad_request: 'No pude leer el pago que mandó el atajo.',
   too_large: 'El atajo mandó demasiados datos; no lo registré.',
   method_not_allowed: 'Este enlace solo acepta pagos enviados por el atajo.',
@@ -159,6 +287,16 @@ export const MESSAGES = {
 export function createdMessage(amount: number, merchant: string, accountName: string | null): string {
   const account = accountName ? ` (${accountName})` : ''
   return `Moni registró ${formatArs(amount)} en ${merchant}${account}.`
+}
+
+/** "Moni registró $16.200 (R$ 42,50 al dólar tarjeta). Podés pasarlo a dólares desde la app." */
+export function foreignCreatedMessage(arsAmount: number, label: string): string {
+  return `Moni registró ${formatArs(arsAmount)} (${label} al dólar tarjeta). Podés pasarlo a dólares desde la app.`
+}
+
+/** No usable rate: the payment is NOT recorded, and the person is told to load it by hand (never silently lost). */
+export function rateUnavailableMessage(label: string): string {
+  return `No pude traer la cotización para pasar ${label} a pesos, así que no lo registré. Cargalo a mano en Moni.`
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -172,8 +310,27 @@ export interface IngestArgs {
   p_received_at: string
 }
 
+/** public.ingest_wallet_foreign_transaction: the pesos amount goes in p_amount, the original charge next to it. */
+export interface ForeignIngestArgs extends IngestArgs {
+  p_original_currency: WalletForeignCurrency
+  p_original_amount: number
+  p_usd_amount: number
+  p_fx_rate: number
+  p_original_label: string
+}
+
+type RpcResult = { data: unknown; error: { code?: string } | null }
+
+export interface ForeignDeps {
+  /** Live rates (dólar tarjeta with the stored fallback, reference rates). Must not throw; a rejection counts as no rates. */
+  getRates(): Promise<FxRates | null>
+  ingest(args: ForeignIngestArgs): Promise<RpcResult>
+}
+
 export interface IngestDeps {
-  ingest(args: IngestArgs): Promise<{ data: unknown; error: { code?: string } | null }>
+  ingest(args: IngestArgs): Promise<RpcResult>
+  /** Foreign-currency support. Without it a foreign amount is rejected as unsupported_currency (the original behavior). */
+  foreign?: ForeignDeps
   now(): Date
   log(label: string): void
   /**
@@ -187,6 +344,8 @@ export interface CreatedInfo {
   transactionId: string | null
   amount: number
   merchant: string
+  /** Only for a foreign charge: what was charged ("R$ 42,50"), so the push can ask about dollars. */
+  foreign?: { label: string }
 }
 
 type IngestStatus = 'created' | 'duplicate' | 'skipped_mp' | 'rejected'
@@ -237,6 +396,10 @@ export async function handleWalletIngest(req: Request, deps: IngestDeps): Promis
   const fields = body as Record<string, unknown>
 
   const amount = parseAmount(fields.amount)
+  if (!amount.ok && amount.reason === 'unsupported_currency' && deps.foreign) {
+    const foreign = parseForeignAmount(fields.amount)
+    if (foreign.ok) return handleForeign(fields, foreign.currency, foreign.amount, token, deps, deps.foreign)
+  }
   if (!amount.ok) {
     deps.log(`wallet-ingest: rejected ${amount.reason}`)
     return reply(200, false, MESSAGES[amount.reason], 'rejected')
@@ -282,6 +445,89 @@ export async function handleWalletIngest(req: Request, deps: IngestDeps): Promis
         }
       }
       return reply(200, true, createdMessage(shownAmount, savedMerchant, accountName), status)
+    }
+    case 'duplicate':
+      return reply(200, true, MESSAGES.duplicate, status)
+    case 'skipped_mp':
+      return reply(200, true, MESSAGES.skipped_mp, status)
+    case 'rejected': {
+      const reason = typeof data.reason === 'string' ? data.reason : 'server_error'
+      if (reason === 'invalid_token') return reply(401, false, MESSAGES.invalid_token, status)
+      return reply(200, false, rejectedMessage(reason), status)
+    }
+    default:
+      return reply(200, false, MESSAGES.server_error, 'error')
+  }
+}
+
+/** Foreign branch of handleWalletIngest: price the charge, record it in pesos, answer with both amounts. */
+async function handleForeign(
+  fields: Record<string, unknown>,
+  currency: WalletForeignCurrency,
+  originalAmount: number,
+  token: string,
+  deps: IngestDeps,
+  foreign: ForeignDeps,
+): Promise<Response> {
+  const merchant = sanitizeText(fields.merchant) || sanitizeText(fields.name)
+  if (merchant === '') {
+    deps.log('wallet-ingest: rejected missing_data')
+    return reply(200, false, MESSAGES.missing_data, 'rejected')
+  }
+  const card = sanitizeText(fields.card)
+
+  let rates: FxRates | null = null
+  try {
+    rates = await foreign.getRates()
+  } catch {
+    rates = null
+  }
+  const now = deps.now()
+  const fx = priceForeignCharge(currency, originalAmount, rates, now.getTime())
+  if (!fx) {
+    deps.log(`wallet-ingest: rejected rate_unavailable ${currency}`)
+    const label = formatForeignAmount(currency, toAmountCents(originalAmount) ?? 0)
+    return reply(200, false, rateUnavailableMessage(label), 'rejected')
+  }
+
+  const result = await foreign.ingest({
+    p_token_hash: await sha256Hex(token),
+    p_amount: fx.arsAmount,
+    p_merchant: merchant,
+    p_card: card === '' ? null : card,
+    p_received_at: now.toISOString(),
+    p_original_currency: fx.currency,
+    p_original_amount: fx.originalAmount,
+    p_usd_amount: fx.usdAmount,
+    p_fx_rate: fx.fxRate,
+    p_original_label: fx.label,
+  })
+  if (result.error || typeof result.data !== 'object' || result.data === null) {
+    deps.log(`wallet-ingest: rpc failed ${result.error?.code ?? 'no_data'}`)
+    return reply(200, false, MESSAGES.server_error, 'error')
+  }
+
+  const data = result.data as Record<string, unknown>
+  const status = data.status as IngestStatus
+  deps.log(`wallet-ingest: ${status} foreign ${currency}${typeof data.reason === 'string' ? ` ${data.reason}` : ''}`)
+  switch (status) {
+    case 'created': {
+      const saved = typeof data.amount === 'number' ? data.amount : Number(data.amount ?? fx.arsAmount)
+      const shownAmount = Number.isFinite(saved) ? saved : fx.arsAmount
+      const savedMerchant = typeof data.merchant === 'string' && data.merchant !== '' ? data.merchant : merchant
+      if (deps.onCreated) {
+        try {
+          await deps.onCreated({
+            transactionId: typeof data.transaction_id === 'string' ? data.transaction_id : null,
+            amount: shownAmount,
+            merchant: savedMerchant,
+            foreign: { label: fx.label },
+          })
+        } catch {
+          deps.log('wallet-ingest: push hook failed')
+        }
+      }
+      return reply(200, true, foreignCreatedMessage(shownAmount, fx.label), status)
     }
     case 'duplicate':
       return reply(200, true, MESSAGES.duplicate, status)

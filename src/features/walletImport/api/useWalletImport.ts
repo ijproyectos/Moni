@@ -14,6 +14,7 @@ export const walletImportKeys = {
   all: (userId: string | undefined) => ['wallet-import', userId] as const,
   status: (userId: string | undefined) => ['wallet-import', userId, 'status'] as const,
   recent: (userId: string | undefined) => ['wallet-import', userId, 'recent'] as const,
+  fxPending: (userId: string | undefined) => ['wallet-import', userId, 'fx-pending'] as const,
 }
 
 export function useWalletStatus(enabled = true) {
