@@ -8,10 +8,12 @@
 //   * No CORS: the caller is the Shortcuts app, not a browser.
 //   * Foreign charges (USD/EUR/GBP/BRL): rates come from the shared converter provider (live dólar tarjeta with the stored
 //     fx_rates_daily fallback, read with this service client) and go to public.ingest_wallet_foreign_transaction().
+//   * A payment with no account to post it on comes back as 'pending_account' (migration 20270114000000): the person chooses in
+//     the app, and a best-effort push asks them to.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import { handleWalletIngest, formatArs, MESSAGES } from './lib.ts'
-import { buildApplePayForeignPush, buildApplePayPush } from '../_shared/pushUser.ts'
+import { buildApplePayForeignPush, buildApplePayPendingAccountPush, buildApplePayPush } from '../_shared/pushUser.ts'
 import { createExpensePushNotifier } from '../_shared/pushUserRuntime.ts'
 import { createFxProvider, type FxRateTable } from '../_shared/whatsappConvert.ts'
 
@@ -63,6 +65,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
                 ? buildApplePayForeignPush(foreign.label, merchant, formatArs(amount))
                 : buildApplePayPush(formatArs(amount), merchant),
             )
+          }
+        : undefined,
+      // Best-effort push for a payment kept as pending (no account). The RPC does not return the owner: read from the pending row.
+      onPendingAccount: notifyPush
+        ? async ({ pendingId, amount, card }) => {
+            if (!pendingId) return
+            const { data } = await admin.from('wallet_pending_payments').select('owner_id').eq('id', pendingId).maybeSingle()
+            const ownerId = (data as { owner_id?: string } | null)?.owner_id
+            if (!ownerId) return
+            await notifyPush(ownerId, buildApplePayPendingAccountPush(formatArs(amount), card))
           }
         : undefined,
     })

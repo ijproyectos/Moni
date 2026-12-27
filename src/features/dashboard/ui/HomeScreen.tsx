@@ -32,6 +32,8 @@ interface HomeScreenProps {
   userId?: string | null
   /** Pending "¿Lo pasás a dólares?" prompts of Apple Pay purchases charged abroad (renders nothing without them). */
   walletFxPrompt?: ReactNode
+  /** Pending "¿Lo cargamos en una cuenta?" prompts of Apple Pay payments with no account (renders nothing without them). */
+  walletPendingPrompt?: ReactNode
 }
 
 export function HomeScreen({
@@ -44,6 +46,7 @@ export function HomeScreen({
   changes,
   userId = null,
   walletFxPrompt = null,
+  walletPendingPrompt = null,
 }: HomeScreenProps) {
   const recent = movements ?? summary.recent
 
@@ -56,6 +59,7 @@ export function HomeScreen({
         <TodayHighlights placement="top" />
         <HomeHero balance={balance} monthExpenseCents={summary.expenseCents} />
         <QuickAdd />
+        {walletPendingPrompt}
         {walletFxPrompt}
         <GroupDebtBanner debts={groupDebts} />
         <TodayHighlights placement="below" />
