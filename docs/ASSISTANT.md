@@ -14,6 +14,7 @@ Ingresos, gastos y movimientos, vencimientos (gastos fijos, suscripciones, cuota
 | `get_upcoming_dues` | `fixed_expense_occurrences`, `fixed_expenses`, `subscriptions`, `transactions` (cuotas), `installment_plans` |
 | `get_installments` | `installment_plans`, `transactions` (cuotas futuras) |
 | `get_subscriptions` | `subscriptions` |
+| `get_trip_status` | Solo lectura, con el JWT de la persona (RLS): `trips`, `group_trips` + `groups`, y los gastos (`transactions` con `trip_id` y `trip_side_expenses` en un viaje personal; `shared_expenses` posted del grupo en un viaje de grupo). Devuelve presupuesto, gastado, restante, % usado, días restantes (cuenta hoy; 1 = último día), transcurridos y totales, promedio diario gastado y lo que queda por día. Nombre opcional (sin tildes ni mayúsculas, exacto primero, parcial después); sin nombre y con un solo viaje abierto usa ese. Mismo nombre en un viaje personal y en un grupo: devuelve los dos (hasta 3); si hay más o varios sin nombre: `ambiguous` con opciones y el modelo pregunta. Un viaje de grupo en dólares no tiene gastado (`spent_unavailable`). Usa las mismas definiciones que el evaluador de encargos (ver `trips.ts`); no necesita migración |
 | `get_group_balances` | RPC `get_my_groups` y `get_group_balances` |
 | `get_small_expenses` | RPC `get_ant_expenses` (misma lógica que la pantalla Gastos hormiga) |
 | `get_budgets` | RPC `get_budget_status` |

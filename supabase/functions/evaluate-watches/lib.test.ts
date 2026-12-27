@@ -14,6 +14,7 @@ import {
   parseBatch,
   parseEvaluateJob,
   runEvaluation,
+  tripPacing,
   verifyAnyWatchSecret,
   type EvaluateDeps,
   type WatchFacts,
@@ -41,6 +42,8 @@ function facts(over: Partial<WatchFacts> = {}): WatchFacts {
     period: null,
     alreadyPushedLevel: 0,
     completed: false,
+    startsOn: null,
+    endsOn: null,
     ...over,
   }
 }
@@ -154,6 +157,62 @@ describe('decideWatch', () => {
   })
   it('a malformed stored level counts as 0', () => {
     expect(decideWatch(row({ lastState: { level: 'x' }, facts: facts({ spent: 700_000 }) }))).toMatchObject({ threshold: 50 })
+  })
+})
+
+describe('tripPacing and the trip messages with days left', () => {
+  const base = { kind: 'trip_budget' as const, firstName: 'Jon', hideDetails: false, nowIso: NOW }
+  // NOW is 2026-12-26 in Argentina.
+  const dated = { startsOn: '2026-12-20', endsOn: '2027-01-04' }
+  it('counts today as a day left and splits what is left per day', () => {
+    expect(tripPacing({ ...dated, spent: 1_000_000, amount: 1_200_000 }, NOW)).toEqual({ daysLeft: 10, perDay: 20_000 })
+    expect(tripPacing({ ...dated, spent: 1_300_000, amount: 1_200_000 }, NOW)).toEqual({ daysLeft: 10, perDay: null })
+    expect(tripPacing({ startsOn: '2026-12-20', endsOn: '2026-12-26', spent: 0, amount: 100 }, NOW)).toEqual({ daysLeft: 1, perDay: 100 })
+  })
+  it('says nothing without dates, before the trip starts or after it ended', () => {
+    expect(tripPacing({ startsOn: null, endsOn: null, spent: 1, amount: 2 }, NOW)).toBeNull()
+    expect(tripPacing({ startsOn: '2026-12-27', endsOn: '2027-01-04', spent: 1, amount: 2 }, NOW)).toBeNull()
+    expect(tripPacing({ startsOn: '2026-12-01', endsOn: '2026-12-25', spent: 1, amount: 2 }, NOW)).toBeNull()
+  })
+  it('uses the Argentina date, not the UTC one (23:30 in Argentina is already the next day in UTC)', () => {
+    expect(tripPacing({ startsOn: '2026-12-20', endsOn: '2026-12-26', spent: 0, amount: 100 }, '2026-12-27T02:30:00.000Z')).toEqual({ daysLeft: 1, perDay: 100 })
+  })
+  it('80% adds the days left and the daily allowance', () => {
+    const m = composeWatchMessage({ ...base, threshold: 80, facts: facts({ ...dated, spent: 1_000_000 }) })
+    expect(m.body).toBe(
+      'Jon, ya usaste el 83% del presupuesto de «Brasil»: $1.000.000 de $1.200.000 (dato de las 14:30). Te quedan $200.000 y faltan 10 días: unos $20.000 por día.',
+    )
+    expect(Array.from(m.body).length).toBeLessThanOrEqual(BODY_MAX)
+  })
+  it('50% on the last day says so and the group trip works the same', () => {
+    const m = composeWatchMessage({ ...base, threshold: 50, facts: facts({ target: 'group', startsOn: '2026-12-20', endsOn: '2026-12-26', spent: 700_000 }) })
+    expect(m.body).toContain('Te quedan $500.000 y hoy es el último día: unos $500.000 por día.')
+  })
+  it('over the budget only tells the days left (no daily allowance)', () => {
+    const m = composeWatchMessage({ ...base, threshold: 100, facts: facts({ ...dated, spent: 1_250_000 }) })
+    expect(m.body).toContain('$50.000 de más (dato de las 14:30). Faltan 10 días; si el plan cambió, podés subir el presupuesto.')
+    expect(m.body).not.toContain('por día')
+  })
+  it('a USD trip keeps its currency in the allowance', () => {
+    const m = composeWatchMessage({ ...base, threshold: 80, facts: facts({ ...dated, currency: 'USD', amount: 2_000, spent: 1_700 }) })
+    expect(m.body).toContain('Te quedan US$300 y faltan 10 días: unos US$30 por día.')
+  })
+  it('no dates: the message is exactly the old one; hide_details still hides everything', () => {
+    expect(composeWatchMessage({ ...base, threshold: 80, facts: facts({ spent: 1_000_000 }) }).body).toContain('conviene frenar los gastos grandes')
+    const hidden = composeWatchMessage({ ...base, hideDetails: true, threshold: 80, facts: facts({ ...dated, spent: 1_000_000 }) })
+    expect(hidden.body).toBe(GENERIC_BODY)
+  })
+  it('parseBatch reads the dates of the facts and ignores malformed ones', () => {
+    const raw = (facts: Record<string, unknown>) => [{ id: W1, owner_id: U1, kind: 'trip_budget', last_state: {}, facts: { found: true, target: 'trip', ...facts } }]
+    expect(parseBatch(raw({ starts_on: '2026-12-20', ends_on: '2027-01-04' }))[0]?.facts).toMatchObject({ startsOn: '2026-12-20', endsOn: '2027-01-04' })
+    expect(parseBatch(raw({ starts_on: 'mañana', ends_on: 5 }))[0]?.facts).toMatchObject({ startsOn: null, endsOn: null })
+  })
+  it('the migration adds the dates by wrapping the original facts function and has rollback notes', () => {
+    const sql = readFileSync(resolve(process.cwd(), 'supabase/migrations/20270113000000_watch_facts_trip_dates.sql'), 'utf8')
+    expect(sql).toContain('rename to assistant_watch_facts_base')
+    expect(sql).toContain("'starts_on', v_starts, 'ends_on', v_ends")
+    expect(sql).toContain('Rollback notes')
+    expect(sql).toMatch(/revoke all on function private\.assistant_watch_facts\(uuid, text, jsonb, date\) from public, anon, authenticated/)
   })
 })
 

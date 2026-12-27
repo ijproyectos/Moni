@@ -41,6 +41,9 @@ export interface WatchFacts {
   alreadyPushedLevel: number
   /** Goals: the goal was marked completed. */
   completed: boolean
+  /** Trips (personal or group): "YYYY-MM-DD" dates of the trip, null when the database did not send them. */
+  startsOn: string | null
+  endsOn: string | null
 }
 
 export interface WatchRow {
@@ -73,6 +76,10 @@ export function cleanName(value: unknown, max: number = TARGET_NAME_MAX): string
   return chars.length <= max ? text : `${chars.slice(0, max - 1).join('').trimEnd()}…`
 }
 
+function isoDateOrNull(value: unknown): string | null {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null
+}
+
 function parseFacts(raw: unknown): WatchFacts {
   const r = asRecord(raw)
   const target = r.target === 'trip' || r.target === 'group' || r.target === 'category' || r.target === 'goal' ? r.target : null
@@ -88,6 +95,8 @@ function parseFacts(raw: unknown): WatchFacts {
     period: typeof r.period === 'string' && /^\d{4}-\d{2}$/.test(r.period) ? r.period : null,
     alreadyPushedLevel: num(r.already_pushed_level),
     completed: r.completed === true,
+    startsOn: isoDateOrNull(r.starts_on),
+    endsOn: isoDateOrNull(r.ends_on),
   }
 }
 
@@ -197,6 +206,27 @@ export function daysLeftInMonth(nowIso: string): number {
   return last - d.getUTCDate() + 1
 }
 
+/** "YYYY-MM-DD" in Argentina time. */
+function argentinaIsoDate(nowIso: string): string {
+  return argentinaDate(nowIso).toISOString().slice(0, 10)
+}
+
+/**
+ * Where a trip stands in time, only when it has dates and is under way (today is between its first and last day): the days left
+ * counting today (1 = last day, like the app) and what is left to spend per remaining day (null when nothing is left). Pure.
+ */
+export function tripPacing(
+  facts: Pick<WatchFacts, 'startsOn' | 'endsOn' | 'spent' | 'amount'>,
+  nowIso: string,
+): { daysLeft: number; perDay: number | null } | null {
+  if (facts.startsOn === null || facts.endsOn === null) return null
+  const today = argentinaIsoDate(nowIso)
+  if (today < facts.startsOn || today > facts.endsOn) return null
+  const daysLeft = Math.round((Date.parse(facts.endsOn) - Date.parse(today)) / 86_400_000) + 1
+  const left = facts.amount - facts.spent
+  return { daysLeft, perDay: left > 0 ? Math.floor(left / daysLeft) : null }
+}
+
 /** "$1.234.567" or "US$1.234": whole units, dot for thousands (same look as the rest of Moni's pushes). */
 export function formatMoney(amount: number, currency: 'ARS' | 'USD'): string {
   const rounded = Math.round(Math.abs(amount))
@@ -255,20 +285,23 @@ export function composeWatchMessage(input: ComposeInput): WatchMessage {
   let body: string
 
   if (kind === 'trip_budget') {
+    const pacing = tripPacing(facts, input.nowIso)
+    const daysText = pacing === null ? '' : pacing.daysLeft <= 1 ? 'hoy es el último día' : `faltan ${pacing.daysLeft} días`
+    const perDay = pacing?.perDay != null ? `: unos ${money(pacing.perDay)} por día` : ''
     if (threshold >= 100) {
       title = '✈️ Te pasaste del presupuesto del viaje'
       body = lead(
-        `te pasaste del presupuesto de «${name}»: llevás ${money(facts.spent)} de ${money(facts.amount)}, ${money(-left)} de más ${at}. Si el plan cambió, podés subir el presupuesto desde el viaje.`,
+        `te pasaste del presupuesto de «${name}»: llevás ${money(facts.spent)} de ${money(facts.amount)}, ${money(-left)} de más ${at}. ${pacing === null ? 'Si el plan cambió, podés subir el presupuesto desde el viaje.' : `${capitalize(daysText)}; si el plan cambió, podés subir el presupuesto.`}`,
       )
     } else if (threshold >= 80) {
       title = `✈️ Viaje: ${percent}% del presupuesto`
       body = lead(
-        `ya usaste el ${percent}% del presupuesto de «${name}»: ${money(facts.spent)} de ${money(facts.amount)} ${at}. Te quedan ${money(left)}; conviene frenar los gastos grandes que no sean imprescindibles.`,
+        `ya usaste el ${percent}% del presupuesto de «${name}»: ${money(facts.spent)} de ${money(facts.amount)} ${at}. Te quedan ${money(left)}${pacing === null ? '; conviene frenar los gastos grandes que no sean imprescindibles.' : ` y ${daysText}${perDay}.`}`,
       )
     } else {
       title = '✈️ Viaje: mitad del presupuesto'
       body = lead(
-        `ya usaste el ${percent}% del presupuesto de «${name}»: ${money(facts.spent)} de ${money(facts.amount)} ${at}. Te quedan ${money(left)}; en el viaje ves en qué se fue.`,
+        `ya usaste el ${percent}% del presupuesto de «${name}»: ${money(facts.spent)} de ${money(facts.amount)} ${at}. Te quedan ${money(left)}${pacing === null ? '; en el viaje ves en qué se fue.' : ` y ${daysText}${perDay}.`}`,
       )
     }
   } else if (kind === 'category_month_limit') {
