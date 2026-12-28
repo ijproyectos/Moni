@@ -373,7 +373,7 @@ describe('processInboundMessage: assign an existing expense to a trip', () => {
   it('free users are turned away before any user session is opened, with no AI quota', async () => {
     const { env, calls } = setup(false)
     await processInboundMessage(env, { waId: WA, wamid: 'wamid.1', body: text })
-    expect(calls.sent).toEqual(['Reclasificar gastos por WhatsApp es una función de Moni Plus.'])
+    expect(calls.sent).toEqual(['Reclasificar gastos por WhatsApp viene con Moni Plus.'])
     expect(calls.rpc).toEqual(['is_plus_user'])
     expect(calls.assign).toBe(0)
   })

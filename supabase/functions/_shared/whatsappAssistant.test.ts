@@ -197,17 +197,31 @@ describe('askAssistant', () => {
   const textResponse = (text: string) => ({ stop_reason: 'end_turn', content: [{ type: 'text', text }] })
   const base = { anthropicKey: 'k', today: () => '2026-12-12' }
 
-  it('returns the model answer with markdown stripped, from ONE user message', async () => {
+  it('returns the model answer as WhatsApp text (double bold -> single), from ONE user message', async () => {
     const seen: unknown[] = []
     const reply = await askAssistant(
       { ...base, scoped: scopedOk(), callModel: async (body) => (seen.push(body), textResponse('Gastaste **$1.000**.')) },
       'u1',
       'cuánto gasté',
     )
-    expect(reply).toBe('Gastaste $1.000.')
-    const sent = seen[0] as { messages: Array<{ role: string }> }
+    expect(reply).toBe('Gastaste *$1.000*.')
+    const sent = seen[0] as { system: string; messages: Array<{ role: string }> }
+    expect(JSON.stringify(sent.system)).toContain('This reply goes to WhatsApp')
     expect(sent.messages).toHaveLength(1)
     expect(sent.messages[0].role).toBe('user')
+  })
+
+  it('keeps single-asterisk bold, strips unbalanced ones and other markdown', async () => {
+    const reply = await askAssistant(
+      {
+        ...base,
+        scoped: scopedOk(),
+        callModel: async () => textResponse('## Jon\nvenís bien: gastaste *US$ 1.200* y te quedan **US$ 800** *roto'),
+      },
+      'u1',
+      'cómo vengo',
+    )
+    expect(reply).toBe('Jon\nvenís bien: gastaste *US$ 1.200* y te quedan *US$ 800* roto')
   })
 
   it('answers the generic data message (no model call) when the session fails', async () => {

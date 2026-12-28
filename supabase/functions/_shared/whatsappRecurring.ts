@@ -123,7 +123,7 @@ export interface RecurringDeps {
 // ---------------------------------------------------------------------------------------------------------
 // Replies (Spanish, rioplatense)
 
-export const REPLY_RECURRING_PLUS_REQUIRED = 'Crear gastos fijos y suscripciones por WhatsApp es una función de Moni Plus.'
+export const REPLY_RECURRING_PLUS_REQUIRED = 'Crear gastos fijos y suscripciones por WhatsApp viene con Moni Plus.'
 export const REPLY_RECURRING_FREQUENCY =
   'Por ahora manejo gastos y suscripciones semanales, mensuales, bimestrales o anuales (quincenal y diario todavía no). No creé nada.'
 export const REPLY_RECURRING_NO_AMOUNT =
@@ -144,10 +144,10 @@ export const REPLY_RECURRING_DATA_FAILED = 'No pude consultar tus datos ahora, p
 export const REPLY_RECURRING_FAILED =
   'No pude hacerlo ahora y no se guardó nada. Mandame el pedido de nuevo en un rato.'
 export const REPLY_RECURRING_BUTTONS_FAILED = 'No pude mandarte la confirmación, probá de nuevo en un rato. No hice nada.'
-export const REPLY_RECURRING_EXPIRED = 'Esa confirmación ya no está vigente (venció, ya la usaste o no es tuya). Si querés, mandame el pedido de nuevo.'
+export const REPLY_RECURRING_EXPIRED = 'Esa confirmación ya no vale (venció, ya la usaste o no es tuya). Mandame el pedido de nuevo si querés.'
 export const REPLY_RECURRING_CANCELLED = 'Listo, no hice nada.'
 export const REPLY_RECURRING_NO_DESTINATION =
-  'No tengo dónde cargar esto todavía (te falta una cuenta o una categoría de gastos en Moni).'
+  'Todavía no tengo dónde cargar esto (te falta una cuenta o una categoría de gastos en Moni).'
 export const REPLY_RECURRING_ALREADY_RESOLVED = 'Ese vencimiento ya estaba resuelto, no hice nada.'
 export const REPLY_RECURRING_REFS_GONE =
   'La cuenta o la categoría ya no está disponible, así que no hice nada. Hacelo desde la app.'

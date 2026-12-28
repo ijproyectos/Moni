@@ -11,14 +11,13 @@ import {
   ANTHROPIC_URL,
   ANTHROPIC_VERSION,
   buildSystemPromptWithMemories,
-  capReply,
   classifyChatFailure,
+  formatReply,
   LIMITS,
   parseChatRequest,
   resolveModel,
   runChat,
   serverToday,
-  stripMarkdown,
 } from '../insights-chat/lib.ts'
 import { executeTool, loadDisplayName, loadMemories, type Db } from '../insights-chat/tools.ts'
 import { withUserScopedClient, type UserScopedDeps } from './userScopedClient.ts'
@@ -28,7 +27,7 @@ export const ASSISTANT_FEATURE = 'insights_chat'
 export const ASSISTANT_DAILY_LIMIT = 30
 
 export const REPLY_ASSISTANT_UNAVAILABLE = 'No pude responderte ahora, probá de nuevo en un rato.'
-export const REPLY_ASSISTANT_TIMEOUT = 'Me tomó demasiado tiempo armar la respuesta. Probá con una pregunta más acotada.'
+export const REPLY_ASSISTANT_TIMEOUT = 'Uf, me colgué armando la respuesta. Probá con una pregunta más puntual.'
 export const REPLY_ASSISTANT_DATA_FAILED = 'No pude consultar tus datos ahora, probá en un rato.'
 
 const LOG = 'whatsappAssistant'
@@ -68,8 +67,9 @@ export async function askAssistant(config: AssistantConfig, userId: string, text
         },
         {
           model: resolveModel(config.modelEnv),
-          system: buildSystemPromptWithMemories(today, memories, displayName),
+          system: buildSystemPromptWithMemories(today, memories, displayName, 'whatsapp'),
           messages,
+          channel: 'whatsapp',
         },
       )
     })
@@ -81,8 +81,8 @@ export async function askAssistant(config: AssistantConfig, userId: string, text
         ? REPLY_ASSISTANT_TIMEOUT
         : REPLY_ASSISTANT_UNAVAILABLE
     }
-    // Already stripped/capped by runChat; repeated here so the contract holds whatever runChat changes.
-    return capReply(stripMarkdown(chat.reply))
+    // Already formatted/capped by runChat; repeated (idempotent) so the contract holds whatever runChat changes.
+    return formatReply(chat.reply, 'whatsapp')
   } catch (error) {
     console.error(`${LOG}: unexpected error`, error instanceof Error ? error.name : 'unknown')
     return REPLY_ASSISTANT_UNAVAILABLE
