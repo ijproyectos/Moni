@@ -147,14 +147,15 @@ describe('ActivityPage', () => {
     expect(within(trips).getByRole('button', { name: 'Brasil' })).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('filters by group (only groups with my expenses), is exclusive with category and trip, and Todas clears it', async () => {
+  it('filters by group (every group I belong to, even without my expenses), is exclusive with category and trip, and Todas clears it', async () => {
     groupRows.rows = [
       makeTransaction({ id: 'g1', note: 'Nafta', categoryId: HEALTH, amountCents: 1_000_000, occurredOn: today, groupId: 'grp1', sharedExpenseId: 'se1' }),
     ]
     const user = setup()
     expect(screen.getByText('4 movimientos')).toBeInTheDocument()
     const groups = screen.getByRole('group', { name: 'Filtrar por grupo' })
-    expect(within(groups).getAllByRole('button')).toHaveLength(1)
+    expect(within(groups).getAllByRole('button')).toHaveLength(2)
+    expect(within(groups).getByRole('button', { name: 'Sin gastos' })).toBeInTheDocument()
     await user.click(within(groups).getByRole('button', { name: 'Santander' }))
     expect(within(groups).getByRole('button', { name: 'Santander' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('1 movimiento')).toBeInTheDocument()

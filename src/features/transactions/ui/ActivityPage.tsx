@@ -87,18 +87,13 @@ export function ActivityPage() {
       .sort((a, b) => (b.startsOn ?? '').localeCompare(a.startsOn ?? ''))
       .map((t) => ({ id: t.id, name: t.name }))
   }, [transactions.data, trips.data, tripId])
-  // One chip per group with at least one posted expense of mine in it (archived or hidden groups only while selected).
+  // One chip per group I belong to, so a group can be picked even before I paid anything in it. A group that is no longer in my
+  // list (left or archived) only shows while it is selected.
   const groupFilterOptions = useMemo(() => {
-    const used = new Set<string>()
-    for (const tx of transactions.data ?? []) {
-      if (tx.groupId && tx.kind === 'expense' && tx.status === 'posted') used.add(tx.groupId)
-    }
-    return [...used]
-      .map((id) => ({ id, name: groupNamesById.get(id) ?? null }))
-      .filter((g): g is { id: string; name: string } => g.name !== null || g.id === groupId)
-      .map((g) => ({ id: g.id, name: g.name ?? 'Grupo' }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'es'))
-  }, [transactions.data, groupNamesById, groupId])
+    const options = (myGroups.data ?? []).map((g) => ({ id: g.id, name: g.name }))
+    if (groupId && !options.some((g) => g.id === groupId)) options.push({ id: groupId, name: groupNamesById.get(groupId) ?? 'Grupo' })
+    return options.sort((a, b) => a.name.localeCompare(b.name, 'es'))
+  }, [myGroups.data, groupNamesById, groupId])
   // The calendar always shows one month; the summary and the list only narrow to it with the "Por mes" filter.
   const monthScoped = view === 'calendar' || period === 'month'
   const listFrom = period === 'month' ? monthRange(month).from : null
