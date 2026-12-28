@@ -65,6 +65,8 @@ import {
   withCard,
   serializeToolResult,
   stripMarkdown,
+  formatWhatsappReply,
+  formatReply,
   shapeAnts,
   shapePeriodSummary,
   shapeBudgets,
@@ -587,6 +589,10 @@ describe('runChat', () => {
     const out = await runChat(deps([textTurn('Te quedan **$820.642,45** este mes.')]), input)
     expect(out).toEqual({ ok: true, reply: 'Te quedan $820.642,45 este mes.', toolCalls: 0 })
   })
+  it('runChat applies the channel', async () => {
+    const out = await runChat(deps([textTurn('Jon, te quedan **$800**.')]), { ...input, channel: 'whatsapp' })
+    expect(out).toEqual({ ok: true, reply: 'Jon, te quedan *$800*.', toolCalls: 0 })
+  })
   it('times out when the budget is spent', async () => {
     const out = await runChat(deps([textTurn('x')], { now: (() => { let t = 0; return () => (t += LIMITS.totalBudgetMs) })() }), input)
     expect(out).toEqual({ ok: false, reason: 'timeout' })
@@ -840,6 +846,76 @@ describe('stripMarkdown', () => {
     ['snake_case y 2 * 3 quedan', 'snake_case y 2 * 3 quedan'],
   ])('%s', (input, expected) => {
     expect(stripMarkdown(input)).toBe(expected)
+  })
+})
+
+describe('formatWhatsappReply', () => {
+  it.each([
+    ['te quedan *US$ 800*', 'te quedan *US$ 800*'],
+    ['te quedan **US$ 800**', 'te quedan *US$ 800*'],
+    ['te quedan __US$ 800__', 'te quedan *US$ 800*'],
+    ['***$1.000***', '*$1.000*'],
+    ['vas *45%* y faltan *12 días*.', 'vas *45%* y faltan *12 días*.'],
+    ['(*$500*), listo', '(*$500*), listo'],
+  ])('keeps or converts bold: %s', (input, expected) => {
+    expect(formatWhatsappReply(input)).toBe(expected)
+  })
+  it.each([
+    ['te quedan *US$ 800 y listo', 'te quedan US$ 800 y listo'],
+    ['te quedan US$ 800* y listo', 'te quedan US$ 800 y listo'],
+    ['**', ''],
+    ['2*3*4 queda', '234 queda'],
+    ['son 5 * 3 * 2', 'son 5  3  2'],
+    ['mirá *esto\ny lo otro*', 'mirá esto\ny lo otro'],
+    ['*$1.2*00*', '$1.200'],
+  ])('strips unbalanced asterisks: %s', (input, expected) => {
+    expect(formatWhatsappReply(input)).toBe(expected)
+  })
+  it('removes headings, backticks, links, tables and list markers', () => {
+    expect(formatWhatsappReply('## Resumen\nusá `$12.345` ahí')).toBe('Resumen\nusá $12.345 ahí')
+    expect(formatWhatsappReply('mirá [la app](https://moni.app/x)')).toBe('mirá la app (https://moni.app/x)')
+    expect(formatWhatsappReply('- Super: **$1.250**\n- Nafta: *$5.000*')).toBe('• Super: *$1.250*\n• Nafta: *$5.000*')
+    expect(formatWhatsappReply('| Cat | Monto |\n|---|---|\n| Comida | **$100** |')).toBe('Cat - Monto\n\nComida - *$100*')
+  })
+  it('is idempotent and never leaves a raw asterisk after capping', () => {
+    const once = formatWhatsappReply('hola **$1** *x*')
+    expect(formatWhatsappReply(once)).toBe(once)
+    const capped = formatReply(`${'a '.repeat(20)}*$1.200* ${'b '.repeat(40)}*US$ 800*`, 'whatsapp')
+    expect((capped.match(/\*/g) ?? []).length % 2).toBe(0)
+  })
+  it('leaves the app output unchanged (no asterisks at all)', () => {
+    expect(formatReply('Te quedan **$820.642,45** y *poco*', 'app')).toBe('Te quedan $820.642,45 y poco')
+    expect(formatReply('Te quedan **$820.642,45**')).toBe('Te quedan $820.642,45')
+  })
+})
+
+describe('WhatsApp prompt voice', () => {
+  const w = buildSystemPrompt(TODAY, 'whatsapp')
+  it('asks for a close, short, informal voseo with the name first and at most one emoji', () => {
+    expect(w).toContain('This reply goes to WhatsApp')
+    expect(w).toContain('close friend')
+    expect(w).toContain('voseo')
+    expect(w).toContain('1 to 3 short sentences')
+    expect(w).toContain('At most one emoji')
+    expect(w).toContain('Start with it when it fits')
+  })
+  it('asks for single-asterisk bold on every value and bans the stiff phrases', () => {
+    expect(w).toContain('wrap each money amount, balance, percentage and day count in *single asterisks*')
+    expect(w).toContain('Never use double asterisks')
+    expect(w).toContain('Podés verlo en la sección')
+    expect(w).toContain('Si querés, puedo')
+    expect(w).not.toContain('Plain text only: no markdown')
+  })
+  it('keeps the accuracy rules of the shared prompt', () => {
+    expect(w).toContain('Never make up or round a figure')
+    expect(w).toContain('get_trip_status')
+    expect(w).toContain('Wrap every figure in *bold*')
+  })
+  it('keeps the in-app prompt plain and identical by default', () => {
+    expect(buildSystemPrompt(TODAY)).toBe(buildSystemPrompt(TODAY, 'app'))
+    expect(buildSystemPrompt(TODAY)).toContain('Plain text only: no markdown')
+    expect(buildSystemPrompt(TODAY)).not.toContain('This reply goes to WhatsApp')
+    expect(buildSystemPromptWithMemories(TODAY, [], 'Jon', 'whatsapp')).toContain('Person: first name Jon')
   })
 })
 

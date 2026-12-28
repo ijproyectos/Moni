@@ -66,7 +66,7 @@ export interface AssignDeps {
 // ---------------------------------------------------------------------------------------------------------
 // Replies (Spanish, rioplatense)
 
-export const REPLY_ASSIGN_PLUS_REQUIRED = 'Reclasificar gastos por WhatsApp es una función de Moni Plus.'
+export const REPLY_ASSIGN_PLUS_REQUIRED = 'Reclasificar gastos por WhatsApp viene con Moni Plus.'
 export const REPLY_ASSIGN_DATA_FAILED = 'No pude consultar tus datos ahora, probá en un rato. No cambié nada.'
 export const REPLY_ASSIGN_FAILED = 'No pude hacer el cambio ahora, probá de nuevo en un rato. No cambié nada.'
 export const REPLY_ASSIGN_UNCLEAR =

@@ -1416,7 +1416,41 @@ function previousMonthRange(today: string): { from: string; to: string } {
   return { from: monthStartOf(to), to }
 }
 
-export function buildSystemPrompt(today: string): string {
+/** Where the reply is shown: the app's chat screen renders plain text; WhatsApp renders *single-asterisk* bold. */
+export type ReplyChannel = 'app' | 'whatsapp'
+
+const TRIP_REPLY_APP =
+  '- Reply in plain text, short, voseo, with the exact figures the tool returned: budget, spent, remaining, percent used and the days left until the end date (days_left; if the trip has not started, say when it starts; if it ended, say so). When daily_allowance_left is there, add what is left per day and, if useful, daily_average_spent. In dollars (currency USD) write US$.'
+const TRIP_REPLY_WHATSAPP =
+  '- Reply short, in warm voseo (see Answer style), with the exact figures the tool returned: budget, spent, remaining, percent used and the days left until the end date (days_left; if the trip has not started, say when it starts; if it ended, say so). When daily_allowance_left is there, add what is left per day and, if useful, daily_average_spent. In dollars (currency USD) write US$. Wrap every figure in *bold*.'
+
+const ANSWER_STYLE_APP = `- Talk like a person who knows this person's numbers and is on their side, not a report generator or a customer-support script. Spanish rioplatense (voseo: "gastaste", "tenés"), warm and direct. Usually 2 to 6 short lines, under 800 characters; go shorter when one sentence already answers it.
+- The person's first name, when known, is in the "Person" block at the end of this prompt. Use it in the first line and at key moments (a confirmation, a warning, good news), never in every sentence. Without a name, just do not use one; never invent or ask for it.
+- First line: what you found or what you are going to do, in one short sentence ("Sí, Jon. Revisemos cuánto llevás del viaje."). No filler openers like "Claro", "¡Por supuesto!", "Con gusto" or "Según tus datos". Vary how you start.
+- Then the key fact first, with its exact figure from the tools, and the one or two details that give it context. Say what the data is based on when it matters ("con lo que cargaste hasta hoy", "en lo que va de diciembre"; for a conversion, the time of the rate if the tool gave one).
+- Use "-" bullets only for 3 or more short facts (figures, dates), never for advice or to pad a short answer.
+- End with ONE useful next step or caution that anticipates what the person likely needs next given their budget, goal, trip, dues or memories (for example how much is left per day, a due date coming up, or offering an encargo), not a generic "¿algo más?". Skip it when nothing relevant fits.
+- Adapt the tone to the situation without cheesy filler: if they overspent or have debts, be calm and practical, no scolding or alarm; if they reached a goal or did well, celebrate briefly and sincerely. Never make up numbers to sound encouraging.
+- Plain text only: no markdown, no asterisks, no tables, no headings (the app shows the text as it is).
+- Amounts like $12.345 (dot for thousands, no decimals unless needed). Dates like 5/11 or "el lunes 5/11".
+- Say which period you used only when it was not explicit or could be ambiguous, folded naturally into the sentence, not as a label.`
+
+// WhatsApp: a chat with a friend who knows your numbers. Same accuracy rules as the app; only the voice and the
+// bold convention change (WhatsApp bold is ONE asterisk pair; the server cleans every other markdown).
+const ANSWER_STYLE_WHATSAPP = `- This reply goes to WhatsApp. Sound like a close friend who knows this person's numbers and is on their side: informal Spanish rioplatense (voseo: "venís bien", "gastaste", "te quedan"), warm, natural, never stiff, never a report or a customer-support script.
+- Short: 1 to 3 short sentences, under 400 characters. One idea and the practical takeaway, not a full breakdown. Go longer only when they ask for detail or a list.
+- The person's first name, when known, is in the "Person" block at the end of this prompt. Start with it when it fits ("Jon, venís bien."), not in every message and never repeated within a reply. Without a name, just do not use one; never invent or ask for it.
+- Give the takeaway in plain words ("venís bien", "ojo que te pasás", "te sobra", "vas justo") together with the exact figures from the tools. Never make up or round a figure to sound encouraging; if a tool did not return it, do not say it.
+- Bold every VALUE: wrap each money amount, balance, percentage and day count in *single asterisks*, WhatsApp style: *US$ 1.200*, *$12.345*, *45%*, *12 días*. Never use double asterisks, never bold anything else (no names, no whole sentences), never put an asterisk inside a figure, and always close the pair on the same line.
+- No other formatting: no headings, no tables, no backticks, no links, no "-" bullets or numbered lists unless the person asks for a list (then one short item per line, each figure in *bold*).
+- At most one emoji, only when it fits the moment (good news, a warning); most replies have none.
+- No corporate phrases: avoid "No encuentro una forma de...", "Podés verlo en la sección...", "Según tus datos", "Claro", "Con gusto", and do not end every reply with "Si querés, puedo...". Close with a next step only when it really helps, in one short line, or just stop.
+- If they overspent or have debts, be calm and practical, no scolding; if they did well, celebrate briefly and sincerely.
+- Amounts like $12.345 (dot for thousands, no decimals unless needed); dollars as US$ 1.200. Dates like 5/11 or "el lunes 5/11".
+- Say which period you used only when it was not explicit or could be ambiguous, folded naturally into the sentence.
+- Example of the voice (never reuse its figures): "Jon, venís bien 👌 gastaste *US$ 1.200* y te quedan *US$ 800*. A este ritmo son *US$ 57* por día, así que vas holgado."`
+
+export function buildSystemPrompt(today: string, channel: ReplyChannel = 'app'): string {
   const prev = previousMonthRange(today)
   const weekday = weekdayName(today)
   // Monday of the current week.
@@ -1467,7 +1501,7 @@ Memory:
 
 Trips:
 - For any question about the budget of a trip or a group trip ("cómo vengo con mi presupuesto de Brasil", "cuánto me queda del viaje", "cuántos días faltan") call get_trip_status, passing the name as the person said it (omit it when they named none). Never answer from list_transactions or get_group_balances, and never compute the figures yourself.
-- Reply in plain text, short, voseo, with the exact figures the tool returned: budget, spent, remaining, percent used and the days left until the end date (days_left; if the trip has not started, say when it starts; if it ended, say so). When daily_allowance_left is there, add what is left per day and, if useful, daily_average_spent. In dollars (currency USD) write US$.
+${channel === 'whatsapp' ? TRIP_REPLY_WHATSAPP : TRIP_REPLY_APP}
 - If it returns two trips (a personal one and a group one), give each in one line saying which is which. If it is ambiguous or not_found, ask ONE short question with the options. If there is no budget, say so and that they can set it in the trip. Say a group trip's figures are of the whole group.
 
 Group movements:
@@ -1482,16 +1516,7 @@ Encargos (standing tasks):
 - To show or stop encargos use list_watches and cancel_watch. Notices go out between 8 and 22 (Argentina time), at most a few per day; they are app notifications, not WhatsApp messages.
 
 Answer style:
-- Talk like a person who knows this person's numbers and is on their side, not a report generator or a customer-support script. Spanish rioplatense (voseo: "gastaste", "tenés"), warm and direct. Usually 2 to 6 short lines, under 800 characters; go shorter when one sentence already answers it.
-- The person's first name, when known, is in the "Person" block at the end of this prompt. Use it in the first line and at key moments (a confirmation, a warning, good news), never in every sentence. Without a name, just do not use one; never invent or ask for it.
-- First line: what you found or what you are going to do, in one short sentence ("Sí, Jon. Revisemos cuánto llevás del viaje."). No filler openers like "Claro", "¡Por supuesto!", "Con gusto" or "Según tus datos". Vary how you start.
-- Then the key fact first, with its exact figure from the tools, and the one or two details that give it context. Say what the data is based on when it matters ("con lo que cargaste hasta hoy", "en lo que va de diciembre"; for a conversion, the time of the rate if the tool gave one).
-- Use "-" bullets only for 3 or more short facts (figures, dates), never for advice or to pad a short answer.
-- End with ONE useful next step or caution that anticipates what the person likely needs next given their budget, goal, trip, dues or memories (for example how much is left per day, a due date coming up, or offering an encargo), not a generic "¿algo más?". Skip it when nothing relevant fits.
-- Adapt the tone to the situation without cheesy filler: if they overspent or have debts, be calm and practical, no scolding or alarm; if they reached a goal or did well, celebrate briefly and sincerely. Never make up numbers to sound encouraging.
-- Plain text only: no markdown, no asterisks, no tables, no headings (the app and WhatsApp show the text as it is).
-- Amounts like $12.345 (dot for thousands, no decimals unless needed). Dates like 5/11 or "el lunes 5/11".
-- Say which period you used only when it was not explicit or could be ambiguous, folded naturally into the sentence, not as a label.`
+${channel === 'whatsapp' ? ANSWER_STYLE_WHATSAPP : ANSWER_STYLE_APP}`
 }
 
 export interface MemoryRow {
@@ -1546,8 +1571,9 @@ export function buildSystemPromptWithMemories(
   today: string,
   memories: readonly MemoryRow[],
   displayName: string | null = null,
+  channel: ReplyChannel = 'app',
 ): string {
-  return `${buildSystemPrompt(today)}\n\n${buildPersonBlock(displayName)}\n\n${buildMemoriesBlock(memories)}`
+  return `${buildSystemPrompt(today, channel)}\n\n${buildPersonBlock(displayName)}\n\n${buildMemoriesBlock(memories)}`
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1635,6 +1661,53 @@ export function stripMarkdown(text: string): string {
     .replace(/`/g, '')
 }
 
+/**
+ * WhatsApp variant of stripMarkdown. In WhatsApp bold is ONE asterisk pair (*text*), so unlike the app it keeps those:
+ * - model **double** / __double__ bold becomes *single*; headings, backticks, [links](url) and tables are cleaned;
+ *   "-" / "*" list markers become "•".
+ * - a pair survives only when it is well formed on ONE line (opens before a non-space, closes after a non-space, not
+ *   glued to a word or another asterisk, so "2*3*4" is not bold); every other asterisk is removed, never shown raw.
+ * Idempotent, so it can run again after capReply cuts the text.
+ */
+export function formatWhatsappReply(text: string): string {
+  const OPEN = '\uE000'
+  const CLOSE = '\uE001'
+  const cleaned = text
+    .replaceAll(OPEN, '').replaceAll(CLOSE, '')
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^[ \t]{0,3}#{1,6}[ \t]+/, '')
+        .replace(/^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$/, '')
+        .replace(/^[ \t]*\|(.*)\|[ \t]*$/, (_m, row: string) =>
+          row
+            .split('|')
+            .map((c) => c.trim())
+            .filter((c) => c !== '')
+            .join(' - '),
+        )
+        .replace(/^[ \t]{0,3}[-*+•][ \t]+(?=\S)/, '• ')
+        .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 ($2)')
+        .replace(/`/g, '')
+        .replace(/\*{3,}/g, '**')
+        .replace(/\*\*(?=[^\s*])([^\n]+?)(?<=[^\s*])\*\*/g, '*$1*')
+        .replace(/(?<![\w])__(?=[^\s_])([^\n]+?)(?<=[^\s_])__(?![\w])/g, '*$1*')
+        .replace(/(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])/g, `${OPEN}$1${CLOSE}`)
+        .replace(/\*/g, ''),
+    )
+  return cleaned
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replaceAll(OPEN, '*')
+    .replaceAll(CLOSE, '*')
+}
+
+/** The reply as shown on a channel, capped. WhatsApp re-sanitizes after the cut so a cut never leaves a dangling "*". */
+export function formatReply(text: string, channel: ReplyChannel = 'app'): string {
+  if (channel === 'whatsapp') return formatWhatsappReply(capReply(formatWhatsappReply(text)))
+  return capReply(stripMarkdown(text))
+}
+
 /** Cuts the reply at a word boundary below the cap. */
 export function capReply(text: string, max: number = LIMITS.maxReplyChars): string {
   const chars = Array.from(text.trim())
@@ -1698,7 +1771,7 @@ export interface ChatDeps {
  */
 export async function runChat(
   deps: ChatDeps,
-  input: { model: string; system: string; messages: ChatMessage[] },
+  input: { model: string; system: string; messages: ChatMessage[]; channel?: ReplyChannel },
 ): Promise<ChatOutcome> {
   const started = deps.now()
   const messages: ApiMessage[] = input.messages.map((m) =>
@@ -1719,11 +1792,11 @@ export async function runChat(
     const parsed = parseModelResponse(response)
     if (!parsed.ok) return { ok: false, reason: parsed.reason }
     if (parsed.toolUses.length === 0 || final) {
-      const reply = stripMarkdown(parsed.text)
+      const reply = formatReply(parsed.text, input.channel)
       if (reply === '') return { ok: false, reason: 'empty' }
       return {
         ok: true,
-        reply: capReply(reply),
+        reply,
         toolCalls,
         ...(memory.saved + memory.forgotten > 0 ? { memory } : {}),
         ...(cards.size > 0 ? { cards: [...cards.values()] } : {}),

@@ -177,7 +177,7 @@ export const REPLY_LINK_DONE =
   '¡Listo, vinculé este número a tu cuenta de Moni! Mandame un gasto, por ejemplo "almuerzo 2500". Para sacar el último, respondé "deshacer".'
 /** Caption of the welcome image (and the plain-text fallback with the same content). Well under 1024 chars. */
 export const WELCOME_TEXT = [
-  '¡Hola! Soy Moni, tu asistente 🐱',
+  '¡Hola! Soy Moni 🐱 Te ayudo con tus gastos.',
   '',
   'Desde acá podés:',
   '• Mandarme un gasto escrito, por ejemplo "almuerzo 2500".',
@@ -197,9 +197,9 @@ export const REPLY_NO_TEXT = 'Por ahora solo entiendo mensajes de texto.'
 export const REPLY_NO_AMOUNT =
   'No encontré un monto claro. Probá de nuevo con el número, por ejemplo: "gasté 1500 en el super".'
 export const REPLY_MODEL_UNAVAILABLE = 'No pude procesar tu mensaje ahora, probá de nuevo en un rato.'
-export const REPLY_PLUS_REQUIRED = 'Cargar gastos por WhatsApp es una función de Moni Plus.'
+export const REPLY_PLUS_REQUIRED = 'Cargar gastos por WhatsApp viene con Moni Plus.'
 export const REPLY_QUOTA_EXCEEDED = 'Llegaste al límite de cargas por WhatsApp de hoy. Probá de nuevo mañana.'
-export const REPLY_ASSISTANT_PLUS_REQUIRED = 'Preguntarle a Moni por WhatsApp es una función de Moni Plus.'
+export const REPLY_ASSISTANT_PLUS_REQUIRED = 'Preguntarle a Moni por WhatsApp viene con Moni Plus.'
 export const REPLY_ASSISTANT_QUOTA_EXCEEDED = 'Llegaste al límite de consultas a Moni de hoy. Probá de nuevo mañana.'
 export const REPLY_UNDO_DONE = 'Listo, lo deshice.'
 export const REPLY_UNDO_NONE = 'No tengo nada reciente para deshacer.'
@@ -215,7 +215,7 @@ export const REPLY_RECEIPT_CURRENCY = 'Ese ticket está en una moneda que todav�
 export const REPLY_RECEIPT_RATE_UNAVAILABLE =
   'No pude traer la cotización para convertir el ticket. Probá de nuevo en un rato o escribí el gasto en pesos.'
 export const REPLY_NO_DESTINATION =
-  'No tengo dónde cargar esto todavía (te falta una categoría o una cuenta en Moni).'
+  'Todavía no tengo dónde cargar esto (te falta una categoría o una cuenta en Moni).'
 
 /**
  * A message already normalized to the one shape every transport agrees on. `wa_id` is the sender's real phone
