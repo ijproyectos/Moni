@@ -24,7 +24,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const src = readFileSync(join(root, 'src/assets/brand/icono_app_redondeado.svg'), 'utf8')
 
 // Hat placement in the 200x200 icon space: brim sits on the top of the head between the ears, gold pompom on the cone's tip.
-const HAT = { x: 54, y: 9, width: 90 } // height = width * 96/120
+const HAT = { x: 66, y: 24, width: 66 } // height = width * 96/120
 const k = HAT.width / 120
 const hat = `<g transform="translate(${HAT.x} ${HAT.y}) scale(${k})">
 <path d="M14 76 C28 54 48 28 82 8 C86 30 94 56 106 76 Z" fill="#6C4BD6" stroke="#1D4A3A" stroke-width="5" stroke-linejoin="round"/>
