@@ -1,3 +1,4 @@
+import { countOf } from '@/shared/lib/plural'
 import { ChevronRight, Copy, Gift, Link2, Trash2, Upload, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { useParams } from 'react-router'
@@ -86,7 +87,7 @@ export function PeoplePage() {
     <Page>
       <PageHeader title="Personas" fallbackTo={`/grupos/${groupId}`} />
       <p className="-mt-2 text-[16px] text-text-muted">
-        {name} · {ledger.people.length} {ledger.people.length === 1 ? 'persona' : 'personas'}
+        {name} · {countOf(ledger.people.length, 'persona', 'personas')}
       </p>
       <ul className="divide-y divide-line rounded-[24px] border border-line bg-card">
         {ledger.people.map((p) => {

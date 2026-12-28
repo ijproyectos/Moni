@@ -24,7 +24,7 @@ function PushRow() {
     }
   }
 
-  let subtitle = 'Activalos para recibir recordatorios, novedades y avisos del equipo'
+  let subtitle = 'Activalas para recibir recordatorios, novedades y avisos del equipo'
   if (needsInstall) {
     subtitle =
       'En iPhone, primero tocá Compartir y elegí “Agregar a pantalla de inicio”. Después abrí Moni desde ahí.'
@@ -32,9 +32,9 @@ function PushRow() {
     subtitle = 'Este navegador no permite recibir avisos.'
   } else if (state === 'denied') {
     subtitle =
-      'Los bloqueaste en este dispositivo. Activalos desde los ajustes del sitio (candado junto a la dirección) o desde Notificaciones del teléfono.'
+      'Las bloqueaste en este dispositivo. Activalas desde los ajustes del sitio (candado junto a la dirección) o desde Notificaciones del teléfono.'
   } else if (state === 'on') {
-    subtitle = 'Siempre activos en este dispositivo'
+    subtitle = 'Siempre activas en este dispositivo'
   } else if (state === 'working') {
     subtitle = 'Un segundo…'
   }

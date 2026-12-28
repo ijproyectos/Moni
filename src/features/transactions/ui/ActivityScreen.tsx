@@ -233,8 +233,18 @@ function ComparisonCard({
       )}
       {!emptyCategory && (
         <p className="text-[12px] text-text-muted">
-          {comparison.includesGroupShare ? 'Incluye tu parte del gasto grupal. ' : ''}
+          {comparison.includesGroupShare
+            ? comparison.groupShareCents
+              ? `Incluye ${formatMoney(comparison.groupShareCents, 'ARS')} de tu parte en gastos grupales, que no figuran en la lista. `
+              : 'Incluye tu parte del gasto grupal. '
+            : ''}
           {inProgress ? 'Comparado al mismo día del mes' : 'Comparado con el mes completo anterior'}
+        </p>
+      )}
+      {!emptyCategory && comparison.kind === 'expense' && (comparison.savedCents ?? 0) > 0 && (
+        <p className="flex items-center justify-between gap-2 border-t border-line pt-2 text-[13px] font-semibold">
+          <span>{inProgress ? 'Ahorrado este mes' : 'Ahorrado en el mes'}</span>
+          <AmountDisplay cents={comparison.savedCents ?? 0} />
         </p>
       )}
     </section>

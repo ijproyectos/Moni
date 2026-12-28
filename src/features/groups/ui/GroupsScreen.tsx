@@ -1,3 +1,4 @@
+import { countOf } from '@/shared/lib/plural'
 import { Bell, ChevronRight, KeyRound, Trash2, UsersRound, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -21,6 +22,8 @@ import { GROUP_KIND_ICONS } from './groupKindIcons'
 /** A group as listed: real data plus the overlay (name, guests, simulated balance). */
 export interface ListedGroup extends MyGroup {
   peopleCount: number
+  /** Whether the group has any expense or payment; undefined while it is being checked. */
+  hasActivity?: boolean
   /** Signed link to the group's photo, when it has one. */
   photoUrl?: string | null
 }
@@ -47,14 +50,14 @@ function netLabel(group: ListedGroup): { text: string; tone: 'owed' | 'owes' | '
   if (group.myNetCents > 0)
     return { text: group.kind === 'pareja' ? 'te debe' : 'te deben', tone: 'owed' }
   if (group.myNetCents < 0) return { text: 'debés', tone: 'owes' }
-  return { text: group.peopleCount <= 1 ? 'Sin gastos' : 'Al día', tone: 'even' }
+  return { text: group.hasActivity === false ? 'Sin gastos' : 'Al día', tone: 'even' }
 }
 
 function subtitle(group: ListedGroup): string {
   const kind = GROUP_KIND_LABELS[group.kind]
   if (group.peopleCount <= 1) return `${kind} · Solo vos por ahora`
   if (group.kind === 'pareja' && group.peopleCount === 2) return `${kind} · Vos y tu pareja`
-  return `${kind} · ${group.peopleCount} personas`
+  return `${kind} · ${countOf(group.peopleCount, 'persona', 'personas')}`
 }
 
 /** Icon of a group row: round, mint for the first (couple) kind, soft mint otherwise; a photo takes its place. */
@@ -115,7 +118,7 @@ function GroupRowLink({ group }: { group: ListedGroup }) {
           />
         </span>
       ) : (
-        <span className={cn('text-[14px] font-medium', net.tone === 'even' && group.peopleCount > 1 ? 'text-income' : 'text-text-muted')}>
+        <span className={cn('text-[14px] font-medium', net.tone === 'even' && group.hasActivity !== false ? 'text-income' : 'text-text-muted')}>
           {net.text}
         </span>
       )}

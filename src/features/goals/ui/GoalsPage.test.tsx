@@ -18,6 +18,14 @@ const state = vi.hoisted(() => ({
   errorValue: null as unknown,
 }))
 vi.mock('@/features/plus/api/usePlus', () => ({ usePlus: () => ({ isPlus: true, isFree: false, isLoading: false, expiresAt: null }) }))
+vi.mock('../api/useAchievements', () => ({
+  useAchievements: () => ({
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+    achievements: [{ id: 'a', status: 'unlocked' }, { id: 'b', status: 'locked' }, { id: 'c', status: 'locked' }],
+  }),
+}))
 vi.mock('../api/useSavings', async () => {
   const domain = await import('../domain/savings')
   return {
@@ -187,6 +195,8 @@ describe('GoalsPage (real goals)', () => {
     setup(overview)
     expect(screen.queryByRole('link', { name: /Cuotas/ })).toBeNull()
     expect(screen.getByRole('link', { name: /Mis logros/ })).toHaveAttribute('href', '/logros')
+    // Same count as the profile row and the achievements page (derived achievements), not the old badges.
+    expect(screen.getByRole('link', { name: /Mis logros/ })).toHaveTextContent('1 de 3')
     expect(screen.queryByRole('link', { name: /Aguinaldo/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Compartidas/ })).toBeNull()
   })

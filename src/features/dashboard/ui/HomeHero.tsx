@@ -8,7 +8,7 @@ import { monthNameOf } from '@/shared/lib/dates'
 import { monthStart, todayIso } from '@/shared/lib/month'
 import { formatMoney, type Cents } from '@/shared/lib/money'
 import { AmountDisplay, MASK } from '@/shared/ui/AmountDisplay'
-import { HolidayGarland } from '@/shared/ui/HolidayGarland'
+import { NewYearFireworks } from '@/shared/ui/NewYearFireworks'
 import { useDisplayCurrency } from '@/shared/ui/displayCurrencyContext'
 import { useHiddenAmounts } from '@/shared/ui/hiddenAmountsContext'
 import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
@@ -67,7 +67,7 @@ export function HomeHero({
       </div>
       {calcOpen && <BalanceCalcSheet balance={balance} onClose={() => setCalcOpen(false)} />}
       {/* Holiday season only: on the card's top edge, shifted left of the corner (the eye button is 60 px wide) so it never covers it. */}
-      {festive && <HolidayGarland tone="onDark" className="right-[68px] top-0.5 z-10" />}
+      {festive && <NewYearFireworks tone="onDark" className="right-[68px] top-0.5 z-10" />}
     </section>
   )
 }

@@ -208,27 +208,27 @@ describe('balanceBreakdown / breakdownShares', () => {
   })
 })
 
-describe('HomeHero: holiday garland', () => {
+describe('HomeHero: holiday fireworks', () => {
   afterEach(() => vi.useRealTimers())
   const balance: HomeBalance = { totalCents: 635_000_00, methodCount: 2, top: { name: 'Galicia', percent: 97 } }
 
-  it('hangs a decorative garland on the card in season (hidden from assistive tech, never takes a tap)', () => {
+  it('hangs a decorative fireworks on the card in season (hidden from assistive tech, never takes a tap)', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-12-08T15:00:00Z'))
+    vi.setSystemTime(new Date('2026-12-28T15:00:00Z'))
     const region = setup(balance)
-    const garland = within(region).getByTestId('holiday-garland')
-    expect(garland).toHaveAttribute('aria-hidden', 'true')
-    expect(garland).toHaveClass('pointer-events-none', 'absolute')
-    expect(garland).not.toHaveClass('right-0')
+    const fireworks = within(region).getByTestId('new-year-fireworks')
+    expect(fireworks).toHaveAttribute('aria-hidden', 'true')
+    expect(fireworks).toHaveClass('pointer-events-none', 'absolute')
+    expect(fireworks).not.toHaveClass('right-0')
     // The amount, the eye and the link stay as they are.
     expect(screen.getByRole('button', { name: /(Ocultar|Mostrar) montos/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver mis cuentas y saldos' })).toContainElement(screen.getByTestId('hero-figure'))
   })
 
-  it('has no garland out of season', () => {
+  it('has no fireworks out of season', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2027-01-07T15:00:00Z'))
     setup(balance)
-    expect(screen.queryByTestId('holiday-garland')).toBeNull()
+    expect(screen.queryByTestId('new-year-fireworks')).toBeNull()
   })
 })

@@ -231,9 +231,9 @@ describe('savings movements in activity', () => {
   const back = makeTransaction({ id: 'si', kind: 'savings_in', categoryId: null, amountCents: 2000, occurredOn: '2026-10-10' })
   const filters: ActivityFilters = { search: '', kind: 'all', categoryId: null, tripId: null, day: null }
 
-  it('shows the day net with savings_out as minus and savings_in neutral for statistics', () => {
+  it('leaves both savings kinds out of the day net', () => {
     const days = buildActivity({ transactions: [saved, back], transfers: [], filters, categoriesById: categories, accountNamesById: new Map() })
-    expect(days[0]?.netCents).toBe(-5000)
+    expect(days[0]?.netCents).toBe(0)
   })
 
   it('groups them in an Ahorro bucket whose direction follows the balance (out minus in)', () => {

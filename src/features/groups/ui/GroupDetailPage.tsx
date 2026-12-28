@@ -1,3 +1,4 @@
+import { countOf } from '@/shared/lib/plural'
 import {
   Check,
   ChevronLeft,
@@ -387,7 +388,7 @@ export function GroupDetailPage() {
           className="flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full text-[14px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint-ink"
         >
           <AvatarStack people={ledger.people} />
-          {ledger.people.length} {ledger.people.length === 1 ? 'persona' : 'personas'}
+          {countOf(ledger.people.length, 'persona', 'personas')}
           <ChevronRight aria-hidden="true" className="size-4" />
         </Link>
       </div>

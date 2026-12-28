@@ -60,6 +60,41 @@ export function isVirtualCategoryId(categoryId: string): boolean {
   return categoryId.startsWith('template:') || categoryId === SAVINGS_OUT_CATEGORY_ID
 }
 
+/**
+ * The RPCs count money moved to savings as an expense (and as the virtual "Ahorro" category). Saving is not spending:
+ * every consumer gets the figures WITHOUT it, and the amount apart in `savingsOutCents`. Account balances do not
+ * depend on this (they come from `account_balances`).
+ */
+export function withoutSavings(
+  expenseCents: number,
+  savingsOutCents: number,
+  slices: CategorySlice[],
+): { expenseCents: number; slices: CategorySlice[] } {
+  const spending = Math.max(0, expenseCents - savingsOutCents)
+  const kept = slices.filter((s) => s.categoryId !== SAVINGS_OUT_CATEGORY_ID)
+  return {
+    expenseCents: spending,
+    slices: kept.map((s) => ({
+      ...s,
+      percent: spending > 0 ? Math.round((s.amountCents * 1000) / spending) / 10 : 0,
+    })),
+  }
+}
+
+/**
+ * The RPCs also put money moved to savings into each day's expense. Takes it out day by day (`savingsByDay`: day -> cents,
+ * what the person saved that day) so the daily totals follow the same rule as the headline figures. Never below zero.
+ */
+export function dailyWithoutSavings(
+  daily: readonly DailyTotal[],
+  savingsByDay: ReadonlyMap<string, number>,
+): DailyTotal[] {
+  if (savingsByDay.size === 0) return [...daily]
+  return daily
+    .map((d) => ({ ...d, expenseCents: Math.max(0, d.expenseCents - (savingsByDay.get(d.day) ?? 0)) }))
+    .filter((d) => d.expenseCents > 0 || d.incomeCents > 0)
+}
+
 export interface DailyTotal {
   day: string
   expenseCents: Cents
@@ -83,9 +118,9 @@ export interface RecentMovement {
 
 export interface MonthSummary {
   incomeCents: Cents
-  /** Includes `savingsOutCents`. */
+  /** Spending WITHOUT `savingsOutCents` (saving is not spending). */
   expenseCents: Cents
-  /** Money moved to savings (part of expenseCents). Missing = 0. */
+  /** Money moved to savings (NOT part of expenseCents). Missing = 0. */
   savingsOutCents?: Cents
   /** Money withdrawn from savings back to an account (never income). Missing = 0. */
   savingsInCents?: Cents
@@ -100,21 +135,23 @@ export interface MonthSummary {
 
 export function parseMonthSummary(payload: unknown): MonthSummary {
   const raw = rawSummarySchema.parse(payload)
+  const byCategory = raw.by_category.map((c) => ({
+    categoryId: c.category_id,
+    name: c.name,
+    color: c.color,
+    icon: c.icon,
+    amountCents: c.amount,
+    percent: c.percent ?? 0,
+  }))
+  const spending = withoutSavings(raw.expense, raw.savings_out, byCategory)
   return {
     incomeCents: raw.income,
-    expenseCents: raw.expense,
+    expenseCents: spending.expenseCents,
     savingsOutCents: raw.savings_out,
     savingsInCents: raw.savings_in,
-    balanceCents: raw.balance,
+    balanceCents: raw.income - spending.expenseCents,
     availableBalanceCents: raw.available_balance,
-    byCategory: raw.by_category.map((c) => ({
-      categoryId: c.category_id,
-      name: c.name,
-      color: c.color,
-      icon: c.icon,
-      amountCents: c.amount,
-      percent: c.percent ?? 0,
-    })),
+    byCategory: spending.slices,
     daily: raw.daily.map((d) => ({ day: d.day, expenseCents: d.expense, incomeCents: d.income })),
     recent: raw.recent.map((r) => ({
       id: r.id,

@@ -161,18 +161,26 @@ export function countsInStatistics(tx: Pick<Transaction, 'kind' | 'status'>): bo
 }
 
 /**
- * How a movement counts in the totals that mirror the server summaries: posted expenses AND money moved to savings
- * (`savings_out`, the "Ahorro" bucket) are expense; posted income is income; everything else (transfers, adjustments,
- * `savings_in` withdrawals, group kinds, scheduled/voided) is neither. A savings withdrawal is never income.
+ * How a movement counts in the totals that mirror the server summaries: posted expenses are expense and posted income is
+ * income. Everything else is neither: transfers, adjustments, group kinds, scheduled/voided and money moved to savings
+ * (`savings_out`/`savings_in`): saving is not spending and a savings withdrawal is never income. Savings are shown apart
+ * ("Ahorrado") by `savedCents`.
  */
 export function statisticsKind(tx: Pick<Transaction, 'kind' | 'status'>): EntryKind | null {
   if (tx.status !== 'posted') return null
-  if (tx.kind === 'expense' || tx.kind === 'savings_out') return 'expense'
+  if (tx.kind === 'expense') return 'expense'
   if (tx.kind === 'income') return 'income'
   return null
 }
 
-/** Income positive, expense (savings included) negative; 0 for anything that is neither. */
+/** Money moved to savings by the given movements (posted `savings_out`), for the "Ahorrado" figure. */
+export function savedCents(transactions: readonly Pick<Transaction, 'kind' | 'status' | 'amountCents'>[]): Cents {
+  let total = 0
+  for (const tx of transactions) if (tx.status === 'posted' && tx.kind === 'savings_out') total += tx.amountCents
+  return total
+}
+
+/** Income positive, expense negative (savings excluded); 0 for anything that is neither. */
 export function signedAmount(tx: Transaction): Cents {
   const kind = statisticsKind(tx)
   if (kind === null) return 0

@@ -23,7 +23,7 @@ describe('thinkingPhrase', () => {
 describe('holidayGreeting', () => {
   it('is null out of season and one message per day of the season in it', () => {
     expect(holidayGreeting(false)).toBeNull()
-    expect(holidayGreeting(true, new Date('2026-12-01T15:00:00Z'))).toBe(HOLIDAY_MESSAGES[0])
-    expect(holidayGreeting(true, new Date('2026-12-02T15:00:00Z'))).toBe(HOLIDAY_MESSAGES[1])
+    expect(holidayGreeting(true, new Date('2026-12-26T15:00:00Z'))).toBe(HOLIDAY_MESSAGES[0])
+    expect(holidayGreeting(true, new Date('2026-12-27T15:00:00Z'))).toBe(HOLIDAY_MESSAGES[1])
   })
 })

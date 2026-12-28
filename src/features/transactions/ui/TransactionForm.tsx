@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Calendar, Check, CreditCard, Pencil, Plus } from 'lucide-react'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useForm, type Resolver } from 'react-hook-form'
 import { isCreditCard, type Account } from '@/features/accounts/domain/account'
 import { pickDefaultAccountId } from '@/features/accounts/domain/defaultAccount'
@@ -113,6 +113,9 @@ export function TransactionForm({
 }: TransactionFormProps) {
   const online = useOnlineStatus()
   const [nativeKeyboard, setNativeKeyboard] = useState(false)
+  // While a finger/mouse is down on the footer (Guardar), the field that loses focus must not rearrange the form: the
+  // keypad would come back and push the button away from under the finger, and the tap would land on nothing.
+  const pressingFooter = useRef(false)
   const initialUsd = initial ? hasUsdOriginal(initial) : false
   const [currency, setCurrency] = useState<Currency>(initialUsd ? 'USD' : 'ARS')
   // Editing a movement in dollars keeps the rate it was saved with; a new one (or one switched to USD) uses today's.
@@ -272,8 +275,12 @@ export function TransactionForm({
       noValidate
       className="flex flex-1 flex-col gap-3"
       // The phone's own keyboard is up while a field other than the amount (which uses the on-screen keypad) has focus.
-      onFocusCapture={(event) => setNativeKeyboard(isNativeKeyboardField(event.target))}
+      onFocusCapture={(event) => {
+        if (pressingFooter.current) return
+        setNativeKeyboard(isNativeKeyboardField(event.target))
+      }}
       onBlurCapture={(event) => {
+        if (pressingFooter.current) return
         if (!isNativeKeyboardField(event.relatedTarget)) setNativeKeyboard(false)
       }}
     >
@@ -436,6 +443,19 @@ export function TransactionForm({
 
       {/* mt-auto pins the footer below the keypad; with the phone's keyboard open there's no keypad to pin against, so it would otherwise leave an empty gap above the button. */}
       <div
+        onPointerDownCapture={() => {
+          pressingFooter.current = true
+          const release = () => {
+            window.removeEventListener('pointerup', release)
+            window.removeEventListener('pointercancel', release)
+            // After the click has been delivered (it comes right after pointerup).
+            window.setTimeout(() => {
+              pressingFooter.current = false
+            }, 100)
+          }
+          window.addEventListener('pointerup', release)
+          window.addEventListener('pointercancel', release)
+        }}
         className={cn(
           'sticky bottom-0 z-10 flex flex-col gap-2 bg-canvas pb-1 pt-2',
           !nativeKeyboard && 'mt-auto',
@@ -454,6 +474,9 @@ export function TransactionForm({
         <button
           type="submit"
           disabled={isSubmitting || !online}
+          // Pressing Guardar must not take the focus away from the field being typed in: that closes the keyboard and
+          // moves the button before the tap is registered.
+          onMouseDown={(event) => event.preventDefault()}
           className={cn(MINT_PILL, 'h-[54px] text-[16px] font-bold')}
         >
           {!isSubmitting && <Check aria-hidden="true" className="size-5" strokeWidth={2.6} />}

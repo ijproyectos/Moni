@@ -117,6 +117,26 @@ export async function listMyGroups(): Promise<MyGroup[]> {
   }))
 }
 
+/**
+ * Ids of the groups that have at least one expense or payment recorded. The list RPC only gives a net balance, so a net of
+ * zero cannot tell "settled" from "nothing recorded"; this can (one tiny `limit 1` query per table and group).
+ */
+export async function listGroupsWithActivity(groupIds: readonly string[]): Promise<string[]> {
+  const supabase = getSupabase()
+  const flags = await Promise.all(
+    groupIds.map(async (id) => {
+      const [expenses, settlements] = await Promise.all([
+        supabase.from('shared_expenses').select('id').eq('group_id', id).limit(1),
+        supabase.from('settlements').select('id').eq('group_id', id).limit(1),
+      ])
+      if (expenses.error) throw expenses.error
+      if (settlements.error) throw settlements.error
+      return expenses.data.length > 0 || settlements.data.length > 0 ? id : null
+    }),
+  )
+  return flags.filter((id): id is string => id !== null)
+}
+
 export async function listHiddenAndArchivedGroups(): Promise<HiddenGroup[]> {
   const { data, error } = await getSupabase().rpc('get_my_hidden_and_archived_groups')
   if (error) throw error

@@ -1,8 +1,8 @@
 import moniCat from '@/assets/mascot/moni-gato-fortuna-animado.svg'
 import { useAuth } from '@/features/auth/api/authContext'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
-import { HolidayHat } from '@/shared/ui/HolidayHat'
-import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { PartyHat } from '@/shared/ui/PartyHat'
+import { HAT_PLACEMENT } from '@/shared/ui/partyHatPlacement'
 import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { SHEET_SUGGESTIONS } from '../domain/chat'
 import { AssistantConversation } from './AssistantConversation'
@@ -34,10 +34,10 @@ export function AssistantSheet({
       subtitle="Preguntame o contame un gasto"
       icon={
         festive ? (
-          // Holiday season: the little cat wears a Santa hat.
+          // Holiday season: the little cat wears a party hat.
           <span className="relative flex shrink-0">
             {cat}
-            <HolidayHat className={HAT_PLACEMENT.fortuneCat} />
+            <PartyHat className={HAT_PLACEMENT.fortuneCat} />
           </span>
         ) : (
           cat

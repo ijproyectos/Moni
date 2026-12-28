@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { MoniCatLive } from './MoniCatLive'
 import { cn } from '@/shared/ui/cn'
 import { CAT_VISIBLE, clampToArea, nextInterval, nextSeasonalPhrase } from '../domain/moniPhrases'
-import { HolidayHat } from '@/shared/ui/HolidayHat'
-import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { PartyHat } from '@/shared/ui/PartyHat'
+import { HAT_PLACEMENT } from '@/shared/ui/partyHatPlacement'
 import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { usePlus } from '@/features/plus/api/usePlus'
 import { PlusPromoDialog } from '@/features/plus/ui/PlusPromoDialog'
@@ -349,7 +349,7 @@ export function MoniAgent({ name = null }: { name?: string | null }) {
                 )}
               >
                 <MoniCatLive className="pointer-events-none size-full object-contain drop-shadow-[0_8px_10px_rgba(17,34,24,0.22)]" />
-                {festive && <HolidayHat className={HAT_PLACEMENT.fortuneCat} />}
+                {festive && <PartyHat className={HAT_PLACEMENT.fortuneCat} />}
               </span>
             </button>
           </div>

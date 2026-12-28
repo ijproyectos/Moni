@@ -64,6 +64,7 @@ export function MonthReportPage() {
   })
   const ranked = rankCategories(mergeCategories(shownData.map((d) => d.byCategory)))
   const expenseTotal = shownData.reduce((s, d) => s + d.expenseCents, 0)
+  const savedTotal = shownData.reduce((s, d) => s + (d.savingsOutCents ?? 0), 0)
   const topCategory = ranked.top[0] ?? null
   const previousMonthExpense =
     range === 'month' ? (byMonth.get(shiftMonth(selected, -1))?.expenseCents ?? null) : null
@@ -152,6 +153,18 @@ export function MonthReportPage() {
               </p>
             )}
           </section>
+
+          {savedTotal > 0 && (
+            <section
+              aria-label="Ahorrado"
+              className="flex items-center justify-between gap-2 rounded-[26px] bg-card px-4 py-3.5"
+            >
+              <h2 className="text-[16px] font-bold">
+                {range === 'month' ? 'Ahorrado este mes' : 'Ahorrado en el período'}
+              </h2>
+              <AmountDisplay cents={savedTotal} className="text-[14px] font-semibold" />
+            </section>
+          )}
 
           <section
             aria-label="Gastos vs ingresos"

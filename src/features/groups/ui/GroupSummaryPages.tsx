@@ -1,3 +1,4 @@
+import { countOf } from '@/shared/lib/plural'
 import {
   Bell,
   Check,
@@ -83,7 +84,7 @@ export function GroupSummaryPage() {
           <div>
             <h2 className="text-[24px] font-extrabold leading-7">{name}</h2>
             <p className="text-[15px] text-text-muted">
-              {when} · {ledger.people.length} personas
+              {when} · {countOf(ledger.people.length, 'persona', 'personas')}
             </p>
           </div>
         </header>

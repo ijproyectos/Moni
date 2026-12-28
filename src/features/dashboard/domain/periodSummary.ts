@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { toCents, type Cents } from '@/shared/lib/money'
-import type { CategorySlice, DailyTotal } from './monthSummary'
+import { withoutSavings, type CategorySlice, type DailyTotal } from './monthSummary'
 
 // Shape returned by public.get_period_summary: the month summary totals/by_category/daily for a date range.
 const cents = z.number().transform((value) => toCents(value))
@@ -26,9 +26,9 @@ const rawPeriodSchema = z.object({
 
 export interface PeriodSummary {
   incomeCents: Cents
-  /** Includes `savingsOutCents`. */
+  /** Spending WITHOUT `savingsOutCents` (saving is not spending). */
   expenseCents: Cents
-  /** Money moved to savings (part of expenseCents). Missing = 0. */
+  /** Money moved to savings (NOT part of expenseCents). Missing = 0. */
   savingsOutCents?: Cents
   /** Money withdrawn from savings back to an account (never income). Missing = 0. */
   savingsInCents?: Cents
@@ -40,20 +40,22 @@ export interface PeriodSummary {
 
 export function parsePeriodSummary(payload: unknown): PeriodSummary {
   const raw = rawPeriodSchema.parse(payload)
+  const byCategory = raw.by_category.map((c) => ({
+    categoryId: c.category_id,
+    name: c.name,
+    color: c.color,
+    icon: c.icon,
+    amountCents: c.amount,
+    percent: c.percent ?? 0,
+  }))
+  const spending = withoutSavings(raw.expense, raw.savings_out, byCategory)
   return {
     incomeCents: raw.income,
-    expenseCents: raw.expense,
+    expenseCents: spending.expenseCents,
     savingsOutCents: raw.savings_out,
     savingsInCents: raw.savings_in,
-    balanceCents: raw.balance,
-    byCategory: raw.by_category.map((c) => ({
-      categoryId: c.category_id,
-      name: c.name,
-      color: c.color,
-      icon: c.icon,
-      amountCents: c.amount,
-      percent: c.percent ?? 0,
-    })),
+    balanceCents: raw.income - spending.expenseCents,
+    byCategory: spending.slices,
     daily: raw.daily.map((d) => ({ day: d.day, expenseCents: d.expense, incomeCents: d.income })),
   }
 }

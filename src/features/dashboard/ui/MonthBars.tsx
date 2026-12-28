@@ -48,7 +48,8 @@ export function MonthBars({ totals, latest }: { totals: readonly MonthTotals[]; 
             >
               <span
                 aria-hidden="true"
-                className={cn('w-3 rounded-full', t.month === latest ? 'bg-[#8FD6AE]' : 'bg-mint')}
+                // Same colour as the legend for every month; the month in progress is told apart by its (bold) label.
+                className="w-3 rounded-full bg-mint"
                 style={{ height: Math.max(3, Math.round(s.expense * BAR_AREA)) }}
               />
               <span
@@ -66,7 +67,9 @@ export function MonthBars({ totals, latest }: { totals: readonly MonthTotals[]; 
         style={columns}
       >
         {totals.map((t) => (
-          <span key={t.month}>{formatMonthName(t.month).slice(0, 3)}</span>
+          <span key={t.month} className={cn(t.month === latest && 'font-bold text-ink')}>
+            {formatMonthName(t.month).slice(0, 3)}
+          </span>
         ))}
       </div>
       <p className="min-h-4 text-center text-[12px] text-text-muted" aria-live="polite">

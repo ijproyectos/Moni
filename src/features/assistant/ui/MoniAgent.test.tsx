@@ -479,12 +479,12 @@ describe('Moni chat (opened from the cat)', () => {
 describe('Moni Agent: holiday season', () => {
   afterEach(() => vi.useRealTimers())
 
-  it('in season it wears a Santa hat (on the floating cat and in the chat header) and alternates festive phrases', async () => {
+  it('in season it wears a party hat (on the floating cat and in the chat header) and alternates festive phrases', async () => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-08T15:00:00Z'))
+    vi.setSystemTime(new Date('2026-12-28T15:00:00Z'))
     vi.spyOn(Math, 'random').mockReturnValue(0.5)
     renderAgent()
-    const hat = within(cat()).getByTestId('holiday-hat')
+    const hat = within(cat()).getByTestId('party-hat')
     expect(hat).toHaveAttribute('aria-hidden', 'true')
     expect(hat).toHaveClass('pointer-events-none')
     const said: string[] = []
@@ -501,14 +501,14 @@ describe('Moni Agent: holiday season', () => {
     fireEvent.pointerUp(cat(), { pointerId: 7, clientX: 10, clientY: 10 })
     fireEvent.click(cat())
     const dialog = screen.getByRole('dialog', { name: 'Moni' })
-    expect(within(dialog).getByTestId('holiday-hat')).toHaveAttribute('aria-hidden', 'true')
+    expect(within(dialog).getByTestId('party-hat')).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('out of season: no hat and only the usual phrases', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-11-30T15:00:00Z'))
     renderAgent()
-    expect(screen.queryByTestId('holiday-hat')).toBeNull()
+    expect(screen.queryByTestId('party-hat')).toBeNull()
     for (let i = 0; i < 4; i++) {
       act(() => void vi.advanceTimersByTime(i === 0 ? 8100 : 15_000))
       expect(MONI_PHRASES).toContain(screen.getByTestId('moni-bubble').textContent)

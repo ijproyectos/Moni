@@ -19,13 +19,13 @@ export function HomeHeader({ name = null }: HomeHeaderProps) {
   return (
     <header className="flex items-center justify-between gap-3 pb-2 pe-[max(env(safe-area-inset-right),18px)] ps-[max(env(safe-area-inset-left),18px)] pt-4">
       {festive ? (
-        // Holiday season: a festive line above the name; the bell stays on the end side.
+        // Holiday season: a New Year line above the name; the bell stays on the end side.
         <div className="flex min-w-0 flex-1 flex-col">
-          <p className="mb-1 flex w-fit max-w-full items-center gap-1.5 rounded-full bg-[#DCEBD3] px-2.5 py-0.5 text-[13px] font-extrabold leading-5 text-[#1B5E3A] dark:bg-[#1F3A2A] dark:text-[#BFE3C9]">
+          <p className="mb-1 flex w-fit max-w-full items-center gap-1.5 rounded-full bg-[#FFF1C2] px-2.5 py-0.5 text-[13px] font-extrabold leading-5 text-[#7A5200] dark:bg-[#3A2F10] dark:text-[#F6D77A]">
             <span aria-hidden="true" className="text-[15px] leading-none">
-              🎄
+              🎆
             </span>{' '}
-            ¡Felices fiestas!
+            ¡Feliz Año Nuevo!
           </p>
           <h1 className={TITLE}>{greeting}</h1>
         </div>

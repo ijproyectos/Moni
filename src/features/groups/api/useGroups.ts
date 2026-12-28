@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { accountKeys } from '@/features/accounts/api/queryKeys'
 import { useAuth } from '@/features/auth/api/authContext'
@@ -46,6 +47,7 @@ import {
   leaveGroup,
   listGroupInvites,
   listGroupMembers,
+  listGroupsWithActivity,
   listMyGroups,
   listSettlements,
   listSharedExpenses,
@@ -74,6 +76,18 @@ export function useMyGroups() {
     enabled: Boolean(user),
     queryFn: listMyGroups,
   })
+}
+
+/** Which of the given groups have any expense or payment (a zero balance alone cannot tell). Undefined while loading. */
+export function useGroupsWithActivity(groupIds: readonly string[]) {
+  const { user } = useAuth()
+  const key = [...groupIds].sort()
+  const query = useQuery({
+    queryKey: [...groupKeys.list(user?.id), 'activity', key] as const,
+    enabled: Boolean(user) && key.length > 0,
+    queryFn: () => listGroupsWithActivity(key),
+  })
+  return useMemo(() => (query.data ? new Set(query.data) : undefined), [query.data])
 }
 
 /** The groups I removed from my account or that were archived. */

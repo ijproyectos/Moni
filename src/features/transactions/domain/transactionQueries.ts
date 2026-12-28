@@ -30,9 +30,8 @@ export function filterTransactions(
   const search = filters.search ? normalize(filters.search) : ''
 
   return transactions.filter((tx) => {
-    // The expense view also lists money moved to savings (it is an expense, as in Home).
-    if (filters.kind && !(tx.kind === filters.kind || (filters.kind === 'expense' && tx.kind === 'savings_out')))
-      return false
+    // Money moved to savings is not an expense: it is listed under "Todos", never under the expense filter.
+    if (filters.kind && tx.kind !== filters.kind) return false
     if (filters.accountId && tx.accountId !== filters.accountId) return false
     if (
       filters.categoryIds?.length &&

@@ -26,6 +26,7 @@ import type { ActivityPeriod } from '../domain/activityPeriod'
 import { loadActivityView, saveActivityView, type ActivityView } from '../domain/activityView'
 import type { EntryKind, Transaction } from '../domain/transaction'
 import { compareMonths, compareMonthsFromDaily } from '../domain/monthComparison'
+import { savedCents } from '../domain/transaction'
 import { calendarDayTotals, withDailyExpense } from '../domain/transactionQueries'
 import { ActivityScreen } from './ActivityScreen'
 import { useMovementSheet } from './movementSheetContext'
@@ -153,20 +154,21 @@ export function ActivityPage() {
   }, [scopedTransactions, month, categoryId, tripId, groupId, summary.data])
   // Spending (or income, when that filter is on) of the month against the previous one up to the same day.
   const comparison = useMemo(() => {
+    const saved = savedCents(scopedTransactions.filter((tx) => tx.occurredOn.startsWith(comparisonMonth.slice(0, 7))))
+    const withSaved = <T extends object>(c: T): T & { savedCents: number } => ({ ...c, savedCents: saved })
     if (kind !== 'income' && categoryId === null && tripId === null && groupId === null && comparisonSummary.data && previousSummary.data) {
-      return compareMonthsFromDaily(
+      const fromSummary = compareMonthsFromDaily(
         comparisonSummary.data.daily,
         previousSummary.data.daily,
         comparisonMonth,
         todayIso(),
       )
+      // What the list itself adds up to; the rest of the summary figure is my share of group expenses (no row in the list).
+      const listed = compareMonths(scopedTransactions, 'expense', comparisonMonth, todayIso(), null)
+      return withSaved({ ...fromSummary, groupShareCents: Math.max(0, fromSummary.currentCents - listed.currentCents) })
     }
-    return compareMonths(
-      scopedTransactions,
-      kind === 'income' ? 'income' : 'expense',
-      comparisonMonth,
-      todayIso(),
-      categoryId,
+    return withSaved(
+      compareMonths(scopedTransactions, kind === 'income' ? 'income' : 'expense', comparisonMonth, todayIso(), categoryId),
     )
   }, [scopedTransactions, kind, comparisonMonth, categoryId, tripId, groupId, comparisonSummary.data, previousSummary.data])
 

@@ -128,17 +128,17 @@ function FactorRow({ factor, last }: { factor: HealthFactor; last: boolean }) {
   const hasData = factor.value !== null && factor.tone !== null
   return (
     <li className={cn('flex flex-col gap-[7px] py-[11px]', !last && 'border-b border-line')}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[14.5px] font-medium">
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 flex-1 break-words text-[14.5px] font-medium">
           {factor.label} <span className="text-[12px] font-normal text-text-muted">· {factor.goalLabel}</span>
           {factor.id === 'savings' && hasData && (
             <span className="block text-[12px] font-normal text-text-muted">{marginHint(factor.value as number)}</span>
           )}
         </span>
-        <span className="flex items-center gap-2">
-          <span className="text-[15px] font-semibold">{hasData ? factorValueText(factor) : '—'}</span>
+        <span className="flex max-w-[60%] shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
+          <span className="whitespace-nowrap text-[15px] font-semibold">{hasData ? factorValueText(factor) : '—'}</span>
           {hasData && factor.tone && (
-            <span className={cn('rounded-full px-2 py-0.5 text-[11.5px] font-semibold', CHIP[factor.tone])}>
+            <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-semibold', CHIP[factor.tone])}>
               {factor.toneLabel}
             </span>
           )}

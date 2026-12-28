@@ -454,10 +454,10 @@ function ExpenseRow({
         <KindCircle kindId={e.kindId} name={e.name} muted={muted} />
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-[15px] font-medium">{e.name}</span>
+            <span className="line-clamp-2 min-w-0 break-words text-[15px] font-medium">{e.name}</span>
             {isAnt && <AntBadge />}
           </span>
-          <span className="block truncate text-[12px] text-text-muted">
+          <span className="line-clamp-2 block break-words text-[12px] text-text-muted">
             {when} · {category ? `${category.name} · ` : ''}
             {e.accountName}
           </span>
@@ -514,10 +514,10 @@ function DebitRow({
         <KindCircle kindId={expense.kindId} name={expense.name} />
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-[15px] font-medium">{expense.name}</span>
+            <span className="line-clamp-2 min-w-0 break-words text-[15px] font-medium">{expense.name}</span>
             {isAnt && <AntBadge />}
           </span>
-          <span className="block truncate text-[12px] text-text-muted">
+          <span className="line-clamp-2 block break-words text-[12px] text-text-muted">
             {formatDayMonth(row.date)} · {category ? `${category.name} · ` : ''}
             {row.accountName}
           </span>

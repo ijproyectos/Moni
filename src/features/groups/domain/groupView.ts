@@ -20,7 +20,10 @@ export interface NetDescription {
 
 /** Right-hand label of a group card: "Te deben $X", "Debés $X", "Estás al día" or "Sin gastos todavía". */
 export function describeGroupNet(
-  group: Pick<MyGroup, 'myNetCents' | 'memberCount'>,
+  group: Pick<MyGroup, 'myNetCents' | 'memberCount'> & {
+    /** Whether the group has any expense or payment. Unknown (undefined) is treated as having some. */
+    hasActivity?: boolean
+  },
 ): NetDescription {
   if (group.myNetCents > 0) {
     return { tone: 'owed', label: 'Te deben', amountCents: group.myNetCents }
@@ -28,8 +31,8 @@ export function describeGroupNet(
   if (group.myNetCents < 0) {
     return { tone: 'owes', label: 'Debés', amountCents: -group.myNetCents }
   }
-  // The list RPC cannot tell "no expenses" from "settled"; a lone member can only have the former.
-  return group.memberCount <= 1
+  // The list RPC cannot tell "no expenses" from "settled": the caller says whether anything was recorded.
+  return group.hasActivity === false
     ? { tone: 'empty', label: 'Sin gastos todavía', amountCents: null }
     : { tone: 'even', label: 'Estás al día', amountCents: null }
 }

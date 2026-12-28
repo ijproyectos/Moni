@@ -1,4 +1,4 @@
-import { toCents, type Cents } from '@/shared/lib/money'
+import { formatMoneyDigits, toCents, type Cents } from '@/shared/lib/money'
 
 export type AhorroCurrency = 'ARS' | 'USD'
 export type AhorroKind = 'opening' | 'deposit' | 'withdrawal'
@@ -53,11 +53,9 @@ export function balanceOf(entries: readonly AhorroEntry[], currency: AhorroCurre
     .reduce((sum, e) => sum + (e.kind === 'withdrawal' ? -e.amountCents : e.amountCents), 0)
 }
 
-const NUMBER = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
-
-/** "$150.000" or "US$ 300": the symbol says the currency and the number is never converted. */
+/** "$150.000" or "US$ 300": the symbol says the currency and the number is never converted. Same decimals rule as every amount. */
 export function formatSaving(cents: Cents, currency: AhorroCurrency): string {
-  const text = NUMBER.format(Math.abs(cents) / 100)
+  const text = formatMoneyDigits(cents)
   const sign = cents < 0 ? '-' : ''
   return currency === 'USD' ? `${sign}US$ ${text}` : `${sign}$${text}`
 }

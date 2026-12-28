@@ -34,7 +34,7 @@ describe('PushNotificationsRow', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Activar' }))
     await waitFor(() =>
-      expect(screen.getByText('Siempre activos en este dispositivo')).toBeInTheDocument(),
+      expect(screen.getByText('Siempre activas en este dispositivo')).toBeInTheDocument(),
     )
     expect(rpc).toHaveBeenCalledWith('register_push_subscription', expect.anything())
   })
@@ -44,7 +44,7 @@ describe('PushNotificationsRow', () => {
     fake = installFakePush({ permission: 'granted', existing: true })
     render(<PushNotificationsRow />)
     await waitFor(() => expect(screen.getByText('Activados')).toBeInTheDocument())
-    expect(screen.getByText('Siempre activos en este dispositivo')).toBeInTheDocument()
+    expect(screen.getByText('Siempre activas en este dispositivo')).toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
@@ -61,7 +61,7 @@ describe('PushNotificationsRow', () => {
     vi.stubEnv('VITE_VAPID_PUBLIC_KEY', 'SGk')
     fake = installFakePush({ permission: 'denied' })
     render(<PushNotificationsRow />)
-    expect(screen.getByText(/Los bloqueaste en este dispositivo/)).toBeInTheDocument()
+    expect(screen.getByText(/Las bloqueaste en este dispositivo/)).toBeInTheDocument()
     expect(screen.getByText(/ajustes del sitio/)).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })

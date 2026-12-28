@@ -211,3 +211,30 @@ describe('Grupos: bell', () => {
     expect(screen.queryByRole('link', { name: /Avisos de grupos/ })).toBeNull()
   })
 })
+
+describe('Grupos: "Sin gastos" only when nothing was recorded', () => {
+  it('a group with one member and expenses (zero balance) is "Al día", not "Sin gastos"', () => {
+    renderScreen(vi.fn(), [group({ id: 'solo', name: 'Solo yo', memberCount: 1, peopleCount: 1, hasActivity: true })])
+    expect(screen.getByText('Al día')).toBeInTheDocument()
+    expect(screen.queryByText('Sin gastos')).toBeNull()
+  })
+
+  it('says "Sin gastos" for a group with no expense or payment, whatever its size', () => {
+    renderScreen(vi.fn(), [
+      group({ id: 'a', name: 'Vacío uno', memberCount: 1, peopleCount: 1, hasActivity: false }),
+      group({ id: 'b', name: 'Vacío tres', hasActivity: false }),
+    ])
+    expect(screen.getAllByText('Sin gastos')).toHaveLength(2)
+  })
+
+  it('while it is still being checked it does not claim "Sin gastos"', () => {
+    renderScreen(vi.fn(), [group({ id: 'c', name: 'Cargando', memberCount: 1, peopleCount: 1 })])
+    expect(screen.queryByText('Sin gastos')).toBeNull()
+  })
+
+  it('the subtitle agrees with the number of people', () => {
+    renderScreen(vi.fn(), [group({ id: 'd', name: 'Dos', peopleCount: 2 }), group({ id: 'e', name: 'Tres', peopleCount: 5 })])
+    expect(screen.getByText('Hogar · 2 personas')).toBeInTheDocument()
+    expect(screen.getByText('Hogar · 5 personas')).toBeInTheDocument()
+  })
+})

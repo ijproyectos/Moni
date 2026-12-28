@@ -121,7 +121,7 @@ function AntsContent({
         <section aria-label="Cuándo pasan" className="flex flex-col gap-2.5 rounded-[26px] bg-card px-4 py-3.5">
           <div className="flex items-baseline justify-between">
             <h2 className="text-[15px] font-bold">Cuándo pasan</h2>
-            <span className="text-[12px] text-text-muted">{weekdayHeadline(busiest)}</span>
+            <span className="text-[12px] text-text-muted">{weekdayHeadline(busiest) || 'Parejo todos los días'}</span>
           </div>
           <div
             role="img"

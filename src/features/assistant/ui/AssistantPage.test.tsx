@@ -122,11 +122,11 @@ describe('AssistantPage: holiday season', () => {
   }
 
   it('in season: hat on the avatar, a festive bubble after the greeting, and festive waiting lines every other question', async () => {
-    pin('2026-12-02T15:00:00Z')
+    pin('2026-12-27T15:00:00Z')
     let resolve: (v: unknown) => void = () => {}
     invoke.mockImplementation(() => new Promise((r) => (resolve = r)))
     const user = setup()
-    expect(screen.getByTestId('holiday-hat')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('party-hat')).toHaveAttribute('aria-hidden', 'true')
     const log = screen.getByRole('log', { name: 'Conversación con Moni' })
     // Dec 2 is the second day of the season: the second holiday message.
     expect(log).toHaveTextContent(HOLIDAY_MESSAGES[1])
@@ -148,7 +148,7 @@ describe('AssistantPage: holiday season', () => {
     pin('2027-01-07T15:00:00Z')
     invoke.mockReturnValue(new Promise(() => {}))
     const user = setup()
-    expect(screen.queryByTestId('holiday-hat')).toBeNull()
+    expect(screen.queryByTestId('party-hat')).toBeNull()
     const log = screen.getByRole('log', { name: 'Conversación con Moni' })
     for (const message of HOLIDAY_MESSAGES) expect(log).not.toHaveTextContent(message)
     await user.click(screen.getByRole('button', { name: '¿Qué vence esta semana?' }))

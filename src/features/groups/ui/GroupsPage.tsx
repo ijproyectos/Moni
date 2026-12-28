@@ -7,7 +7,7 @@ import { useCategoryTemplates } from '@/features/categories/api/useCategories'
 import { formatRelativeDay } from '@/shared/lib/dates'
 import { todayIso } from '@/shared/lib/month'
 import { useGroupLedger } from '../api/useGroupLedger'
-import { useMyGroups } from '../api/useGroups'
+import { useGroupsWithActivity, useMyGroups } from '../api/useGroups'
 import { lastExpenseView, mostRecentGroup, splitShortLabel } from '../domain/groupsOverview'
 import { personName } from '../domain/ledger'
 import { useUnreadNoticeCount } from '@/features/debts/api/useDebts'
@@ -28,6 +28,7 @@ export function GroupsPage() {
   const groups = useMyGroups()
   const overlays = useGroupOverlays()
   const photos = useGroupPhotos()
+  const withActivity = useGroupsWithActivity(groups.data?.map((g) => g.id) ?? [])
   // The debts sheet opens from the green box, on the tab of the amount that was tapped.
   const [debtsTab, setDebtsTab] = useState<DebtDirection | null>(null)
   // The confirmation that a swipe opens: delete (administrators) or leave (everybody else).
@@ -44,10 +45,11 @@ export function GroupsPage() {
             name: overlay?.name ?? g.name,
             myNetCents: g.myNetCents + overlayDeltaFor(overlay, user?.id ?? ''),
             peopleCount: g.memberCount + (overlay?.guests.length ?? 0),
+            hasActivity: withActivity ? withActivity.has(g.id) : undefined,
             photoUrl: photos[g.id]?.url ?? null,
           }
         }),
-    [groups.data, overlays, photos, user?.id],
+    [groups.data, overlays, photos, user?.id, withActivity],
   )
 
   // The groups I hid leave the list, not my accounts: totals and debts keep counting them.

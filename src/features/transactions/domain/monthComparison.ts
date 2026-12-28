@@ -13,6 +13,10 @@ export interface MonthComparison {
   deltaPct: number | null
   /** True when the expense figures come from the month summary, which also adds the person's own share of group expenses. */
   includesGroupShare?: boolean
+  /** Part of `currentCents` that is the person's share of group expenses: it is not a movement of the list. */
+  groupShareCents?: Cents
+  /** Money moved to savings in `currentMonth` (shown apart: it is not part of the figures above). */
+  savedCents?: Cents
 }
 
 function sumUpTo(

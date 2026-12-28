@@ -41,7 +41,7 @@ describe('parsePeriodSummary', () => {
     const base = { income: 0, expense: 900, balance: 0, by_category: [], daily: [] }
     expect(parsePeriodSummary(base)).toMatchObject({ savingsOutCents: 0, savingsInCents: 0 })
     expect(parsePeriodSummary({ ...base, savings_out: 400, savings_in: 100 })).toMatchObject({
-      expenseCents: 90000,
+      expenseCents: 50000,
       savingsOutCents: 40000,
       savingsInCents: 10000,
     })

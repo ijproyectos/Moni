@@ -25,8 +25,9 @@ import {
   ProgressBar,
 } from '@/shared/ui/kit'
 import { monthlyNeeded, percentLabel, progress, splitMonthly, type Goal } from '../domain/goals'
-import { useRewards, useSavings, useSavingsPlanData } from '../api/useSavings'
-import { earnedCount } from '../domain/badges'
+import { useSavings, useSavingsPlanData } from '../api/useSavings'
+import { useAchievements } from '../api/useAchievements'
+import { unlockedCount } from '../domain/achievements'
 import { activeTotals, goalsByStatus, type SavingsGoal } from '../domain/savings'
 import { useGoals } from '../mock/goalsStore'
 import { GoalRingCard } from './GoalRingCard'
@@ -50,7 +51,8 @@ export function GoalsPage() {
   const sharedGoals = useGoals()
   const savings = useSavings()
   const planData = useSavingsPlanData()
-  const rewards = useRewards()
+  // Same source as the profile row and "Mis logros": the derived achievements.
+  const achievements = useAchievements()
   const [showOthers, setShowOthers] = useState(false)
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -155,7 +157,9 @@ export function GoalsPage() {
               <span className="min-w-0">
                 <span className="block text-[17px] font-extrabold leading-5">Mis logros</span>
                 <span className="block text-[14px] text-text-muted">
-                  {rewards.data ? `${earnedCount(rewards.data.badges)} de 10` : 'Tus insignias'}
+                  {!achievements.isLoading && !achievements.isError
+                    ? `${unlockedCount(achievements.achievements)} de ${achievements.achievements.length}`
+                    : 'Tus logros'}
                 </span>
               </span>
             </Link>
@@ -323,7 +327,7 @@ function MineSummary({
     return (
       <section aria-labelledby="goals-hero" className="flex flex-col gap-1.5 rounded-[30px] bg-mint px-[18px] py-4 text-white">
         <Kicker as="h2" className="font-medium text-[#CBEBD9]">
-          <span id="goals-hero">{`Ahorraste en ${year.year}`}</span>
+          <span id="goals-hero">{`Separaste para tus metas en ${year.year}`}</span>
         </Kicker>
         <AmountDisplay
           cents={year.savedCents}

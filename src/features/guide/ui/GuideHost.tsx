@@ -3,8 +3,8 @@ import { useLocation, useNavigate } from 'react-router'
 import mascotUrl from '@/assets/mascot/expresion_feliz.svg'
 import { useAuth } from '@/features/auth/api/authContext'
 import { holidayGuideText } from '@/shared/lib/holiday'
-import { HolidayHat } from '@/shared/ui/HolidayHat'
-import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { PartyHat } from '@/shared/ui/PartyHat'
+import { HAT_PLACEMENT } from '@/shared/ui/partyHatPlacement'
 import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { GUIDE_STEPS, markGuideDone, shouldAutoShowGuide } from '../domain/guide'
 import { useGuideStatus, type GuideStatus } from '../api/useGuideStatus'
@@ -167,7 +167,7 @@ function Tour({ onClose }: { onClose: (kind: GuideStatus) => void }) {
         <div className="flex items-start gap-3">
           <span className="relative flex size-12 shrink-0">
             <img src={mascotUrl} alt="" className="size-12 object-contain" />
-            {festive && <HolidayHat className={HAT_PLACEMENT.squareHead} />}
+            {festive && <PartyHat className={HAT_PLACEMENT.squareHead} />}
           </span>
           <div className="min-w-0 flex-1" aria-live="polite">
             <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-text-muted">{`${index + 1} de ${GUIDE_STEPS.length}`}</p>

@@ -1,11 +1,11 @@
 import { argentinaTodayIso } from './month'
 
 /**
- * The holiday season (Christmas to Reyes), as calendar days in Argentina. Edit these two dates to move the season: it starts
+ * The New Year season (the day after Christmas to Reyes), as calendar days in Argentina. Edit these two dates to move the season: it starts
  * on `start` and ends on `end`, both included, wrapping around New Year.
  */
 export const HOLIDAY_SEASON = {
-  start: { month: 12, day: 1 },
+  start: { month: 12, day: 26 },
   end: { month: 1, day: 6 },
 } as const
 
@@ -35,14 +35,14 @@ export function isHolidaySeason(date: Date = new Date()): boolean {
  * numbers, no facts about the person.
  */
 export const HOLIDAY_MESSAGES = [
-  '¡Felices fiestas! Si vas a hacer regalos, armemos un presupuesto para que enero no duela.',
-  'En las fiestas los gastos se disparan: contame qué querés controlar.',
+  '¡Feliz Año Nuevo! Empecemos el año con las cuentas claras.',
   'Brindemos por un año con las cuentas claras 🥂',
-  'Regalos, comida y salidas: anotalos y enero no te sorprende.',
-  'Antes de pagar regalos en cuotas, preguntame si te conviene.',
-  'Para el amigo invisible, ponerle un tope ayuda a todos.',
+  'Año nuevo, plan nuevo: contame qué querés lograr.',
+  'Enero se acomoda mejor con un presupuesto: armemoslo juntos.',
   'Si cobraste aguinaldo, ¿separamos una parte para tus metas?',
-  'Arranquemos el año nuevo con tus gastos al día 🎉',
+  'Un buen propósito: anotar cada gasto, aunque sea chico ✨',
+  'Antes de que llegue el resumen de enero, repasemos tus cuotas.',
+  'Que este año tus metas se cumplan, una por una 🎆',
 ] as const
 
 /** The holiday message at `index`, cycling through the list. */
@@ -62,7 +62,7 @@ export function holidaySeasonDay(date: Date = new Date()): number {
 }
 
 /** Greeting added to the first step of the guided tour (the pop-up that opens by itself) during the season. */
-export const HOLIDAY_GUIDE_GREETING = '¡Felices fiestas! '
+export const HOLIDAY_GUIDE_GREETING = '¡Feliz Año Nuevo! '
 
 /** Text of the guided tour step `index`: the first one opens with the festive greeting in season, the rest never change. */
 export function holidayGuideText(text: string, index: number, inSeason: boolean): string {

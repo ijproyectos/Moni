@@ -12,7 +12,7 @@ const NEGATIVE_BANK_NOTICE =
   'Registraste más gastos que saldo en esta cuenta. Si no es un descubierto, ajustalo.'
 
 export interface BalanceDisplay {
-  /** Wallet balances are not real (derived from recorded movements), so the UI shows no amount, caption or warning. */
+  /** Every account shows its balance today (wallets too); kept so a screen can still hide one. */
   hidden: boolean
   /** The amount is derived from recorded movements (cash, bank and wallet); credit cards keep their own presentation. */
   derived: boolean
@@ -36,9 +36,6 @@ export function isMercadoPagoWallet(account: Pick<Account, 'kind' | 'name'>): bo
 export function describeBalance(account: Pick<Account, 'kind' | 'name' | 'balanceCents'>): BalanceDisplay {
   if (isCreditCard(account)) {
     return { hidden: false, derived: false, caption: null, review: false, chip: null, notice: null }
-  }
-  if (account.kind === 'wallet') {
-    return { hidden: true, derived: true, caption: null, review: false, chip: null, notice: null }
   }
   const review = account.balanceCents < 0
   return {

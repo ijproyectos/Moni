@@ -9,15 +9,15 @@ import type { HealthMonthInput } from './healthScore'
 
 export interface MonthFigures {
   incomeCents: Cents
-  /** Gross expenses of the month, INCLUDING money moved to savings. */
+  /** Spending of the month, already WITHOUT money moved to savings (saving is not spending). */
   expenseCents: Cents
-  /** Part of `expenseCents` that was moved to savings (Ahorro). Missing = 0. */
+  /** Money moved to savings (Ahorro), informative: not part of `expenseCents`. Missing = 0. */
   savingsOutCents?: Cents
 }
 
-/** What the person consumed in the month: expenses without the money moved to savings (saving is not spending). */
+/** What the person consumed in the month (summaries already leave savings out). */
 export function consumptionCents(figures: MonthFigures): Cents {
-  return Math.max(0, figures.expenseCents - (figures.savingsOutCents ?? 0))
+  return Math.max(0, figures.expenseCents)
 }
 
 export interface HealthSources {

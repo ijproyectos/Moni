@@ -66,14 +66,10 @@ describe('AccountDetail: derived balance guidance', () => {
     expect(screen.queryByText(/Registraste más gastos/)).toBeNull()
   })
 
-  it('wallets show no balance, caption, warning or adjust action', () => {
+  it('wallets show their balance, caption and warning like any other account', () => {
     setup(makeAccount({ kind: 'wallet', name: 'Mercado Pago', balanceCents: -123_456_00 }))
-    expect(screen.queryByText('Saldo')).toBeNull()
-    expect(screen.queryByText('Saldo actual')).toBeNull()
-    expect(screen.queryByText('Según tus movimientos')).toBeNull()
-    expect(screen.queryByText(/Registraste más gastos/)).toBeNull()
-    expect(screen.queryByText(/No es el saldo de tu cuenta de Mercado Pago/)).toBeNull()
-    expect(screen.queryByRole('button', { name: /Ajustar/ })).toBeNull()
-    expect(document.body).not.toHaveTextContent(/123\.456/)
+    expect(screen.getAllByText('Según tus movimientos').length).toBeGreaterThan(0)
+    expect(document.body).toHaveTextContent(/123\.456/)
+    expect(screen.getByText(/Registraste más gastos/)).toBeInTheDocument()
   })
 })

@@ -156,15 +156,15 @@ describe('GuideHost', () => {
     }
 
     it('in season the pop-up cat wears the hat and the first step opens with a festive greeting', async () => {
-      const dialog = await openTour('2026-12-10T15:00:00Z')
-      expect(within(dialog).getByTestId('holiday-hat')).toBeInTheDocument()
-      expect(dialog).toHaveTextContent('¡Felices fiestas! Acá ves tu plata disponible')
+      const dialog = await openTour('2026-12-28T15:00:00Z')
+      expect(within(dialog).getByTestId('party-hat')).toBeInTheDocument()
+      expect(dialog).toHaveTextContent('¡Feliz Año Nuevo! Acá ves tu plata disponible')
     })
 
     it('out of season there is no hat and the copy is the usual one', async () => {
       const dialog = await openTour('2026-06-10T15:00:00Z')
-      expect(within(dialog).queryByTestId('holiday-hat')).toBeNull()
-      expect(dialog).not.toHaveTextContent('Felices fiestas')
+      expect(within(dialog).queryByTestId('party-hat')).toBeNull()
+      expect(dialog).not.toHaveTextContent('Feliz Año Nuevo')
       expect(dialog).toHaveTextContent('Acá ves tu plata disponible')
     })
   })

@@ -50,8 +50,8 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
-      // Holiday icons: from Dec 1 to Jan 6 (Argentina calendar, same season as HOLIDAY_SEASON in src/shared/lib/holiday.ts;
-      // a unit test keeps both in sync) the install icons wear the Santa hat. Swaps the manifest, apple-touch-icon and
+      // Holiday icons: from Dec 26 to Jan 6 (Argentina calendar, same season as HOLIDAY_SEASON in src/shared/lib/holiday.ts;
+      // a unit test keeps both in sync) the install icons wear the New Year party hat. Swaps the manifest, apple-touch-icon and
       // favicon before anything reads them. Out of season it does nothing.
       // Limits: iOS Safari copies the apple-touch-icon once, when "Add to Home Screen" is tapped, and never updates it
       // (shortcuts made in season keep the hat after Jan 6; older ones never get it). Android Chrome installs a WebAPK
@@ -59,7 +59,7 @@
       // Capacitor app icons are not affected.
       ;(function () {
         try {
-          var start = [12, 1]
+          var start = [12, 26]
           var end = [1, 6]
           var ymd = new Intl.DateTimeFormat('en-CA', {
             timeZone: 'America/Argentina/Buenos_Aires',

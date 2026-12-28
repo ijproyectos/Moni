@@ -62,6 +62,15 @@ describe('busiestWeekdays / weekdayHeadline', () => {
     expect(weekdayHeadline([3, 4])).toBe('Más jueves y viernes')
   })
 
+  it('names every day tied at the top, and says nothing stands out when four or more tie', () => {
+    expect(busiestWeekdays([2, 2, 0, 0, 0, 0, 1])).toEqual([0, 1])
+    expect(weekdayHeadline([0, 1])).toBe('Más lunes y martes')
+    expect(busiestWeekdays([3, 0, 3, 0, 3, 0, 0])).toEqual([0, 2, 4])
+    expect(weekdayHeadline([0, 2, 4])).toBe('Más lunes, miércoles y viernes')
+    expect(busiestWeekdays([1, 1, 1, 1, 0, 0, 0])).toEqual([])
+    expect(busiestWeekdays([1, 1, 1, 1, 1, 1, 1])).toEqual([])
+  })
+
   it('keeps one day when the second is far behind, and is empty without data', () => {
     expect(busiestWeekdays([0, 1, 0, 5, 2, 0, 0])).toEqual([3])
     expect(weekdayHeadline([0])).toBe('Más los lunes')

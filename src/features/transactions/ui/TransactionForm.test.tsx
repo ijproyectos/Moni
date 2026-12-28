@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Account } from '@/features/accounts/domain/account'
 import { makeAccount } from '@/features/accounts/domain/testing'
@@ -129,6 +129,49 @@ describe('TransactionForm: phone keyboard', () => {
     expect(footer).toHaveClass('mt-auto')
     await user.click(screen.getByPlaceholderText(/nombre|ej:|Agregar/i))
     expect(footer).not.toHaveClass('mt-auto')
+  })
+})
+
+describe('TransactionForm: one tap on Guardar after writing the name', () => {
+  async function fill(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText('Monto'), '1000')
+    await user.click(screen.getByRole('button', { name: 'Comida' }))
+    await user.type(screen.getByLabelText('Nombre'), 'Panadería')
+  }
+
+  it('saves with a single tap and the keypad does not come back under the finger', async () => {
+    const { onSubmit, user } = setup()
+    await fill(user)
+    // The name still has focus (phone keyboard up): no keypad, and the footer sits right under the form.
+    expect(screen.queryByRole('button', { name: '7' })).toBeNull()
+    const save = screen.getByRole('button', { name: 'Guardar gasto' })
+    expect(save.parentElement).not.toHaveClass('mt-auto')
+    await user.click(save)
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ amount: 1000_00, note: 'Panadería' })
+  })
+
+  it('a tap on Guardar does not take the focus away from the name (the keyboard and the layout stay put)', async () => {
+    const { user } = setup()
+    await fill(user)
+    const name = screen.getByLabelText('Nombre')
+    expect(name).toHaveFocus()
+    await user.pointer({ keys: '[MouseLeft>]', target: screen.getByRole('button', { name: 'Guardar gasto' }) })
+    // Still pressed: nothing rearranged yet.
+    expect(name).toHaveFocus()
+    expect(screen.queryByRole('button', { name: '7' })).toBeNull()
+    await user.pointer({ keys: '[/MouseLeft]' })
+  })
+
+  it('a blur caused by pressing the footer (iPhone gives no related target) does not rearrange the form', async () => {
+    const { user } = setup()
+    await fill(user)
+    const footer = screen.getByRole('button', { name: 'Guardar gasto' }).parentElement as HTMLElement
+    fireEvent.pointerDown(footer)
+    fireEvent.blur(screen.getByLabelText('Nombre'), { relatedTarget: null })
+    expect(screen.queryByRole('button', { name: '7' })).toBeNull()
+    expect(footer).not.toHaveClass('mt-auto')
+    fireEvent.pointerUp(window)
   })
 })
 

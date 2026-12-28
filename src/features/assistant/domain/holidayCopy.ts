@@ -5,9 +5,9 @@ export const THINKING = 'Moni está mirando tus datos…'
 
 /** Festive versions of `THINKING` for the holiday season: same meaning, no numbers and no facts about the person. */
 export const HOLIDAY_THINKING = [
-  'Moni está mirando tus datos entre turrones y pan dulce…',
-  'Moni revisa tus números mientras arma el arbolito…',
-  'Moni está mirando tus datos con el gorro navideño puesto…',
+  'Moni está mirando tus datos entre brindis y fuegos artificiales…',
+  'Moni revisa tus números mientras estrena el año…',
+  'Moni está mirando tus datos con el gorro de fiesta puesto…',
 ] as const
 
 /**

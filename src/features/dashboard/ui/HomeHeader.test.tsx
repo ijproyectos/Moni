@@ -69,13 +69,13 @@ describe('HomeHeader: bell position', () => {
 })
 
 describe('HomeHeader: holiday season', () => {
-  it('shows "🎄 ¡Felices fiestas!" above the name, keeping the name as the heading and the bell at the end', () => {
-    pinDate('2026-12-08T15:00:00Z')
+  it('shows "🎆 ¡Feliz Año Nuevo!" above the name, keeping the name as the heading and the bell at the end', () => {
+    pinDate('2026-12-28T15:00:00Z')
     renderHeader({ name: 'Ana' })
     const header = screen.getByRole('banner')
-    const festive = screen.getByText('¡Felices fiestas!', { exact: false })
-    expect(festive).toHaveTextContent('🎄 ¡Felices fiestas!')
-    expect(festive.querySelector('[aria-hidden="true"]')).toHaveTextContent('🎄')
+    const festive = screen.getByText('¡Feliz Año Nuevo!', { exact: false })
+    expect(festive).toHaveTextContent('🎆 ¡Feliz Año Nuevo!')
+    expect(festive.querySelector('[aria-hidden="true"]')).toHaveTextContent('🎆')
     const heading = screen.getByRole('heading', { level: 1, name: 'Hola, Ana' })
     expect(festive.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(header.lastElementChild).toBe(screen.getByRole('button', { name: 'Notificaciones' }))
@@ -85,6 +85,6 @@ describe('HomeHeader: holiday season', () => {
   it('has no festive line out of season (Jan 7)', () => {
     pinDate('2027-01-07T15:00:00Z')
     renderHeader({ name: 'Ana' })
-    expect(screen.queryByText(/Felices fiestas/)).toBeNull()
+    expect(screen.queryByText(/Feliz Año Nuevo/)).toBeNull()
   })
 })

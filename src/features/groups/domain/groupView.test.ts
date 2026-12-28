@@ -34,7 +34,13 @@ describe('describeGroupNet', () => {
       amountCents: 2500,
     })
     expect(describeGroupNet({ myNetCents: 0, memberCount: 3 }).label).toBe('Estás al día')
-    expect(describeGroupNet({ myNetCents: 0, memberCount: 1 }).label).toBe('Sin gastos todavía')
+    expect(describeGroupNet({ myNetCents: 0, memberCount: 1, hasActivity: false }).label).toBe('Sin gastos todavía')
+    expect(describeGroupNet({ myNetCents: 0, memberCount: 3, hasActivity: false }).label).toBe('Sin gastos todavía')
+  })
+
+  it('a group with expenses is never "Sin gastos", even with one member and a zero balance', () => {
+    expect(describeGroupNet({ myNetCents: 0, memberCount: 1, hasActivity: true }).label).toBe('Estás al día')
+    expect(describeGroupNet({ myNetCents: 0, memberCount: 1 }).label).toBe('Estás al día')
   })
 })
 

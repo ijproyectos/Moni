@@ -129,21 +129,21 @@ describe('savings movements in raw totals', () => {
   const withdrawn = makeTransaction({ id: 's2', kind: 'savings_in', categoryId: null, amountCents: 3000, occurredOn: '2026-10-10' })
   const spent = makeTransaction({ id: 's3', kind: 'expense', amountCents: 1000, occurredOn: '2026-10-10' })
 
-  it('savings_out counts as expense, savings_in is never income', () => {
-    expect(totalsOf([saved, withdrawn, spent])).toEqual({ incomeCents: 0, expenseCents: 6000 })
+  it('savings are not expense and a withdrawal is never income', () => {
+    expect(totalsOf([saved, withdrawn, spent])).toEqual({ incomeCents: 0, expenseCents: 1000 })
   })
 
-  it('the calendar adds savings_out to the day expense and ignores savings_in', () => {
+  it('the calendar leaves savings out of the day expense and ignores savings_in', () => {
     const day = calendarDayTotals([saved, withdrawn, spent], '2026-10-01')[9]
-    expect(day).toMatchObject({ expenseCents: 6000, incomeCents: 0 })
+    expect(day).toMatchObject({ expenseCents: 1000, incomeCents: 0 })
   })
 
-  it('the expense filter lists savings_out but not savings_in', () => {
-    expect(filterTransactions([saved, withdrawn, spent], { kind: 'expense' }).map((t) => t.id)).toEqual(['s1', 's3'])
+  it('the expense filter lists neither savings_out nor savings_in', () => {
+    expect(filterTransactions([saved, withdrawn, spent], { kind: 'expense' }).map((t) => t.id)).toEqual(['s3'])
     expect(filterTransactions([saved, withdrawn, spent], { kind: 'income' })).toEqual([])
   })
 
-  it('groups the day net with savings_out negative and savings_in neutral', () => {
-    expect(groupByDay([saved, withdrawn])[0]?.netCents).toBe(-5000)
+  it('the day net ignores savings in both directions', () => {
+    expect(groupByDay([saved, withdrawn])[0]?.netCents).toBe(0)
   })
 })

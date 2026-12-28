@@ -37,7 +37,7 @@ export function PaymentRow({
     <>
       <KindTile kindId={expense.kindId} name={expense.name} size="sm" />
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate text-[17px] font-extrabold">{expense.name}</span>
+        <span className="line-clamp-2 block break-words text-[17px] font-extrabold">{expense.name}</span>
         <span className="block text-[14px] leading-5 text-text-muted">
           Pagado el {formatCompactDate(payment.paidOn)}
           {occurrence && ` · vencía el ${formatCompactDate(occurrence.dueOn)}`}
@@ -127,7 +127,7 @@ export function SkippedRow({
     <>
       <KindTile kindId={expense.kindId} name={expense.name} size="sm" className="opacity-60" />
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate text-[17px] font-extrabold">{expense.name}</span>
+        <span className="line-clamp-2 block break-words text-[17px] font-extrabold">{expense.name}</span>
         <span className="block text-[14px] leading-5 text-text-muted">
           Vencía el {formatCompactDate(occurrence.dueOn)}
           {occurrence.note ? ` · ${occurrence.note}` : ''}

@@ -122,10 +122,10 @@ describe('cushion in buildHealthInputs', () => {
 })
 
 describe('savings do not lower the margin', () => {
-  it('maps consumption (expense minus savings_out) to the month input', () => {
+  it('passes the (already savings-free) spending to the month input', () => {
     const inputs = buildHealthInputs({
       ...base,
-      summaries: [undefined, { incomeCents: 1_200_00, expenseCents: 1_000_00, savingsOutCents: 400_00 }, undefined],
+      summaries: [undefined, { incomeCents: 1_200_00, expenseCents: 600_00, savingsOutCents: 400_00 }, undefined],
     })
     expect(inputs[0]?.expenseCents).toBe(600_00)
   })
@@ -135,13 +135,12 @@ describe('savings do not lower the margin', () => {
     expect(inputs[0]?.expenseCents).toBe(700_00)
   })
 
-  it('the cushion averages consumption, not gross expense', () => {
+  it('the cushion averages spending; a month with no spending is left out', () => {
     const months = [
-      { incomeCents: 1, expenseCents: 500_00, savingsOutCents: 200_00 },
-      { incomeCents: 1, expenseCents: 400_00, savingsOutCents: 100_00 },
+      { incomeCents: 1, expenseCents: 300_00, savingsOutCents: 200_00 },
+      { incomeCents: 1, expenseCents: 300_00, savingsOutCents: 100_00 },
     ]
-    expect(cushionMonths(600_00, months)).toBeCloseTo(600 / 300, 10)
-    // A month that only saved has no consumption and is left out of the average.
-    expect(cushionMonths(600_00, [{ incomeCents: 1, expenseCents: 100_00, savingsOutCents: 100_00 }, ...months.slice(0, 1)])).toBeCloseTo(2, 10)
+    expect(cushionMonths(600_00, months)).toBeCloseTo(2, 10)
+    expect(cushionMonths(600_00, [{ incomeCents: 1, expenseCents: 0, savingsOutCents: 100_00 }, ...months.slice(0, 1)])).toBeCloseTo(2, 10)
   })
 })

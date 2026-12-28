@@ -1,3 +1,4 @@
+import { countOf } from '@/shared/lib/plural'
 import { Search } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { BottomSheet } from '@/shared/ui/BottomSheet'
@@ -53,7 +54,7 @@ export function GroupPicker({
         <GroupRowIcon group={g} />
         <span className="min-w-0 flex-1 truncate text-left">{g.name}</span>
         <span className="shrink-0 text-[13px] font-bold opacity-70">
-          {g.memberCount} {g.memberCount === 1 ? 'persona' : 'personas'}
+          {countOf(g.memberCount, 'persona', 'personas')}
         </span>
       </ChoiceChip>
     )

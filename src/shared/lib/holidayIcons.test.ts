@@ -50,12 +50,13 @@ describe('holiday install icons (inline script in index.html)', () => {
 
   it.each([
     ['2026-11-30T15:00:00-03:00', normal],
-    ['2026-12-01T00:00:00-03:00', holiday],
+    ['2026-12-25T23:59:00-03:00', normal],
+    ['2026-12-26T00:00:00-03:00', holiday],
     ['2027-01-06T23:59:00-03:00', holiday],
     ['2027-01-07T00:00:00-03:00', normal],
     ['2026-06-15T12:00:00-03:00', normal],
-    // UTC midnight of Dec 1 is still Nov 30 in Argentina (21:00); UTC Jan 7 00:00 is still Jan 6 there.
-    ['2026-12-01T00:00:00Z', normal],
+    // UTC midnight of Dec 26 is still Dec 25 in Argentina (21:00); UTC Jan 7 00:00 is still Jan 6 there.
+    ['2026-12-26T00:00:00Z', normal],
     ['2027-01-07T00:00:00Z', holiday],
   ])('%s', (now, expected) => {
     expect(run(now)).toEqual(expected)

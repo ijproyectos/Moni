@@ -863,14 +863,16 @@ html.dark .bg-lime {
   }
 }
 
-/* Holiday garland: the hanging star sways a little (only under motion-safe, see HolidayGarland). */
-@keyframes holiday-sway {
+/* New Year fireworks: bursts and sparkles pulse softly (only under motion-safe, see NewYearFireworks). */
+@keyframes newyear-twinkle {
   0%,
   100% {
-    transform: rotate(-6deg);
+    opacity: 0.55;
+    transform: scale(0.88);
   }
   50% {
-    transform: rotate(6deg);
+    opacity: 1;
+    transform: scale(1.08);
   }
 }
 

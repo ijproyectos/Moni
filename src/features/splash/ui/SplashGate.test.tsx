@@ -34,14 +34,14 @@ describe('SplashGate', () => {
 
     it('the splash cat wears the hat in season', () => {
       vi.useFakeTimers({ toFake: ['Date'] })
-      vi.setSystemTime(new Date('2026-12-24T15:00:00Z'))
-      expect(within(coldStart()).getByTestId('holiday-hat')).toBeInTheDocument()
+      vi.setSystemTime(new Date('2026-12-28T15:00:00Z'))
+      expect(within(coldStart()).getByTestId('party-hat')).toBeInTheDocument()
     })
 
     it('and not out of season', () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date('2026-03-10T15:00:00Z'))
-      expect(within(coldStart()).queryByTestId('holiday-hat')).toBeNull()
+      expect(within(coldStart()).queryByTestId('party-hat')).toBeNull()
     })
   })
 })

@@ -26,6 +26,7 @@ function summaryFor(month: string): MonthSummary {
       slice('a', 'Súper', nov ? 450_000_00 : 300_000_00, 50),
       slice('b', 'Salidas', nov ? 450_000_00 : 400_000_00, 50),
     ],
+    savingsOutCents: nov ? 120_000_00 : 0,
     daily: [],
     recent: [],
   }
@@ -76,6 +77,15 @@ describe('MonthReportPage (Informes)', () => {
     expect(within(list).getAllByText('$450.000')).toHaveLength(2)
     expect(within(list).getAllByText('50%')).toHaveLength(2)
     expect(card.querySelector('svg')).toBeNull()
+  })
+
+  it('shows what was saved apart ("Ahorrado este mes"), never inside the spending phrase', () => {
+    setup()
+    const saved = screen.getByRole('region', { name: 'Ahorrado' })
+    expect(within(saved).getByText('Ahorrado este mes')).toBeInTheDocument()
+    expect(within(saved).getByText('$120.000')).toBeInTheDocument()
+    expect(screen.queryByText(/sobre todo en Ahorro/)).toBeNull()
+    expect(screen.queryByText('Ahorro')).toBeNull()
   })
 
   it('no longer shows the savings card and points to Salud financiera instead', () => {

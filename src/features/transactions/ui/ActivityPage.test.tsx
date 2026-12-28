@@ -226,7 +226,7 @@ describe('ActivityPage', () => {
     const card = screen.getByRole('region', { name: /^Gastos: .* contra/ })
     // 22.000 of the dinner plus 3.000 of my share of a group expense, as Home counts it.
     expect(card).toHaveTextContent('$25.000')
-    expect(card).toHaveTextContent('Incluye tu parte del gasto grupal')
+    expect(card).toHaveTextContent('Incluye $3.000 de tu parte en gastos grupales, que no figuran en la lista')
     // Nothing spent the month before: no percentage is invented.
     expect(card).not.toHaveTextContent('%')
     expect(card).toHaveTextContent('Comparado al mismo día del mes')

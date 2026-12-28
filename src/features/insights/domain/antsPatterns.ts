@@ -33,7 +33,11 @@ export function antsByWeekday(
   return counts
 }
 
-/** Weekdays to highlight: the busiest, plus the second one when it is close (60% or more of the busiest). */
+/**
+ * Weekdays to highlight. Every day tied at the top counts (two or three tied days are all named); with a single top day
+ * the second one joins when it is close (60% or more of the busiest). Four or more days tied at the top mean nothing
+ * stands out, so none is highlighted.
+ */
 export function busiestWeekdays(counts: readonly number[]): number[] {
   const ranked = counts
     .map((count, day) => ({ count, day }))
@@ -41,17 +45,20 @@ export function busiestWeekdays(counts: readonly number[]): number[] {
     .sort((a, b) => b.count - a.count || a.day - b.day)
   const first = ranked[0]
   if (!first) return []
+  const tied = ranked.filter((d) => d.count === first.count)
+  if (tied.length >= 4) return []
+  if (tied.length > 1) return tied.map((d) => d.day).sort((a, b) => a - b)
   const second = ranked[1]
   const picked = second && second.count >= first.count * 0.6 ? [first.day, second.day] : [first.day]
   return picked.sort((a, b) => a - b)
 }
 
-/** "Más jueves y viernes" / "Más los lunes"; empty without data. */
+/** "Más jueves y viernes" / "Más los lunes" / "Más lunes, martes y viernes"; empty when nothing stands out. */
 export function weekdayHeadline(days: readonly number[]): string {
   const names = days.map((d) => WEEKDAY_NAMES[d])
   if (names.length === 0) return ''
   if (names.length === 1) return `Más los ${names[0]}`
-  return `Más ${names[0]} y ${names[1]}`
+  return `Más ${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`
 }
 
 export const REDUCTION_SHARE = 0.4

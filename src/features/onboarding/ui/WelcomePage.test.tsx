@@ -97,11 +97,11 @@ describe('WelcomePage: holiday season', () => {
     vi.setSystemTime(new Date(iso))
   }
 
-  it('decorates the header with a garland and puts a Santa hat on Moni in season', () => {
-    pin('2026-12-24T15:00:00Z')
+  it('decorates the header with fireworks and puts a party hat on Moni in season', () => {
+    pin('2026-12-28T15:00:00Z')
     render(<WelcomePage />)
-    expect(screen.getByTestId('holiday-garland')).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByTestId('holiday-hat')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('new-year-fireworks')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('party-hat')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByRole('img', { name: 'Moni' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Hola, soy Moni' })).toBeInTheDocument()
   })
@@ -109,7 +109,7 @@ describe('WelcomePage: holiday season', () => {
   it('stays as always out of season', () => {
     pin('2026-11-30T15:00:00Z')
     render(<WelcomePage />)
-    expect(screen.queryByTestId('holiday-garland')).toBeNull()
-    expect(screen.queryByTestId('holiday-hat')).toBeNull()
+    expect(screen.queryByTestId('new-year-fireworks')).toBeNull()
+    expect(screen.queryByTestId('party-hat')).toBeNull()
   })
 })

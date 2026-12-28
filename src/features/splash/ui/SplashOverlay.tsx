@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { HolidayHat } from '@/shared/ui/HolidayHat'
-import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { PartyHat } from '@/shared/ui/PartyHat'
+import { HAT_PLACEMENT } from '@/shared/ui/partyHatPlacement'
 import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import cuerpo from '../assets/gato-cuerpo.svg'
 import patita from '../assets/gato-patita.svg'
@@ -219,7 +219,7 @@ export function SplashOverlay({ root, onDone }: { root: HTMLElement; onDone: () 
               <div className="moni-splash-cat" data-a="cat">
                 <img src={cuerpo} alt="" draggable={false} />
                 <img className="moni-splash-arm" src={patita} alt="" draggable={false} data-a="arm" />
-                {festive && <HolidayHat className={HAT_PLACEMENT.splashCat} />}
+                {festive && <PartyHat className={HAT_PLACEMENT.splashCat} />}
                 {STARS.map(([id, left, top]) => (
                   <div key={id} className="moni-splash-sp" data-a={id} style={{ left, top }}>
                     <Star color={STAR_COLORS[id] ?? '#E9C46A'} />

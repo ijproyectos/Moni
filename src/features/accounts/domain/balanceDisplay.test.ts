@@ -42,11 +42,11 @@ describe('describeBalance', () => {
     expect(describeBalance(makeAccount({ balanceCents: 0 })).review).toBe(false)
   })
 
-  it('hides everything for wallets, even when negative (the balance is not real)', () => {
-    for (const balanceCents of [5, -5]) {
-      const d = describeBalance(makeAccount({ kind: 'wallet', name: 'Mercado Pago', balanceCents }))
-      expect(d).toEqual({ hidden: true, derived: true, caption: null, review: false, chip: null, notice: null })
-    }
+  it('shows wallets like any derived balance (Según tus movimientos), warning when negative', () => {
+    const ok = describeBalance(makeAccount({ kind: 'wallet', name: 'Mercado Pago', balanceCents: 5 }))
+    expect(ok).toMatchObject({ hidden: false, derived: true, caption: 'Según tus movimientos', review: false })
+    const neg = describeBalance(makeAccount({ kind: 'wallet', name: 'Ualá', balanceCents: -5 }))
+    expect(neg).toMatchObject({ hidden: false, review: true, chip: 'Revisá este saldo' })
   })
 
   it('recognizes the wallet by brand, not by loose name', () => {

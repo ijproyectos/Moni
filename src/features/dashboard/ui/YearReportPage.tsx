@@ -4,11 +4,13 @@ import { Link } from 'react-router'
 import mascotUrl from '@/assets/mascot/personaje_informe-del-mes.svg'
 import { formatMonthName, formatMonthShortYear } from '@/shared/lib/dates'
 import { formatArs } from '@/shared/lib/money'
+import { countOf } from '@/shared/lib/plural'
 import { monthStart, shiftMonth, todayIso } from '@/shared/lib/month'
 import { cn } from '@/shared/ui/cn'
 import { MoniGlyph, Page, Panel } from '@/shared/ui/kit'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { useMonthSummaries } from '../api/useMonthSummary'
+import { joinNames, percentVsAverage, yearStats } from '../domain/yearStats'
 
 // Screen 035 — Tu año (real data: one month summary per month of the current year).
 export function YearReportPage() {
@@ -18,20 +20,15 @@ export function YearReportPage() {
   const months = Array.from({ length: monthIndex }, (_, i) => shiftMonth(`${year}-01-01`, i))
   const queries = useMonthSummaries(months)
   const totals = months.map((m, i) => ({ month: m, cents: queries[i]?.data?.expenseCents ?? 0 }))
-  const closed = totals.slice(0, -1).filter((t) => t.cents > 0)
-  const total = totals.reduce((s, t) => s + t.cents, 0)
-  const average = closed.length
-    ? Math.round(closed.reduce((s, t) => s + t.cents, 0) / closed.length)
-    : 0
-  const max = Math.max(1, ...totals.map((t) => t.cents))
-  const ranked = [...closed].sort((a, b) => b.cents - a.cents)
-  const top = ranked[0]
-  const lightest = ranked[ranked.length - 1]
+  const saved = queries.reduce((sum, q) => sum + (q.data?.savingsOutCents ?? 0), 0)
+  const stats = yearStats(totals, current)
+  const { averageCents: average, top, lightest } = stats
+  const ranked = [...stats.closed].sort((a, b) => b.cents - a.cents)
   const loading = queries.some((q) => q.isLoading)
   const name = (m: string) => formatMonthName(m)
   const short = (m: string) => name(m).slice(0, 3)
-  const vsAverage = (cents: number) =>
-    average ? Math.round(((cents - average) / average) * 100) : 0
+  const isTop = (month: string) => stats.canCompare && top.some((t) => t.month === month)
+  const topPercent = percentVsAverage(top[0]?.cents ?? 0, average)
 
   return (
     <Page>
@@ -81,32 +78,37 @@ export function YearReportPage() {
           Gastaste en {year}
         </p>
         <p className="font-display text-[clamp(30px,9vw,38px)] font-extrabold">
-          {loading ? '…' : formatArs(total)}
+          {loading ? '…' : formatArs(stats.totalCents)}
         </p>
         <p className="text-[16px] text-text-muted-on-dark">
-          En promedio, {formatArs(average)} por mes
+          {average === null
+            ? 'Todavía no hay un mes cerrado para calcular tu promedio'
+            : `En promedio, ${formatArs(average)} por mes (${countOf(stats.closed.length, 'mes cerrado', 'meses cerrados')})`}
         </p>
+        {saved > 0 && (
+          <p className="mt-1 text-[16px] text-text-muted-on-dark">Ahorrado en {year}: {formatArs(saved)}</p>
+        )}
         <div
           className="relative mt-6 flex h-48 items-end gap-1"
           role="img"
           aria-label="Gastos por mes"
         >
-          {average > 0 && (
+          {average !== null && (
             <span
               aria-hidden="true"
               className="absolute inset-x-0 border-t border-dashed border-white/40"
-              style={{ bottom: `${(average / max) * 100}%` }}
+              style={{ bottom: `${Math.min(100, (average / stats.scaleCents) * 100)}%` }}
             />
           )}
           {totals.map((t, i) => {
             const isCurrent = i === totals.length - 1
-            const isTop = top && t.month === top.month
+            const highlighted = isTop(t.month)
             return (
               <div
                 key={t.month}
                 className="relative flex h-full flex-1 flex-col items-center justify-end"
               >
-                {isTop && (
+                {highlighted && (
                   <span className="absolute -top-6 whitespace-nowrap text-[14px] font-extrabold text-cream">
                     {formatArs(t.cents)}
                   </span>
@@ -116,11 +118,11 @@ export function YearReportPage() {
                     'w-full rounded-t-[6px]',
                     isCurrent
                       ? 'border-2 border-dashed border-blush bg-transparent'
-                      : isTop
+                      : highlighted
                         ? 'bg-gold'
                         : 'bg-blush',
                   )}
-                  style={{ height: `${Math.max(isCurrent ? 40 : 4, (t.cents / max) * 100)}%` }}
+                  style={{ height: `${Math.max(isCurrent ? 8 : 4, (t.cents / stats.scaleCents) * 100)}%` }}
                 />
               </div>
             )
@@ -134,7 +136,7 @@ export function YearReportPage() {
               key={t.month}
               className={cn(
                 'min-w-0 flex-1 whitespace-nowrap',
-                top && t.month === top.month && 'font-extrabold text-cream',
+                isTop(t.month) && 'font-extrabold text-cream',
               )}
             >
               {short(t.month)}
@@ -144,24 +146,26 @@ export function YearReportPage() {
         <p className="mt-3 text-[14px] text-text-muted-on-dark">---- Promedio mensual</p>
       </section>
 
-      {top && lightest && (
+      {stats.canCompare && topPercent !== null && (
         <Panel className="flex items-start gap-4">
           <span className="flex size-16 shrink-0 items-center justify-center rounded-[16px] bg-tint-gold">
             <MoniGlyph className="size-9" />
           </span>
           <p className="text-[16px] leading-6">
-            <strong className="font-extrabold">Sugerido:</strong> {name(top.month).toLowerCase()}{' '}
-            fue tu mes más gastador, un {vsAverage(top.cents)}% más que tu promedio. El más liviano
-            fue {name(lightest.month).toLowerCase()}, con {formatArs(lightest.cents)}.
+            <strong className="font-extrabold">Sugerido:</strong>{' '}
+            {joinNames(top.map((t) => name(t.month).toLowerCase()))}{' '}
+            {top.length > 1 ? 'fueron tus meses más gastadores' : 'fue tu mes más gastador'}, un {topPercent}% más que tu
+            promedio. {lightest.length > 1 ? 'Los más livianos fueron' : 'El más liviano fue'}{' '}
+            {joinNames(lightest.map((t) => name(t.month).toLowerCase()))}, con {formatArs(lightest[0]?.cents ?? 0)}.
           </p>
         </Panel>
       )}
 
-      {ranked.length > 0 && (
+      {stats.canCompare && (
         <Panel className="py-1">
           <ul className="divide-y divide-line">
             {ranked.slice(0, 3).map((t, i) => {
-              const pct = vsAverage(t.cents)
+              const pct = percentVsAverage(t.cents, average) ?? 0
               return (
                 <li key={t.month} className="flex items-center gap-3 py-3">
                   <span className="flex size-9 items-center justify-center rounded-full bg-tint-gold font-extrabold">

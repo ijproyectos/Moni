@@ -57,7 +57,7 @@ Un cambio pasa a **Aplicado** cuando está publicado.
 
 ## Ajustes pedidos el 03/12 (publicados el 03/12)
 
-- **Billeteras sin saldo**: las cuentas de tipo billetera no muestran saldo ni "Según tus movimientos"; solo lo reservado para metas. Efectivo y banco no cambian.
+- **(Reemplazado el 28/12: las billeteras vuelven a mostrar su saldo «Según tus movimientos», como efectivo y banco.) Billeteras sin saldo**: las cuentas de tipo billetera no muestran saldo ni "Según tus movimientos"; solo lo reservado para metas. Efectivo y banco no cambian.
 - **Insignia del usuario**: la corona pasa a una etiqueta "Plus"; la campanita de notificaciones queda en la esquina superior derecha.
 - **Editar un gasto**: ya no aparece "Te falta saldo"; editar solo guarda o cancela. Las verificaciones de fondos corren solo al crear.
 - **Grupos compartidos**: se puede quitar a una persona mientras se crea el grupo; todos los grupos dividen por partes iguales, porcentaje o monto, con validación en vivo y partes editables.

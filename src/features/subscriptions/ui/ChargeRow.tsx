@@ -68,7 +68,7 @@ export function ChargeRow({
       <div className="flex items-center gap-3">
         <ServiceLogo serviceId={subscription.serviceId} size="sm" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[17px] font-extrabold">{subscription.name}</span>
+          <span className="line-clamp-2 block break-words text-[17px] font-extrabold">{subscription.name}</span>
           <span className="block text-[14px] leading-5 text-text-muted">
             {formatCompactDate(charge.dueOn)} · {subscription.accountName}
           </span>

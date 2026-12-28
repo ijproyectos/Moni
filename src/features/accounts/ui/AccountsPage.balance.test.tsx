@@ -58,15 +58,14 @@ describe('Medios de pago: derived balances on the tiles', () => {
     expect(screen.getAllByText('Revisá este saldo')).toHaveLength(2)
   })
 
-  it('shows no balance, caption, note or warning on wallet tiles', () => {
+  it('shows the balance on wallet tiles too, like cash and bank', () => {
     renderWith([
       makeAccount({ id: '1', name: 'Mercado Pago', kind: 'wallet', balanceCents: 123_456_00 }),
       makeAccount({ id: '2', name: 'Ualá', kind: 'wallet', balanceCents: -9_876_00 }),
     ])
     expect(screen.getByRole('button', { name: 'Abrir Mercado Pago' })).toBeVisible()
-    expect(screen.queryByText('Según tus movimientos')).toBeNull()
-    expect(screen.queryByText('Revisá este saldo')).toBeNull()
-    expect(screen.queryByText(/No es el saldo de tu cuenta/)).toBeNull()
-    expect(document.body).not.toHaveTextContent(/123\.456|9\.876/)
+    expect(document.body).toHaveTextContent(/123\.456/)
+    expect(document.body).toHaveTextContent(/9\.876/)
+    expect(screen.getAllByText('Revisá este saldo')).toHaveLength(1)
   })
 })

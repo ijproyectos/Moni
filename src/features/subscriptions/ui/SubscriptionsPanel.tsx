@@ -408,10 +408,10 @@ function SubscriptionRow({
         />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-[18px] font-extrabold">{s.name}</span>
+            <span className="line-clamp-2 min-w-0 break-words text-[18px] font-extrabold">{s.name}</span>
             {isAnt && <AntBadge />}
           </span>
-          <span className="block truncate text-[15px] leading-5 text-text-muted">
+          <span className="line-clamp-2 block break-words text-[15px] leading-5 text-text-muted">
             {when} · {category ? `${category.name} · ` : ''}
             {s.accountName}
           </span>

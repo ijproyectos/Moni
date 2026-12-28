@@ -44,7 +44,7 @@ export function BalanceSparkline({ series }: { series: readonly BalancePoint[] |
   const label =
     hidden || !first || !last
       ? 'Evolución de tu dinero disponible en los últimos días'
-      : `Evolución de tu dinero disponible en los últimos ${series.length} días: de ${formatArs(first.cents)} a ${formatArs(last.cents)}`
+      : `Evolución de tu dinero disponible ${series.length === 1 ? 'hoy' : `en los últimos ${series.length} días`}: de ${formatArs(first.cents)} a ${formatArs(last.cents)}`
 
   return (
     <svg

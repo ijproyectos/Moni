@@ -28,7 +28,7 @@ describe('ahorros', () => {
 
   it('formats each currency with its own symbol', () => {
     expect(formatSaving(150_000_00, 'ARS')).toBe('$150.000')
-    expect(formatSaving(300_50, 'USD')).toBe('US$ 300,5')
+    expect(formatSaving(300_50, 'USD')).toBe('US$ 300,50')
   })
 
   it('reads a row from the database', () => {

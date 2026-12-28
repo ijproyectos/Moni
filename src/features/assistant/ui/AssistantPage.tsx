@@ -4,8 +4,8 @@ import { useGoBack } from '@/shared/lib/useGoBack'
 import { MENTA_CIRCLE } from '@/shared/ui/mentaStyles'
 import mascot from '@/assets/mascot/expresion_feliz.svg'
 import { Page } from '@/shared/ui/kit'
-import { HolidayHat } from '@/shared/ui/HolidayHat'
-import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { PartyHat } from '@/shared/ui/PartyHat'
+import { HAT_PLACEMENT } from '@/shared/ui/partyHatPlacement'
 import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { SUGGESTIONS } from '../domain/chat'
 import { AssistantConversation } from './AssistantConversation'
@@ -28,10 +28,10 @@ export function AssistantHeader({ onBack }: { onBack?: () => void }) {
         </button>
       )}
       {festive ? (
-        // Holiday season: the avatar wears a Santa hat.
+        // Holiday season: the avatar wears a party hat.
         <span className="relative flex shrink-0">
           {avatar}
-          <HolidayHat className={HAT_PLACEMENT.framedHead} />
+          <PartyHat className={HAT_PLACEMENT.framedHead} />
         </span>
       ) : (
         avatar

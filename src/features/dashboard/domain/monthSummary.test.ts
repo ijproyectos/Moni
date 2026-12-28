@@ -1,4 +1,4 @@
-import { isVirtualCategoryId, parseMonthSummary } from './monthSummary'
+import { dailyWithoutSavings, isVirtualCategoryId, parseMonthSummary } from './monthSummary'
 
 describe('parseMonthSummary', () => {
   it('converts every amount to integer cents', () => {
@@ -48,27 +48,67 @@ describe('parseMonthSummary', () => {
     const base = { income: 0, expense: 5000, balance: 0, available_balance: 0, by_category: [], daily: [], recent: [] }
     expect(parseMonthSummary(base)).toMatchObject({ savingsOutCents: 0, savingsInCents: 0 })
     expect(parseMonthSummary({ ...base, savings_out: 1500.5, savings_in: 20 })).toMatchObject({
-      expenseCents: 500000,
+      expenseCents: 349950,
       savingsOutCents: 150050,
       savingsInCents: 2000,
     })
   })
 
-  it('keeps the Ahorro bucket and accepts recent movements without an account', () => {
+  it('leaves savings out of spending, balance and the category breakdown', () => {
+    const summary = parseMonthSummary({
+      income: 10000,
+      expense: 1000,
+      balance: 9000,
+      savings_out: 400,
+      available_balance: 0,
+      by_category: [
+        { category_id: 'c1', name: 'Comida', color: '#000000', icon: 'Heart', amount: 400, percent: 40 },
+        { category_id: 'c2', name: 'Bus', color: '#000000', icon: 'Heart', amount: 200, percent: 20 },
+        { category_id: 'savings:out', name: 'Ahorro', color: '#0EA5E9', icon: 'PiggyBank', amount: 400, percent: 40 },
+      ],
+      daily: [],
+      recent: [],
+    })
+    expect(summary.expenseCents).toBe(60000)
+    expect(summary.savingsOutCents).toBe(40000)
+    expect(summary.balanceCents).toBe(940000)
+    expect(summary.byCategory.map((c) => c.categoryId)).toEqual(['c1', 'c2'])
+    expect(summary.byCategory.map((c) => c.percent)).toEqual([66.7, 33.3])
+  })
+
+  it('accepts recent movements without an account', () => {
     const summary = parseMonthSummary({
       income: 0,
       expense: 1000,
       balance: 0,
       available_balance: 0,
-      by_category: [{ category_id: 'savings:out', name: 'Ahorro', color: '#0EA5E9', icon: 'PiggyBank', amount: 1000, percent: 100 }],
+      by_category: [],
       daily: [],
       recent: [{ id: 'r', kind: 'expense', amount: 10, occurred_on: '2026-10-01', note: null, account_id: null, account_name: 'Ahorros', category_name: null, category_color: null, category_icon: null }],
     })
-    expect(summary.byCategory[0]).toMatchObject({ categoryId: 'savings:out', name: 'Ahorro', icon: 'PiggyBank' })
     expect(summary.recent[0]?.accountId).toBeNull()
   })
 
   it('treats the savings bucket as non-navigable (virtual)', () => {
     expect(isVirtualCategoryId('savings:out')).toBe(true)
+  })
+})
+
+describe('dailyWithoutSavings', () => {
+  const daily = [
+    { day: '2026-10-03', expenseCents: 5000, incomeCents: 0 },
+    { day: '2026-10-05', expenseCents: 3000, incomeCents: 0 },
+    { day: '2026-10-09', expenseCents: 1000, incomeCents: 2000 },
+  ]
+  it('takes the saved money out of each day and drops days left with nothing', () => {
+    const result = dailyWithoutSavings(daily, new Map([['2026-10-03', 2000], ['2026-10-05', 3000], ['2026-10-09', 1000]]))
+    expect(result).toEqual([
+      { day: '2026-10-03', expenseCents: 3000, incomeCents: 0 },
+      { day: '2026-10-09', expenseCents: 0, incomeCents: 2000 },
+    ])
+  })
+  it('leaves the days alone without savings and never goes below zero', () => {
+    expect(dailyWithoutSavings(daily, new Map())).toEqual(daily)
+    expect(dailyWithoutSavings(daily, new Map([['2026-10-03', 99_999]])).map((d) => d.day)).toEqual(['2026-10-05', '2026-10-09'])
   })
 })

@@ -5,6 +5,7 @@ import {
   isConfirmable,
   isSavingsMove,
   movementBrand,
+  savedCents,
   statisticsKind,
   isScheduled,
   signedAmount,
@@ -130,13 +131,18 @@ describe('savings movements', () => {
     expect(groupKindLabel('savings_in')).toBe('Retiro de ahorro')
   })
 
-  it('never counts as plain statistics, but savings_out is expense and savings_in is not income', () => {
+  it('savedCents adds only posted savings_out, apart from spending', () => {
+    expect(savedCents([out, back, { ...out, status: 'voided' }, makeTransaction({ kind: 'expense', amountCents: 900 })])).toBe(5000)
+    expect(savedCents([])).toBe(0)
+  })
+
+  it('never counts as statistics: saving is not spending and a withdrawal is not income', () => {
     expect(countsInStatistics(out)).toBe(false)
     expect(countsInStatistics(back)).toBe(false)
-    expect(statisticsKind(out)).toBe('expense')
+    expect(statisticsKind(out)).toBeNull()
     expect(statisticsKind(back)).toBeNull()
     expect(statisticsKind({ ...out, status: 'voided' })).toBeNull()
-    expect(signedAmount(out)).toBe(-5000)
+    expect(signedAmount(out)).toBe(0)
     expect(signedAmount(back)).toBe(0)
   })
 })

@@ -6,9 +6,9 @@ import { SUSPENDED_MESSAGE } from '@/features/support/domain/support'
 import { MessageCircle, Sun, UsersRound } from 'lucide-react'
 import { cn } from '@/shared/ui/cn'
 import { FOCUS_RING } from '@/shared/ui/focusRing'
-import { HolidayGarland } from '@/shared/ui/HolidayGarland'
-import { HolidayHat } from '@/shared/ui/HolidayHat'
-import { HAT_PLACEMENT } from '@/shared/ui/holidayHatPlacement'
+import { NewYearFireworks } from '@/shared/ui/NewYearFireworks'
+import { PartyHat } from '@/shared/ui/PartyHat'
+import { HAT_PLACEMENT } from '@/shared/ui/partyHatPlacement'
 import { useHolidaySeason } from '@/shared/ui/useHolidaySeason'
 import { APPLE_PILL, MINT_PILL } from '@/shared/ui/mentaStyles'
 
@@ -90,12 +90,12 @@ export function WelcomePage() {
           )}
         >
           {festive ? (
-            // Holiday season: a garland on the header's top-right corner and a Santa hat on Moni.
+            // Holiday season: fireworks on the header's top-right corner and a party hat on Moni.
             <>
-              <HolidayGarland tone="onDark" className="right-0 top-[env(safe-area-inset-top)]" />
+              <NewYearFireworks tone="onDark" className="right-0 top-[env(safe-area-inset-top)]" />
               <div className="relative flex">
                 <img src={mascotUrl} alt="Moni" className={MASCOT} />
-                <HolidayHat className={HAT_PLACEMENT.framedCharacter} />
+                <PartyHat className={HAT_PLACEMENT.framedCharacter} />
               </div>
             </>
           ) : (
