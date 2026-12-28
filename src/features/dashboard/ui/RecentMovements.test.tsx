@@ -307,6 +307,47 @@ describe('RecentMovements: groups by day and expands', () => {
     expect(screen.getByRole('link', { name: 'Ver los 40' })).toHaveAttribute('href', '/actividad')
   })
 
+  it('the "latest" day header adds the plain expenses and the group expenses paid, nothing else', () => {
+    render(
+      <MemoryRouter>
+        <RecentMovements
+          variant="latest"
+          today="2026-11-05"
+          movements={[
+            movement({ id: 'a', kind: 'expense', amountCents: 1_000_00, occurredOn: '2026-11-05' }),
+            movement({
+              id: 'b',
+              kind: 'shared_payment',
+              amountCents: 2_000_00,
+              occurredOn: '2026-11-05',
+              groupName: 'Brasil',
+            }),
+            movement({ id: 'c', kind: 'income', amountCents: 50_000_00, occurredOn: '2026-11-05' }),
+            movement({
+              id: 'd',
+              kind: 'settlement_out',
+              amountCents: 7_000_00,
+              occurredOn: '2026-11-05',
+            }),
+            movement({
+              id: 'e',
+              kind: 'shared_payment',
+              amountCents: 400_00,
+              occurredOn: '2026-11-04',
+              groupName: 'Brasil',
+            }),
+            movement({ id: 'f', kind: 'income', amountCents: 9_000_00, occurredOn: '2026-11-03' }),
+          ]}
+        />
+      </MemoryRouter>,
+    )
+    const header = (name: string) =>
+      screen.getByRole('heading', { level: 3, name }).parentElement as HTMLElement
+    expect(header('Hoy')).toHaveTextContent(/Gastado en el día: \$3\.000/)
+    expect(header('Ayer')).toHaveTextContent(/Gastado en el día: \$400/)
+    expect(header('Martes 3 de noviembre')).not.toHaveTextContent(/Gastado/)
+  })
+
   it('the "latest" variant groups by day, each date once, newest first', () => {
     render(
       <MemoryRouter>

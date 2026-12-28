@@ -52,6 +52,7 @@ import {
   type TripCandidate,
   type TripSpentInput,
 } from './trips.ts'
+import { selectGroup, shapeGroupExpenses, shapeGroupOptions, toGroupCandidates } from './groupExpenses.ts'
 import { convertFromArs, convertToArs } from '../_shared/currencyConvert.ts'
 import { createFxProvider, type FxProvider } from '../_shared/whatsappConvert.ts'
 import { WATCH_LIMIT } from '../_shared/assistantWatches.ts'
@@ -511,10 +512,10 @@ const TRIP_PAGE_SIZE = 1000
 const TRIP_MAX_PAGES = 5
 
 /** Rows of one trip's expenses, paged under PostgREST's max_rows; reaching the ceiling with a full page reports `truncated`. */
-async function fetchTripRows(build: () => DbQuery): Promise<{ rows: unknown[]; truncated: boolean }> {
+async function fetchTripRows(build: () => DbQuery, tieBreaker = 'id'): Promise<{ rows: unknown[]; truncated: boolean }> {
   const rows: unknown[] = []
   for (let page = 0; page < TRIP_MAX_PAGES; page++) {
-    const data = check(await build().order('id').range(page * TRIP_PAGE_SIZE, page * TRIP_PAGE_SIZE + TRIP_PAGE_SIZE - 1))
+    const data = check(await build().order(tieBreaker).range(page * TRIP_PAGE_SIZE, page * TRIP_PAGE_SIZE + TRIP_PAGE_SIZE - 1))
     const batch = Array.isArray(data) ? data : []
     rows.push(...batch)
     if (batch.length < TRIP_PAGE_SIZE) return { rows, truncated: false }
@@ -570,6 +571,76 @@ async function runGetTripStatus(db: Db, tripName: string | null, today: string):
     selection.picked.map(async (c) => shapeTripStatus(c, await loadTripSpent(db, c), today)),
   )
   return serializeToolResult({ status: 'ok', trips })
+}
+
+/**
+ * get_group_expenses: the shared expenses (members and guests) of one of the caller's active groups. Everything is read with the caller's JWT:
+ * RLS only lets an active member see the rows of their groups. Member names come from get_group_balances (already used by
+ * get_group_balances), so no extra RPC is needed.
+ */
+async function runGetGroupExpenses(
+  db: Db,
+  args: { groupName: string | null; from: string | null; to: string | null; limit: number },
+  userId: string | null,
+): Promise<ToolRunResult> {
+  const groups = toGroupCandidates(check(await db.rpc('get_my_groups')))
+  const selection = selectGroup(groups, args.groupName)
+  if (selection.status !== 'ok') {
+    return serializeToolResult({ status: selection.status, options: shapeGroupOptions(selection.options) })
+  }
+  const group = selection.picked
+  const dated = (q: DbQuery): DbQuery => {
+    let out = q
+    if (args.from !== null) out = out.gte('occurred_on', args.from)
+    if (args.to !== null) out = out.lte('occurred_on', args.to)
+    return out
+  }
+  const [expenses, splits, guestExpenses, guestParts, guests, balances, categories] = await Promise.all([
+    fetchTripRows(() =>
+      dated(
+        db.from('shared_expenses').select('id, paid_by, amount, description, template_slug, occurred_on, status, created_at').eq('group_id', group.id),
+      )
+        .order('occurred_on', { ascending: false })
+        .order('created_at', { ascending: false }),
+    ),
+    userId === null
+      ? Promise.resolve({ rows: [] as unknown[], truncated: false })
+      : fetchTripRows(() => db.from('shared_expense_splits').select('expense_id, share_amount').eq('group_id', group.id).eq('user_id', userId), 'expense_id'),
+    // People without an account: the app only shows their posted expenses.
+    fetchTripRows(() =>
+      dated(
+        db.from('group_guest_expenses').select('id, amount, description, template_slug, occurred_on, status, created_at').eq('group_id', group.id).eq('status', 'posted'),
+      )
+        .order('occurred_on', { ascending: false })
+        .order('created_at', { ascending: false }),
+    ),
+    fetchTripRows(
+      () => db.from('group_guest_expense_parts').select('expense_id, person_id, role, amount').eq('group_id', group.id).order('expense_id').order('person_id'),
+      'role',
+    ),
+    fetchTripRows(() => db.from('group_guests').select('id, name, linked_user_id').eq('group_id', group.id)),
+    db.rpc('get_group_balances', { p_group: group.id }),
+    db.from('category_templates').select('slug, name'),
+  ])
+  const categoryRows = check(categories)
+  return serializeToolResult(
+    shapeGroupExpenses(
+      group,
+      {
+        expenses: expenses.rows,
+        mySplits: splits.rows,
+        guestExpenses: guestExpenses.rows,
+        guestParts: guestParts.rows,
+        guests: guests.rows,
+        balances: check(balances),
+        categories: Array.isArray(categoryRows) ? categoryRows : [],
+        truncated: expenses.truncated || splits.truncated || guestExpenses.truncated || guestParts.truncated,
+      },
+      userId,
+      args.limit,
+      { from: args.from, to: args.to },
+    ),
+  )
 }
 
 /** Runs one tool call. Never throws and never returns raw database messages: the model gets short codes only. */
@@ -726,6 +797,8 @@ export async function executeTool(
         )
         return serializeToolResult(shapeGroupBalances(list, balances, ctx.userId))
       }
+      case 'get_group_expenses':
+        return await runGetGroupExpenses(db, args, ctx.userId)
       case 'get_small_expenses': {
         const data = check(
           await db.rpc('get_ant_expenses', { p_month: args.month, p_max_amount: args.threshold }),
