@@ -43,7 +43,7 @@ function monthsFor(
   return { shown: ytd, bars: ytd }
 }
 
-/** Estadísticas (screen 23, at /este-mes): Mes / 6 meses / Año, spending by category, expenses vs income and savings. */
+/** Informes (screen 23, at /este-mes): Mes / 6 meses / Año, spending by category, expenses vs income and savings. */
 export function MonthReportPage() {
   const formatMoney = useFormatMoney()
   const latest = monthStart(todayIso())
@@ -106,7 +106,7 @@ export function MonthReportPage() {
 
   return (
     <section className="flex flex-col gap-3 px-[18px] pb-4 pt-1">
-      <MentaHeader title="Estadísticas" subtitle={subtitle} backTo="/mas" />
+      <MentaHeader title="Informes" subtitle={subtitle} backTo="/mas" />
       <SegmentedControl
         label="Período"
         variant="menta"

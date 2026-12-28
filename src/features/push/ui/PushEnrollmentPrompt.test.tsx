@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
+import type { User } from '@supabase/supabase-js'
 import { installFakePush, type FakePush } from '../api/pushTestEnv'
 
 const rpc = vi.hoisted(() => vi.fn())
@@ -11,13 +12,18 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebK
 let fake: FakePush | null = null
 
 // The "closed for this session" flag lives in the module: load a fresh copy per test, like a new app start.
-async function renderPrompt(path = '/') {
+async function renderPrompt(path = '/', userId = 'u1') {
   vi.resetModules()
   const { PushEnrollmentPrompt } = await import('./PushEnrollmentPrompt')
+  // Same fresh module graph as the component, or the context would be a different object.
+  const { AuthContext } = await import('@/features/auth/api/authContext')
+  const auth = { session: null, user: { id: userId } as User, isLoading: false }
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <PushEnrollmentPrompt />
-    </MemoryRouter>,
+    <AuthContext.Provider value={auth}>
+      <MemoryRouter initialEntries={[path]}>
+        <PushEnrollmentPrompt />
+      </MemoryRouter>
+    </AuthContext.Provider>,
   )
 }
 
@@ -27,6 +33,7 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 beforeEach(() => {
+  window.localStorage.clear()
   rpc.mockReset()
   rpc.mockResolvedValue({ data: null, error: null })
   vi.stubEnv('VITE_VAPID_PUBLIC_KEY', 'SGk')
@@ -51,15 +58,22 @@ describe('PushEnrollmentPrompt', () => {
     expect(screen.queryByText('Activá los avisos de Moni')).not.toBeInTheDocument()
   })
 
-  it('closing it hides it for this session only and offers no "never again"', async () => {
+  it('"Ahora no" is remembered for that person: reloading (a fresh app start) does not ask again', async () => {
     fake = installFakePush({})
     await renderPrompt()
-    expect(screen.queryByText(/no volver a mostrar|nunca más/i)).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Ahora no' }))
     expect(screen.queryByText('Activá los avisos de Moni')).not.toBeInTheDocument()
-    // A new app start (fresh module state) asks again.
+    // A new app start (fresh module state), same person: stays hidden.
     const again = await renderPrompt()
-    expect(again.getByText('Activá los avisos de Moni')).toBeInTheDocument()
+    expect(again.queryByText('Activá los avisos de Moni')).not.toBeInTheDocument()
+  })
+
+  it('the refusal belongs to that person only: someone else on the same device is still asked', async () => {
+    fake = installFakePush({})
+    await renderPrompt('/', 'u1')
+    await userEvent.click(screen.getByRole('button', { name: 'Ahora no' }))
+    const other = await renderPrompt('/', 'u2')
+    expect(other.getByText('Activá los avisos de Moni')).toBeInTheDocument()
   })
 
   it('does not ask when the permission is already granted: it subscribes silently instead', async () => {

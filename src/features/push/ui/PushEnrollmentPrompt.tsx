@@ -1,11 +1,34 @@
 import { useState } from 'react'
 import { useLocation } from 'react-router'
+import { useAuth } from '@/features/auth/api/authContext'
 import { Button } from '@/shared/ui/Button'
 import { useToast } from '@/shared/ui/toastContext'
 import { getVapidPublicKey, usePushSubscription } from '../api/usePushSubscription'
 
-// Closing the card only hides it until the next app start: there is no "don't show again", because push is always on.
+// "Ahora no" is remembered per person on this device, so reloading or reopening the app does not bring the card back
+// (nothing about it reaches the database). There is no timer that offers it again: the person can still turn the
+// notices on at any time from Configuración (PushNotificationsRow). "Entendido" (iPhone install tip) only hides it
+// for the current session, since that tip is not a refusal.
+const DISMISSED_KEY = (userId: string) => `moni:push-prompt-dismissed:v1:${userId}`
 let closedThisSession = false
+
+function wasDismissed(userId: string | undefined): boolean {
+  if (!userId) return false
+  try {
+    return window.localStorage.getItem(DISMISSED_KEY(userId)) === '1'
+  } catch {
+    return false
+  }
+}
+
+function rememberDismissed(userId: string | undefined) {
+  if (!userId) return
+  try {
+    window.localStorage.setItem(DISMISSED_KEY(userId), '1')
+  } catch {
+    // Private mode or full storage: it only lasts this session.
+  }
+}
 
 /**
  * Non-blocking card on Inicio that asks for the notification permission (a browser permission needs a tap) or, on an
@@ -22,14 +45,16 @@ function Prompt() {
   const { pathname } = useLocation()
   const { state, needsInstall, enable } = usePushSubscription()
   const toast = useToast()
-  const [closed, setClosed] = useState(closedThisSession)
+  const { user } = useAuth()
+  const [closed, setClosed] = useState(() => closedThisSession || wasDismissed(user?.id))
 
   const undecided = typeof Notification !== 'undefined' && Notification.permission === 'default'
   const askable = (state === 'off' || state === 'working') && undecided
   if (pathname !== '/' || closed || !(askable || needsInstall)) return null
 
-  function close() {
+  function close(remember = false) {
     closedThisSession = true
+    if (remember) rememberDismissed(user?.id)
     setClosed(true)
   }
 
@@ -56,7 +81,7 @@ function Prompt() {
               En iPhone, tocá Compartir y elegí “Agregar a pantalla de inicio”. Después abrí Moni
               desde ahí.
             </p>
-            <Button variant="primary" className="h-12 text-base" onClick={close}>
+            <Button variant="primary" className="h-12 text-base" onClick={() => close()}>
               Entendido
             </Button>
           </>
@@ -77,7 +102,7 @@ function Prompt() {
               >
                 Activar avisos
               </Button>
-              <Button variant="ghost" className="text-cream" onClick={close}>
+              <Button variant="ghost" className="text-cream" onClick={() => close(true)}>
                 Ahora no
               </Button>
             </div>

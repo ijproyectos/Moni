@@ -50,7 +50,7 @@ function setup() {
   return userEvent.setup()
 }
 
-describe('MonthReportPage (Estadísticas)', () => {
+describe('MonthReportPage (Informes)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-15T15:00:00-03:00'))
@@ -60,7 +60,7 @@ describe('MonthReportPage (Estadísticas)', () => {
 
   it('starts on the current month with Mes / 6 meses / Año', () => {
     setup()
-    expect(screen.getByRole('heading', { name: 'Estadísticas' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Informes' })).toBeInTheDocument()
     expect(screen.getAllByText('Noviembre 2026').length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Mes' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: '6 meses' })).toBeInTheDocument()

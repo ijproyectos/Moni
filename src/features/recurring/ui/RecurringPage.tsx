@@ -30,7 +30,7 @@ export function RecurringPage() {
   return (
     <section className="flex flex-col gap-3 px-[18px] pb-4 pt-1">
       <MentaHeader
-        title={tab === 'suscripciones' ? 'Suscripciones' : 'Gastos fijos'}
+        title="Pagos recurrentes"
         subtitle={tab === 'gastos-fijos' ? (fixedSummary ?? undefined) : undefined}
         backTo="/mas"
         action={

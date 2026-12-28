@@ -87,7 +87,7 @@ export function YearReportPage() {
           En promedio, {formatArs(average)} por mes
         </p>
         <div
-          className="relative mt-6 flex h-48 items-end gap-1.5"
+          className="relative mt-6 flex h-48 items-end gap-1"
           role="img"
           aria-label="Gastos por mes"
         >
@@ -126,11 +126,16 @@ export function YearReportPage() {
             )
           })}
         </div>
-        <div className="mt-2 flex gap-1.5 text-center text-[13px] text-text-muted-on-dark">
+        {/* One line per label, even on 360px: the font shrinks with the width and never breaks a word (the page allows
+            breaking anywhere, which split "May" and "Ago"). Same gap as the bars so each label stays under its column. */}
+        <div className="mt-2 flex gap-1 text-center text-[clamp(9.5px,2.8vw,13px)] tracking-tight text-text-muted-on-dark">
           {totals.map((t) => (
             <span
               key={t.month}
-              className={cn('flex-1', top && t.month === top.month && 'font-extrabold text-cream')}
+              className={cn(
+                'min-w-0 flex-1 whitespace-nowrap',
+                top && t.month === top.month && 'font-extrabold text-cream',
+              )}
             >
               {short(t.month)}
             </span>

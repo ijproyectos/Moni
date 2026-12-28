@@ -250,7 +250,7 @@ export function HealthPage() {
 
   return (
     <section className="flex flex-col gap-3 px-[18px] pb-4 pt-1">
-      <MentaHeader title="Salud financiera" subtitle={formatMonthYear(latest)} backTo="/perfil" />
+      <MentaHeader title="Salud financiera" subtitle={formatMonthYear(latest)} fallbackTo="/mas" />
 
       {health.isLoading || insights.isLoading ? (
         <div role="status" aria-label="Cargando salud financiera" className="flex flex-col gap-3">

@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import type { FinancialHealth } from '../api/useFinancialHealth'
 import type { HealthInsights } from '../api/useHealthInsights'
 import { computeHealthScore, healthSeries, suggestImprovement, type HealthMonthInput } from '../domain/healthScore'
@@ -121,6 +121,34 @@ describe('HealthPage', () => {
     expect(factors).toHaveTextContent('Colchón de ahorro · meta 3 meses1,4 meses de gastosBajo')
     expect(screen.getByRole('img', { name: /Colchón de ahorro: 1,4 meses de gastos, meta 3 meses/ })).toBeInTheDocument()
     expect(screen.getByText(/Armá tu colchón hasta 3 meses de gastos \(hoy 1,4 meses\)/)).toBeInTheDocument()
+  })
+
+  describe('back button', () => {
+    function setupAt(entries: string[]) {
+      render(
+        <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+          <Routes>
+            <Route path="/salud" element={<HealthPage />} />
+            <Route path="/mas" element={<p>pantalla Explorar</p>} />
+            <Route path="/perfil" element={<p>pantalla Perfil</p>} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    }
+
+    it('goes back to the screen the person came from, not always to Perfil', async () => {
+      state.health = build()
+      setupAt(['/perfil', '/salud'])
+      await userEvent.click(screen.getByRole('button', { name: 'Volver' }))
+      expect(screen.getByText('pantalla Perfil')).toBeInTheDocument()
+    })
+
+    it('opened directly by URL, it goes to Explorar', async () => {
+      state.health = build()
+      setupAt(['/salud'])
+      await userEvent.click(screen.getByRole('button', { name: 'Volver' }))
+      expect(screen.getByText('pantalla Explorar')).toBeInTheDocument()
+    })
   })
 
   it('hides the delta when the previous month cannot be scored', () => {
