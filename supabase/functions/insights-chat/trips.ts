@@ -157,6 +157,53 @@ export function tripState(c: Pick<TripCandidate, 'startsOn' | 'endsOn'>, today: 
   return 'ongoing'
 }
 
+/**
+ * Thresholds of the deterministic verdict (pace.status). Compared in percentage POINTS between the budget used (percent_used)
+ * and the share of the trip already elapsed (time_elapsed_percent):
+ *   - percent_used <= elapsed - clearMarginPoints -> 'ahead' (clearly below the time elapsed);
+ *   - percent_used <= elapsed + clearMarginPoints -> 'on_track' (within the margin, or below but not clearly);
+ *   - above that but not over the budget -> 'tight'; spent > budget -> 'over_budget'.
+ * The projection needs at least minDaysForProjection elapsed days (one day is too noisy).
+ */
+export const TRIP_PACE = { clearMarginPoints: 10, minDaysForProjection: 2 } as const
+
+export type TripPaceStatus =
+  'ahead' | 'on_track' | 'tight' | 'over_budget' | 'not_started' | 'ended_under' | 'ended_over'
+
+export interface TripPace {
+  status: TripPaceStatus
+  projected_total?: number
+  projected_over_budget?: boolean
+}
+
+/** The verdict of a trip, computed from the same numbers the model reads. null = no verdict (no budget or spent unknown). */
+export function computeTripPace(args: {
+  state: TripState
+  budget: number | null
+  spent: number | null
+  daysElapsed: number
+  daysTotal: number
+}): TripPace | null {
+  const { state, budget, spent, daysElapsed, daysTotal } = args
+  if (budget === null || spent === null) return null
+  if (state === 'upcoming') return { status: 'not_started' }
+  if (state === 'ended') return { status: spent > budget ? 'ended_over' : 'ended_under' }
+  const percentUsed = (spent / budget) * 100
+  const elapsedPercent = (daysElapsed / daysTotal) * 100
+  let status: TripPaceStatus
+  if (spent > budget) status = 'over_budget'
+  else if (percentUsed <= elapsedPercent - TRIP_PACE.clearMarginPoints) status = 'ahead'
+  else if (percentUsed <= elapsedPercent + TRIP_PACE.clearMarginPoints) status = 'on_track'
+  else status = 'tight'
+  const pace: TripPace = { status }
+  if (daysElapsed >= TRIP_PACE.minDaysForProjection) {
+    const projected = money((spent / daysElapsed) * daysTotal)
+    pace.projected_total = projected
+    pace.projected_over_budget = projected > budget
+  }
+  return pace
+}
+
 export interface TripSpentInput {
   /** null = could not be computed (reason says why). */
   spent: number | null
@@ -195,6 +242,9 @@ export function shapeTripStatus(c: TripCandidate, input: TripSpentInput, today: 
     over_budget: spent !== null && c.budget !== null ? spent > c.budget : null,
   }
   if (spent !== null && daysElapsed > 0) out.daily_average_spent = money(spent / daysElapsed)
+  out.time_elapsed_percent = Math.round((daysElapsed / daysTotal) * 1000) / 10
+  const pace = computeTripPace({ state, budget: c.budget, spent, daysElapsed, daysTotal })
+  if (pace) out.pace = pace
   if (state === 'ongoing' && remaining !== null && remaining > 0 && daysLeft > 0) out.daily_allowance_left = Math.floor(remaining / daysLeft)
   if (input.notValued > 0) out.expenses_not_valued = input.notValued
   if (input.truncated) out.spent_is_lower_bound = true
