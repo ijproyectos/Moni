@@ -15,7 +15,7 @@ import { todayIso } from '@/shared/lib/month'
 import { AmountDisplay } from '@/shared/ui/AmountDisplay'
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog'
 import type { RecentMovement } from '../domain/monthSummary'
-import { groupMovementsByDay } from '../domain/recentMovements'
+import { daySpentCents, groupMovementsByDay } from '../domain/recentMovements'
 import { CategoryIconCircle } from '@/shared/ui/IconCircle'
 import { MovementAvatar } from '@/shared/ui/MovementAvatar'
 import { SwipeRow } from '@/shared/ui/SwipeRow'
@@ -49,11 +49,6 @@ function subtitleOf(m: RecentMovement): string {
   const groupLabel = groupKindLabel(m.kind)
   if (groupLabel) return [groupLabel, m.groupName, m.accountName].filter(Boolean).join(' · ')
   return `${m.categoryName ?? 'Sin categoría'} · ${m.accountName}`
-}
-
-/** What was spent on a day: the plain expenses (not income, savings or adjustments), for the day header. */
-function dayExpenseCents(movements: readonly RecentMovement[]): number {
-  return movements.filter((m) => m.kind === 'expense').reduce((sum, m) => sum + m.amountCents, 0)
 }
 
 /** How many of the newest movements (any date) Inicio lists, grouped by day. */
@@ -185,7 +180,12 @@ export function RecentMovements({
           <section key={day.date} aria-label={dayLabel(day.date, today)} className="mt-2">
             <div className="flex items-baseline justify-between py-1 text-[14px] text-[#566A5C] dark:text-text-muted">
               <h3>{dayLabel(day.date, today)}</h3>
-              {dayExpenseCents(day.movements) > 0 && <AmountDisplay cents={dayExpenseCents(day.movements)} />}
+              {daySpentCents(day.movements) > 0 && (
+                <span>
+                  <span className="sr-only">Gastado en el día: </span>
+                  <AmountDisplay cents={daySpentCents(day.movements)} />
+                </span>
+              )}
             </div>
             <ul className="divide-y divide-[#DCD8BF] dark:divide-line">
               {day.movements.map((m) => {

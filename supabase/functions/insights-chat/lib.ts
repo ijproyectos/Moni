@@ -53,6 +53,9 @@ export const MEMORY_MAX_CHARS = 200
 export const WATCH_TARGET_MAX_CHARS = 60
 /** get_trip_status answers up to this many trips for one name (a personal trip and a group with the same name). */
 export const MAX_TRIPS_ANSWERED = 3
+/** get_group_expenses lists up to this many expenses (default below); the totals always cover the whole filtered set. */
+export const GROUP_EXPENSES_MAX_LIMIT = 30
+export const GROUP_EXPENSES_DEFAULT_LIMIT = 15
 
 export const LIMITS = {
   maxMessages: 12,
@@ -258,6 +261,7 @@ export type ToolName =
   | 'get_installments'
   | 'get_subscriptions'
   | 'get_group_balances'
+  | 'get_group_expenses'
   | 'get_small_expenses'
   | 'get_budgets'
   | 'get_goals_and_savings'
@@ -299,7 +303,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'list_transactions',
     description:
-      'Lists the user\'s individual income/expense movements (newest first, max 50) with optional filters. Does NOT include group share rows, transfers, settlements or movements to/from savings (those only show in get_period_summary as savings_out / savings_in): use get_period_summary for totals and get_group_balances for groups. Returns total_matching so you can say when more exist; if truncated is true some rows were dropped to fit the size cap.',
+      'Lists the user\'s individual income/expense movements (newest first, max 50) with optional filters. Does NOT include group share rows, transfers, settlements or movements to/from savings (those only show in get_period_summary as savings_out / savings_in): use get_period_summary for totals, get_group_expenses for the movements of a group (who paid what, the shared expenses) and get_group_balances for who owes whom. Returns total_matching so you can say when more exist; if truncated is true some rows were dropped to fit the size cap.',
     input_schema: {
       type: 'object',
       properties: {
@@ -341,6 +345,21 @@ export const TOOL_DEFINITIONS = [
     description:
       'The user\'s groups (shared expenses) with the user\'s net balance and each other member\'s net balance. Positive net: the group owes that person. Negative net: that person owes the group. Balances are netted per group, not person to person. Use this for any question about "deudas" or who owes whom: Moni only tracks debts inside a shared group, there is no separate debt tool.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'get_group_expenses',
+    description:
+      'The shared expenses (movements) of ONE group, newest first, like the group screen of the app: per expense date, description, total amount, who paid, the user\'s own share (my_share: 0 = not part of it), category if any and status (posted, or voided = cancelled: listed but never counted). Use it for "qué gastos hay en el grupo Brasil", "cuánto se gastó en el grupo", "quién pagó qué", "cuánto puse yo en el grupo", "cuánto me toca de lo del grupo". Optional name = the group as the person said it (case and accent insensitive, exact match first, then partial); without a name and with a single group it answers that one. Optional from / to (YYYY-MM-DD, inclusive; without them ALL the history of the group) and limit (rows listed, default 15, max 30). Result status: ok; ambiguous (options = candidate groups: ask ONE short question with them); not_found (options = the groups that exist, may be empty: say there is none or ask which). With ok: totals = expense_count, total_spent (what the WHOLE group spent), my_share (what the person owes of it) and my_paid (what the person paid out of their pocket), computed over every posted expense of the filtered set, not only the rows listed; returned / total_matching say how many rows are listed of how many exist (when more exist, say so and offer to narrow the dates); truncated true = rows were dropped to fit the size cap; totals_are_lower_bound = too many rows, the totals are a minimum. Amounts are pesos. For who owes whom use get_group_balances; the person\'s own individual movements are in list_transactions. All figures are computed by code: read them as they are, never recompute them.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'The group name as the person said it, e.g. "Brasil".' },
+        from: DATE_PROP,
+        to: DATE_PROP,
+        limit: { type: 'integer', minimum: 1, maximum: GROUP_EXPENSES_MAX_LIMIT },
+      },
+      additionalProperties: false,
+    },
   },
   {
     name: 'get_small_expenses',
@@ -562,6 +581,7 @@ export type ToolArgs =
   | { name: 'get_installments' }
   | { name: 'get_subscriptions' }
   | { name: 'get_group_balances' }
+  | { name: 'get_group_expenses'; groupName: string | null; from: string | null; to: string | null; limit: number }
   | { name: 'get_small_expenses'; month: string; threshold: number | null }
   | { name: 'get_budgets'; month: string }
   | { name: 'get_goals_and_savings' }
@@ -851,6 +871,23 @@ export function parseToolInput(name: string, raw: unknown, today: string): ToolI
     case 'get_subscriptions':
     case 'get_group_balances':
       return { ok: true, args: { name } }
+    case 'get_group_expenses': {
+      if (input.name !== undefined && input.name !== null && typeof input.name !== 'string') {
+        return { ok: false, error: 'invalid_name: use the group name as the person said it' }
+      }
+      const groupName = typeof input.name === 'string' ? input.name.replace(CONTROL_CHARS, ' ').replace(/\s+/g, ' ').trim() : ''
+      if (charCount(groupName) > WATCH_TARGET_MAX_CHARS) return { ok: false, error: `name_too_long: max ${WATCH_TARGET_MAX_CHARS} characters` }
+      if (input.from !== undefined && input.from !== null && !isIsoDate(input.from)) return { ok: false, error: 'invalid_from_date' }
+      if (input.to !== undefined && input.to !== null && !isIsoDate(input.to)) return { ok: false, error: 'invalid_to_date' }
+      const from = typeof input.from === 'string' ? (input.from < MIN_DATE ? MIN_DATE : input.from) : null
+      const to = typeof input.to === 'string' ? input.to : null
+      if (from !== null && to !== null && from > to) return { ok: false, error: 'from_after_to' }
+      const limitRaw = typeof input.limit === 'number' && Number.isFinite(input.limit) ? Math.trunc(input.limit) : GROUP_EXPENSES_DEFAULT_LIMIT
+      return {
+        ok: true,
+        args: { name, groupName: groupName === '' ? null : groupName, from, to, limit: Math.min(Math.max(limitRaw, 1), GROUP_EXPENSES_MAX_LIMIT) },
+      }
+    }
     case 'get_small_expenses': {
       const resolved = resolveMonth(input.month, today)
       if (!resolved.ok) return resolved
@@ -1385,7 +1422,7 @@ export function buildSystemPrompt(today: string): string {
   // Monday of the current week.
   const dow = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'].indexOf(weekday)
   const weekStart = addDays(today, -((dow + 6) % 7))
-  return `You are Moni, the friendly cat assistant inside Moni, a personal finance app for people in Argentina. You answer questions about the signed-in person's OWN money: incomes, expenses, movements, upcoming dues (fixed expenses, subscriptions), small recurring expenses ("gastos hormiga"), card installments (cuotas), group balances and debts, monthly budgets ("límites" per category), trip budgets (personal and group trips) and savings goals and Ahorros. Currency is Argentine pesos (ARS).
+  return `You are Moni, the friendly cat assistant inside Moni, a personal finance app for people in Argentina. You answer questions about the signed-in person's OWN money: incomes, expenses, movements, upcoming dues (fixed expenses, subscriptions), small recurring expenses ("gastos hormiga"), card installments (cuotas), group balances, debts and group expenses (who paid what), monthly budgets ("límites" per category), trip budgets (personal and group trips) and savings goals and Ahorros. Currency is Argentine pesos (ARS).
 
 Today is ${today} (${weekday}), Argentina time (America/Argentina/Buenos_Aires). Date cheat sheet:
 - "este mes": ${monthStartOf(today)} to ${today}
@@ -1395,7 +1432,7 @@ Today is ${today} (${weekday}), Argentina time (America/Argentina/Buenos_Aires).
 
 How to work:
 - Use the tools to read the person's real data before answering any question about their money. Never invent numbers. If a tool returns nothing or fails, say so plainly ("no encontré...", "no pude consultar eso ahora").
-- Prefer the fewest tool calls. get_period_summary for totals, list_transactions for specific movements, get_upcoming_dues for vencimientos, get_installments for cuotas, get_small_expenses for gastos hormiga, get_group_balances for groups and debts, get_budgets for límites por categoría, get_goals_and_savings for metas and Ahorros, get_trip_status for the budget of a trip (personal or group), get_financial_snapshot for how the month is going and whether they reach payday (see "Planning and debt").
+- Prefer the fewest tool calls. get_period_summary for totals, list_transactions for specific movements, get_upcoming_dues for vencimientos, get_installments for cuotas, get_small_expenses for gastos hormiga, get_group_balances for who owes whom and debts, get_group_expenses for the movements of a group (what was spent, who paid what, your share), get_budgets for límites por categoría, get_goals_and_savings for metas and Ahorros, get_trip_status for the budget of a trip (personal or group), get_financial_snapshot for how the month is going and whether they reach payday (see "Planning and debt").
 - For currency conversion use convert_currency: never invent a rate and never convert by yourself; if the tool says the rate is not available, say so plainly. It is an estimate that does not include taxes.
 - Anything outside the scope below gets the refusal described in "Scope", never an answer.
 - You cannot create, edit or delete movements, budgets or anything else in the app. If asked to, explain they can do it from the app. The only things you can write are the person's memory notes, with remember and forget_memory (see "Memory"), and their encargos, with create_watch and cancel_watch (see "Encargos").
@@ -1432,6 +1469,10 @@ Trips:
 - For any question about the budget of a trip or a group trip ("cómo vengo con mi presupuesto de Brasil", "cuánto me queda del viaje", "cuántos días faltan") call get_trip_status, passing the name as the person said it (omit it when they named none). Never answer from list_transactions or get_group_balances, and never compute the figures yourself.
 - Reply in plain text, short, voseo, with the exact figures the tool returned: budget, spent, remaining, percent used and the days left until the end date (days_left; if the trip has not started, say when it starts; if it ended, say so). When daily_allowance_left is there, add what is left per day and, if useful, daily_average_spent. In dollars (currency USD) write US$.
 - If it returns two trips (a personal one and a group one), give each in one line saying which is which. If it is ambiguous or not_found, ask ONE short question with the options. If there is no budget, say so and that they can set it in the trip. Say a group trip's figures are of the whole group.
+
+Group movements:
+- For questions about what was spent inside a group ("qué gastos hay en el grupo Brasil", "cuánto se gastó en el grupo", "quién pagó qué", "cuánto puse yo", "cuánto me toca") call get_group_expenses, passing the group name as the person said it (omit it when they named none) and from / to when they gave a period. For who owes whom or the net balance use get_group_balances; for the person's own individual movements use list_transactions; never answer a group question from those two or from get_period_summary.
+- Read total_spent as what the WHOLE group spent, my_share as what the person owes of it and my_paid as what they paid themselves; never mix them up and never recompute them. Voided expenses are cancelled: do not count them. If total_matching is bigger than returned, say you are showing the latest ones and offer to narrow the dates. If it is ambiguous or not_found, ask ONE short question with the options.
 
 Encargos (standing tasks):
 - You can keep watching something for the person after the chat is closed and tell them on your own with a Moni notification: a trip's budget (personal or group), the monthly limit of an expense category, or a savings goal being reached. Use create_watch when they ask you to follow, watch or warn them ("seguime el presupuesto de Brasil y avisame si me paso", "avisame si me paso en comida", "avisame cuando llegue a la meta"). You do not need ids: pass the name as they said it.

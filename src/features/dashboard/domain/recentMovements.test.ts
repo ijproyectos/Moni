@@ -1,6 +1,6 @@
 import { makeTransaction } from '@/features/transactions/domain/testing'
 import type { Category } from '@/features/categories/domain/category'
-import { buildRecentMovements } from './recentMovements'
+import { buildRecentMovements, daySpentCents } from './recentMovements'
 
 const FOOD: Category = {
   id: 'cat-food',
@@ -60,7 +60,12 @@ describe('buildRecentMovements', () => {
 
   it('leaves out scheduled installments and voided movements', () => {
     const result = build([
-      makeTransaction({ id: 'future', occurredOn: '2026-12-01', installmentPlanId: 'plan', status: 'scheduled' }),
+      makeTransaction({
+        id: 'future',
+        occurredOn: '2026-12-01',
+        installmentPlanId: 'plan',
+        status: 'scheduled',
+      }),
       makeTransaction({ id: 'voided', status: 'voided' }),
       makeTransaction({ id: 'ok' }),
     ])
@@ -69,8 +74,44 @@ describe('buildRecentMovements', () => {
 
   it('keeps the confirmed current installment even when its statement date is ahead', () => {
     const result = build([
-      makeTransaction({ id: 'current', occurredOn: '2026-12-01', installmentPlanId: 'plan', status: 'posted' }),
+      makeTransaction({
+        id: 'current',
+        occurredOn: '2026-12-01',
+        installmentPlanId: 'plan',
+        status: 'posted',
+      }),
     ])
     expect(result.map((m) => m.id)).toEqual(['current'])
+  })
+})
+
+describe('daySpentCents', () => {
+  const m = (kind: string, amountCents: number) => ({ kind, amountCents })
+
+  it('adds plain expenses and the group expenses the person paid', () => {
+    expect(
+      daySpentCents([m('expense', 1_000), m('shared_payment', 2_500), m('expense', 500)]),
+    ).toBe(4_000)
+  })
+
+  it('ignores income, savings, settlements, openings and adjustments', () => {
+    expect(
+      daySpentCents([
+        m('income', 9_000),
+        m('savings_out', 8_000),
+        m('savings_in', 7_000),
+        m('settlement_out', 6_000),
+        m('settlement_in', 5_000),
+        m('opening_in', 4_000),
+        m('adjustment_in', 3_000),
+        m('adjustment_out', 2_000),
+        m('expense', 100),
+      ]),
+    ).toBe(100)
+  })
+
+  it('is zero without spending', () => {
+    expect(daySpentCents([])).toBe(0)
+    expect(daySpentCents([m('income', 100)])).toBe(0)
   })
 })

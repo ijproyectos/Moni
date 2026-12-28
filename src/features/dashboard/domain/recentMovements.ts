@@ -54,3 +54,16 @@ export function groupMovementsByDay(movements: readonly RecentMovement[]): Movem
   }
   return groups
 }
+
+/**
+ * What was spent on a day, for the day header: plain expenses PLUS the group expenses the person paid (`shared_payment`,
+ * "Gasto grupal"). Income, savings moves, debt settlements, opening balances and adjustments are not spending, and
+ * scheduled rows never reach the list (they are not posted).
+ */
+export function daySpentCents(
+  movements: readonly Pick<RecentMovement, 'kind' | 'amountCents'>[],
+): number {
+  return movements
+    .filter((m) => m.kind === 'expense' || m.kind === 'shared_payment')
+    .reduce((sum, m) => sum + m.amountCents, 0)
+}

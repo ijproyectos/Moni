@@ -85,6 +85,7 @@ import {
   type DbResult,
 } from './tools.ts'
 import { WATCH_LIMIT } from '../_shared/assistantWatches.ts'
+import { selectGroup, shapeGroupExpenses, toGroupCandidates, type GroupCandidate } from './groupExpenses.ts'
 import {
   groupTripSpent,
   normalizeTripName,
@@ -458,7 +459,7 @@ describe('prompt and request body', () => {
     const base = { model: 'm', system: 's', messages: [user('x')] }
     expect(buildRequestBody({ ...base, final: false }).tool_choice).toEqual({ type: 'auto' })
     expect(buildRequestBody({ ...base, final: true }).tool_choice).toEqual({ type: 'none' })
-    expect(buildRequestBody({ ...base, final: false }).tools).toHaveLength(21)
+    expect(buildRequestBody({ ...base, final: false }).tools).toHaveLength(22)
   })
   it('sends a thinking-aware output budget and a low effort', () => {
     const body = buildRequestBody({ model: 'm', system: 's', messages: [user('x')], final: false })
@@ -2031,5 +2032,156 @@ describe('get_trip_status', () => {
       expect(personalTripSpent('ARS', [{ amount: 10 }], [{ amount: 100, currency: 'USD', fx_rate: 1_000 }, { amount: 100, currency: 'USD' }])).toEqual({ spent: 100_010, notValued: 1 })
       expect(groupTripSpent([{ amount: '10.5' }, { amount: 2 }, null])).toEqual({ spent: 12.5, notValued: 0 })
     })
+  })
+})
+
+describe('get_group_expenses', () => {
+  const ctx = { today: '2026-12-27', userId: 'me' }
+  const G1 = '22222222-2222-4222-8222-222222222222'
+  const G2 = '33333333-3333-4333-8333-333333333333'
+  const myGroups = [
+    { id: G1, name: 'Brasil', kind: 'viaje' },
+    { id: G2, name: 'Casa', kind: 'casa' },
+  ]
+  const balances = { members: [{ user_id: 'me', display_name: 'Jon' }, { user_id: 'ana', display_name: 'Ana' }] }
+  const expenses = [
+    { id: 'e3', paid_by: 'ana', amount: '30000.00', description: 'Cena', template_slug: 'comida', occurred_on: '2026-12-20', status: 'posted' },
+    { id: 'e2', paid_by: 'me', amount: 10000, description: 'Taxi', template_slug: null, occurred_on: '2026-12-19', status: 'posted' },
+    { id: 'e1', paid_by: 'me', amount: 5000, description: 'Error', template_slug: null, occurred_on: '2026-12-18', status: 'voided' },
+  ]
+  const splits = [{ expense_id: 'e3', share_amount: '15000.00' }, { expense_id: 'e2', share_amount: 5000 }, { expense_id: 'e1', share_amount: 2500 }]
+  const handlers = (): Record<string, Handler> => ({
+    'rpc:get_my_groups': { data: myGroups, error: null },
+    'rpc:get_group_balances': { data: balances, error: null },
+    shared_expenses: { data: expenses, error: null },
+    shared_expense_splits: { data: splits, error: null },
+    category_templates: { data: [{ slug: 'comida', name: 'Comida' }], error: null },
+    group_guest_expenses: { data: [], error: null },
+    group_guest_expense_parts: { data: [], error: null },
+    group_guests: { data: [], error: null },
+  })
+  const run = async (db: Db, input: unknown = {}) => {
+    const r = await executeTool(db, 'get_group_expenses', input, ctx)
+    return { ...r, json: r.isError ? null : JSON.parse(r.content) }
+  }
+
+  it('is a strict, read-only tool and validates its input', () => {
+    const def = TOOL_DEFINITIONS.find((t) => t.name === 'get_group_expenses')
+    expect(def?.input_schema.additionalProperties).toBe(false)
+    expect(def && 'required' in def.input_schema).toBe(false)
+    expect(parseToolInput('get_group_expenses', {}, TODAY)).toEqual({ ok: true, args: { name: 'get_group_expenses', groupName: null, from: null, to: null, limit: 15 } })
+    expect(parseToolInput('get_group_expenses', { name: 'Brasil', from: '2026-12-01', to: '2026-12-31' }, TODAY)).toMatchObject({ ok: true, args: { from: '2026-12-01', to: '2026-12-31' } })
+    expect(parseToolInput('get_group_expenses', { name: ' Brasil ', limit: 999 }, TODAY)).toMatchObject({ ok: true, args: { groupName: 'Brasil', limit: 30 } })
+    expect(parseToolInput('get_group_expenses', { limit: -2 }, TODAY)).toMatchObject({ ok: true, args: { limit: 1 } })
+    expect(parseToolInput('get_group_expenses', { name: 5 }, TODAY)).toMatchObject({ ok: false, error: expect.stringContaining('invalid_name') })
+    expect(parseToolInput('get_group_expenses', { name: 'a'.repeat(61) }, TODAY)).toMatchObject({ ok: false, error: expect.stringContaining('name_too_long') })
+    expect(parseToolInput('get_group_expenses', { from: 'x' }, TODAY)).toMatchObject({ ok: false, error: 'invalid_from_date' })
+    expect(parseToolInput('get_group_expenses', { to: '2026-13-40' }, TODAY)).toMatchObject({ ok: false, error: 'invalid_to_date' })
+    expect(parseToolInput('get_group_expenses', { from: '2026-12-10', to: '2026-12-01' }, TODAY)).toMatchObject({ ok: false, error: 'from_after_to' })
+  })
+
+  it('lists newest first with who paid, my share and category; totals count posted rows only', async () => {
+    const { db, calls } = fakeDb(handlers())
+    const r = await run(db, { name: 'brasil', from: '2026-12-01', to: '2026-12-31' })
+    expect(r.json).toMatchObject({
+      status: 'ok',
+      group: 'Brasil',
+      from: '2026-12-01',
+      to: '2026-12-31',
+      totals: { expense_count: 2, total_spent: 40000, my_share: 20000, my_paid: 10000 },
+      voided_count: 1,
+      returned: 3,
+      total_matching: 3,
+    })
+    expect(r.json.expenses[0]).toEqual({ date: '2026-12-20', description: 'Cena', amount: 30000, paid_by: 'Ana', my_share: 15000, category: 'Comida', status: 'posted' })
+    expect(r.json.expenses[1]).toMatchObject({ paid_by: 'Jon', paid_by_me: true, my_share: 5000, status: 'posted' })
+    expect(r.json.expenses[2]).toMatchObject({ status: 'voided' })
+    expect(JSON.stringify(r.json)).not.toMatch(/e1|e2|e3|ana"|G1|2222/)
+    expect(calls).toContain('shared_expenses.eq("group_id","' + G1 + '")')
+    expect(calls).toContain('shared_expenses.gte("occurred_on","2026-12-01")')
+    expect(calls).toContain('shared_expenses.lte("occurred_on","2026-12-31")')
+    expect(calls).toContain('shared_expense_splits.eq("user_id","me")')
+    expect(calls.some((c) => /\.(insert|update|upsert|delete)\(/.test(c))).toBe(false)
+  })
+
+  it('adds the expenses of people without an account (guests): same totals as the app, voided guest rows are not read', async () => {
+    const { db, calls } = fakeDb({
+      ...handlers(),
+      group_guest_expenses: { data: [{ id: 'g1', amount: 20000, description: 'Asado', template_slug: 'comida', occurred_on: '2026-12-21', status: 'posted', created_at: '2026-12-21T10:00:00Z' }], error: null },
+      group_guest_expense_parts: {
+        data: [
+          { expense_id: 'g1', person_id: 'me', role: 'payer', amount: 12000 },
+          { expense_id: 'g1', person_id: 'guest1', role: 'payer', amount: 8000 },
+          { expense_id: 'g1', person_id: 'me', role: 'share', amount: 10000 },
+          { expense_id: 'g1', person_id: 'guest1', role: 'share', amount: 10000 },
+        ],
+        error: null,
+      },
+      group_guests: { data: [{ id: 'guest1', name: 'Pedro', linked_user_id: null }], error: null },
+    })
+    const r = await run(db, { name: 'Brasil' })
+    expect(r.json.totals).toEqual({ expense_count: 3, total_spent: 60000, my_share: 30000, my_paid: 22000 })
+    expect(r.json.expenses[0]).toMatchObject({ date: '2026-12-21', description: 'Asado', amount: 20000, paid_by: 'Jon y Pedro', paid_by_me: true, my_share: 10000, category: 'Comida' })
+    expect(calls).toContain('group_guest_expenses.eq("status","posted")')
+    expect(calls).toContain('group_guest_expense_parts.eq("group_id","' + G1 + '")')
+  })
+
+  it('limit only bounds the rows listed, never the totals', async () => {
+    const { db } = fakeDb(handlers())
+    const r = await run(db, { limit: 1 })
+    // two groups and no name -> ambiguous; pick one
+    expect(r.json.status).toBe('ambiguous')
+    const r2 = await run(fakeDb(handlers()).db, { name: 'Brasil', limit: 1 })
+    expect(r2.json).toMatchObject({ returned: 1, total_matching: 3, totals: { expense_count: 2, total_spent: 40000 } })
+  })
+
+  it('ambiguous without a name and several groups; not_found lists the groups; a single group needs no name', async () => {
+    const amb = await run(fakeDb(handlers()).db)
+    expect(amb.json).toEqual({ status: 'ambiguous', options: [{ name: 'Brasil', kind: 'viaje' }, { name: 'Casa', kind: 'casa' }] })
+    const nf = await run(fakeDb(handlers()).db, { name: 'Japón' })
+    expect(nf.json).toMatchObject({ status: 'not_found', options: [{ name: 'Brasil' }, { name: 'Casa' }] })
+    const none = await run(fakeDb({ ...handlers(), 'rpc:get_my_groups': { data: [], error: null } }).db)
+    expect(none.json).toEqual({ status: 'not_found', options: [] })
+    const one = await run(fakeDb({ ...handlers(), 'rpc:get_my_groups': { data: [myGroups[0]], error: null } }).db)
+    expect(one.json.status).toBe('ok')
+  })
+
+  it('never leaks the database message', async () => {
+    const { db } = fakeDb({ ...handlers(), shared_expenses: { data: null, error: { code: 'XX000', message: 'secret detail' } } })
+    expect(await executeTool(db, 'get_group_expenses', { name: 'Brasil' }, ctx)).toEqual({ content: 'tool_failed: could not read that data right now', isError: true })
+    const rpcFail = fakeDb({ 'rpc:get_my_groups': { data: null, error: { code: 'XX000', message: 'secret detail' } } })
+    expect(await executeTool(rpcFail.db, 'get_group_expenses', {}, ctx)).toEqual({ content: 'tool_failed: could not read that data right now', isError: true })
+  })
+
+  it('the maximum list stays inside the size cap (or is trimmed) and the totals still cover every row', async () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, paid_by: 'ana', amount: 1, description: 'd'.repeat(200), template_slug: 'comida', occurred_on: '2026-12-20', status: 'posted' }))
+    const { db } = fakeDb({ ...handlers(), shared_expenses: { data: many, error: null } })
+    const r = await run(db, { name: 'Brasil', limit: 30 })
+    expect(r.content.length).toBeLessThanOrEqual(LIMITS.maxToolResultChars)
+    expect(r.json.totals).toMatchObject({ expense_count: 40, total_spent: 40 })
+    expect(r.json.returned).toBe(r.json.expenses.length)
+  })
+
+  it('pure logic: matching ignores case and accents, exact before partial, several matches are ambiguous', () => {
+    const c = toGroupCandidates([{ id: 'a', name: 'Brasíl 2026' }, { id: 'b', name: 'Brasil' }, { id: 'c', name: 'Playa' }, { name: 'sin id' }])
+    expect(c).toHaveLength(3)
+    expect(selectGroup(c, 'BRASIL')).toMatchObject({ status: 'ok', picked: { id: 'b' } })
+    expect(selectGroup(c, 'playa')).toMatchObject({ status: 'ok', picked: { id: 'c' } })
+    expect(selectGroup(c, 'bras')).toMatchObject({ status: 'ambiguous' })
+    expect(selectGroup(c, 'br')).toMatchObject({ status: 'not_found' })
+    expect(shapeGroupExpenses(c[0] as GroupCandidate, { expenses: [], mySplits: [], guestExpenses: [], guestParts: [], guests: [], balances: null, categories: [], truncated: true }, 'me', 5, { from: null, to: null })).toMatchObject({
+      totals: { expense_count: 0, total_spent: 0, my_share: 0, my_paid: 0 },
+      totals_are_lower_bound: true,
+      expenses: [],
+    })
+  })
+
+  it('the prompt and the neighbour tool descriptions point to it', () => {
+    const p = buildSystemPrompt(TODAY)
+    expect(p).toContain('get_group_expenses')
+    expect(p).toMatch(/Group movements:/)
+    const list = TOOL_DEFINITIONS.find((t) => t.name === 'list_transactions')
+    expect(list?.description).toContain('get_group_expenses')
+    expect(list?.description).not.toMatch(/get_group_balances for groups/)
   })
 })
